@@ -1,4 +1,5 @@
 """Internal dashboard: upload an animation-pipeline bundle, check it, then import it."""
+import logging
 import shutil
 import tempfile
 import time
@@ -18,6 +19,7 @@ from fitness.models import Exercise
 STAGING = Path(tempfile.gettempdir()) / 'mreps-exercise-import'
 STAGING_TTL = 24 * 3600
 SESSION_KEY = 'exercise_import_tokens'
+log = logging.getLogger(__name__)
 
 
 def _superuser(request):
@@ -76,6 +78,16 @@ def _payload(staged, report, dry_run):
     }
 
 
+def _failure(step, exc):
+    """Superuser-only screen: show the real cause instead of a bare 500."""
+    log.exception('exercise import %s failed', step)
+    hint = ''
+    if isinstance(exc, PermissionError):
+        hint = f' (the app user cannot write {getattr(exc, "filename", "") or "there"}; check owner/permissions)'
+    return JsonResponse({'ok': False, 'lines': [f'ERROR {step} failed: {type(exc).__name__}: {exc}{hint}']},
+                        status=500)
+
+
 def _run(inbox, dry_run, keep_missing):
     root = asset_root()
     staged, report = import_inbox(
@@ -91,7 +103,20 @@ def exercise_import_page(request):
     return render(request, 'internal/exercises.html', {
         'status': library_status(),
         'log': read_import_log(asset_root())[:10],
+        'library': library_rows(),
     })
+
+
+def library_rows():
+    """Every exercise (retired too) as the app's full exercise JSON, plus admin-only flags."""
+    from fitness.views import exercise_json
+    rows = []
+    for ex in Exercise.objects.order_by('name'):
+        row = exercise_json(ex, full=True)
+        row['flags'] = [f for f, missing in (('no clip', not row['animation'].get('clip_url')),
+                                             ('no still', not row['still'])) if missing]
+        rows.append(row)
+    return rows
 
 
 @require_POST
@@ -99,7 +124,10 @@ def exercise_import_check(request):
     """Upload the bundle, unpack it to a staging folder and dry-run it. Returns a token for apply."""
     if not _superuser(request):
         return HttpResponseForbidden()
-    bundle = request.FILES.get('bundle')
+    try:
+        bundle = request.FILES.get('bundle')     # reading the upload can fail on a bad temp dir
+    except Exception as e:
+        return _failure('receiving the upload', e)
     if not bundle:
         return JsonResponse({'ok': False, 'lines': ['ERROR no file uploaded']}, status=400)
     _cleanup_staging()
@@ -110,9 +138,16 @@ def exercise_import_check(request):
     except BundleError as e:
         shutil.rmtree(inbox, ignore_errors=True)
         return JsonResponse({'ok': False, 'lines': [f'ERROR {e}']}, status=400)
+    except Exception as e:
+        shutil.rmtree(inbox, ignore_errors=True)
+        return _failure('unpacking the bundle', e)
 
     keep_missing = request.POST.get('keep_missing') == '1'
-    data = _run(inbox, dry_run=True, keep_missing=keep_missing)
+    try:
+        data = _run(inbox, dry_run=True, keep_missing=keep_missing)
+    except Exception as e:
+        shutil.rmtree(inbox, ignore_errors=True)
+        return _failure('check', e)
     if skipped:
         data['lines'].insert(0, f'skipped in bundle: {", ".join(skipped[:8])}' + (' ...' if len(skipped) > 8 else ''))
     if data['ok']:
@@ -138,8 +173,19 @@ def exercise_import_apply(request, token):
         return JsonResponse({'ok': False, 'lines': ['ERROR this upload expired; upload it again']}, status=410)
     try:
         data = _run(inbox, dry_run=False, keep_missing=meta['keep_missing'])
+    except Exception as e:
+        return _failure('import', e)
     finally:
         shutil.rmtree(inbox, ignore_errors=True)
+    try:
+        _log(request, meta, data)
+    except Exception:
+        log.exception('could not write the import log')
+    data['status'] = library_status()
+    return JsonResponse(data)
+
+
+def _log(request, meta, data):
     log_import(asset_root(), {
         'at': timezone.now().isoformat(timespec='seconds'),
         'by': request.user.email or request.user.username,
@@ -147,5 +193,3 @@ def exercise_import_apply(request, token):
         'ok': data['ok'],
         **data['summary'],
     })
-    data['status'] = library_status()
-    return JsonResponse(data)

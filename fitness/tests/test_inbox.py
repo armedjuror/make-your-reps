@@ -172,6 +172,15 @@ class DashboardImportTest(TestCase):
         res = self.client.get('/internal/exercises/')
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, 'Upload a bundle')
+        self.assertContains(res, 'id="library-data"')
+
+    def test_library_lists_every_exercise_with_flags(self):
+        from fitness.internal_views import library_rows
+        from fitness.library import import_items
+        import_items(copy_items := json.loads(FIXTURE.read_text()))
+        rows = library_rows()
+        self.assertEqual(len(rows), len(copy_items))
+        self.assertTrue(all('no clip' in r['flags'] for r in rows))      # the seed ships stills only
 
     def test_check_then_apply(self):
         self.client.force_login(self.admin)
@@ -196,6 +205,14 @@ class DashboardImportTest(TestCase):
         res = self.check(path)
         self.assertEqual(res.status_code, 400)
         self.assertNotIn('token', res.json())
+
+    def test_server_error_is_reported_not_a_bare_500(self):
+        self.client.force_login(self.admin)
+        err = PermissionError(13, 'Permission denied', '/srv/media/fitness')
+        with mock.patch('fitness.internal_views.import_inbox', side_effect=err):
+            res = self.check(self.bundle(ITEMS[:1]))
+        self.assertEqual(res.status_code, 500)
+        self.assertIn('cannot write /srv/media/fitness', res.json()['lines'][0])
 
     def test_missing_stills_fail_check(self):
         self.client.force_login(self.admin)
