@@ -74,8 +74,7 @@ def ext_auth_logout(request):
 
 
 def logout_view(request):
-    if request.user.is_authenticated:
-        logout(request)
+    logout(request)   # always flush, so no stale session user_id survives a logout
     return redirect('/')
 
 

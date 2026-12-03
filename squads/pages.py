@@ -26,7 +26,9 @@ from squads.models import (Board, Challenge, ChallengeParticipant, ChallengeVisi
 
 
 def _user_id(request):
-    return request.session.get('user_id') or (request.user.id if request.user.is_authenticated else None)
+    # Same test as /board/: a session that only carries user_id (set from an extension
+    # token) is not a web login, and treating it as one bounced /login/email/ -> /board/ -> /.
+    return request.user.id if request.user.is_authenticated else None
 
 
 def _login_url(next_path):
