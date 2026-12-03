@@ -382,5 +382,10 @@ def otp_verify(request):
     if client == 'app':
         token, _ = RefreshToken.generate_token(user, request, device_id=body.get('device_id'))
         out['refresh_token'] = token
+    elif client == 'extension':
+        # The login signal put a refresh token in the session; AuthMiddleware also sets it as the
+        # myrt cookie. Return it too, so the extension can set the cookie itself if Chrome drops a
+        # SameSite=Strict Set-Cookie on its cross-origin fetch.
+        out['refresh_token'] = request.session.get('refresh_token')
     track('otp_login', user.id, created=created, client=client)
     return JsonResponse({'status': 'success', 'data': out})

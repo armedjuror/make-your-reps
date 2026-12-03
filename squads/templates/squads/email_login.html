@@ -1,55 +1,94 @@
-{% extends 'squads/base.html' %}
-{% block title %}Continue with email · Make Your Reps{% endblock %}
-{% block content %}
-<section class="sq-card sq-join sq-auth-card" id="otp-box">
-    <h1>Continue with email</h1>
-    <p class="sq-muted">We'll email you a 6-digit code. No password.</p>
-    <form id="otp-email-form" class="sq-otp-form">
-        <input class="form-control" type="email" id="otp-email" placeholder="you@example.com" autocomplete="email" required>
-        <button class="btn btn-paper btn-primary w-100" type="submit">Send code</button>
-    </form>
-    <form id="otp-code-form" class="sq-otp-form" hidden>
-        <input class="form-control sq-otp-code" id="otp-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" autocomplete="one-time-code" required>
-        <button class="btn btn-paper btn-primary w-100" type="submit">Log in</button>
-        <button class="btn btn-link btn-sm" type="button" id="otp-resend">Send a new code</button>
-    </form>
-    <div class="sq-error" id="otp-error" hidden></div>
-    {% load socialaccount %}
-    <div class="sq-or">or</div>
-    <form class="sq-google" action="{% provider_login_url 'google' %}?client_type=web&next={{ google_next }}" method="POST">{% csrf_token %}
-        <button class="btn btn-paper w-100" type="submit"><i class="fa-brands fa-google me-2"></i>Continue with Google</button>
-    </form>
-</section>
-{% endblock %}
-{% block scripts %}
+{% load static socialaccount %}<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign in · Make Your Reps</title>
+    <meta name="robots" content="noindex">
+    <script>
+        (function () {
+            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' }, ok = ['ink', 'terminal', 'tech', 'aurora', 'sensei', 'coach', 'garden', 'orbit', 'quest'], t = null;
+            try { t = localStorage.getItem('mr_theme'); } catch (e) {}
+            t = map[t] || t;
+            document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
+        })();
+    </script>
+    <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;600;700&family=Space+Grotesk:wght@300;400;600;700&family=Plus+Jakarta+Sans:wght@300;400;600;700&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:wght@300;400;600;700&family=Nunito:wght@300;400;600;700&family=Space+Mono:wght@400;700&family=DotGothic16&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'board/css/style.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'board/css/auth.css' %}?v={{ ASSET_VERSION }}">
+</head>
+<body class="auth-page">
+
+<div class="auth-glow" id="auth-glow" aria-hidden="true"></div>
+
+<a class="auth-back" href="/"><img src="{% static 'images/logo.png' %}" alt="">Make Your Reps</a>
+
+<main class="auth-layout">
+
+    <div class="auth-hero">
+        <div class="auth-badge"><i class="fas fa-fire"></i> Gamified · AI-Powered · Free</div>
+        <h1>Build habits that <br><em>actually stick</em></h1>
+        <p class="auth-hero-sub">
+            Your personal productivity board — gamified with XP, streaks &amp; achievements so you never quit.
+        </p>
+    </div>
+
+    <section class="auth-card" aria-label="Sign in">
+        <div class="auth-logo"><img src="{% static 'images/logo.png' %}" alt="Make Your Reps"></div>
+        <div class="auth-title">Make Your Reps</div>
+        <div class="auth-sub" id="auth-sub">Sign in to open your board</div>
+
+        <div id="auth-step-start">
+            <form action="{% provider_login_url 'google' %}?client_type=web&next={{ google_next }}" method="POST">{% csrf_token %}
+                <button class="auth-btn auth-btn-google" type="submit">
+                    {% include 'squads/_google_g.svg' %}
+                    Continue with Google
+                </button>
+            </form>
+
+            <div class="auth-or">or</div>
+
+            <form id="email-form" class="auth-form" novalidate>
+                <label for="email-input" class="visually-hidden">Email</label>
+                <input class="auth-input" type="email" id="email-input" placeholder="you@example.com" autocomplete="email" required>
+                <button class="auth-btn auth-btn-primary" type="submit" id="email-btn">Email me a code</button>
+            </form>
+        </div>
+
+        <form id="code-form" class="auth-form" novalidate hidden>
+            <p class="auth-sent">We sent a 6-digit code to <strong id="sent-to"></strong>. <button type="button" class="auth-link" id="change-email">Change</button></p>
+            <label for="code-input" class="visually-hidden">6-digit code</label>
+            <input class="auth-input auth-code" id="code-input" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required>
+            <button class="auth-btn auth-btn-primary" type="submit" id="code-btn">Log in</button>
+            <button type="button" class="auth-link auth-resend" id="resend-btn">Send a new code</button>
+        </form>
+
+        <div class="auth-status hidden" id="status-msg" role="status" aria-live="polite">
+            <div class="auth-spinner" id="spinner"></div>
+            <span id="status-text"></span>
+        </div>
+
+        <div class="auth-note">
+            No password needed. New here? The code creates your account.<br>
+            <a href="/privacy-policy">Privacy policy</a>
+        </div>
+    </section>
+
+</main>
+
+<script src="{% static 'board/js/auth.js' %}?v={{ ASSET_VERSION }}"></script>
 <script>
-(function () {
-    var NEXT = "{{ next|escapejs }}";
-    var email = '';
-    var err = document.getElementById('otp-error');
-    function show(msg) { err.textContent = msg; err.hidden = !msg; }
-    async function post(url, body) {
-        var r = await fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        return r.json();
-    }
-    async function send() {
-        show('');
-        var res = await post('/auth/otp/request/', { email: email });
-        if (res.status !== 'success') return show(res.error || 'Could not send the code');
-        document.getElementById('otp-email-form').hidden = true;
-        document.getElementById('otp-code-form').hidden = false;
-        document.getElementById('otp-code').focus();
-    }
-    document.getElementById('otp-email-form').addEventListener('submit', function (e) {
-        e.preventDefault(); email = document.getElementById('otp-email').value.trim(); send();
+    AuthForm.init({
+        base: '',
+        client: 'web',
+        next: "{{ next|escapejs }}",
+        focus: true,
+        onSignedIn: function (data) { window.location.href = data.next || '/board/'; },
     });
-    document.getElementById('otp-resend').addEventListener('click', send);
-    document.getElementById('otp-code-form').addEventListener('submit', async function (e) {
-        e.preventDefault(); show('');
-        var res = await post('/auth/otp/verify/', { email: email, code: document.getElementById('otp-code').value.trim(), next: NEXT });
-        if (res.status !== 'success') return show(res.error || 'Wrong code');
-        window.location.href = res.data.next || '/board/';
-    });
-})();
 </script>
-{% endblock %}
+</body>
+</html>
