@@ -117,6 +117,8 @@
 
 /* ── Squads pane and squad page ── */
 .sq-pane { max-width: 980px; margin: 0 auto; }
+/* Panes are capped at 50% wide; the squads home grid (list + 340px sidebar) needs more */
+#pane-squads > .container-fluid, #pane-squad > .container-fluid { max-width: 1100px; }
 .sq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .sq-tile-card { padding: 14px 16px; border-radius: var(--radius-lg); background: var(--shell-bg-soft); border: 1px solid rgba(var(--accent-rgb), .25); cursor: pointer; transition: border-color .15s; position: relative; }
 .sq-tile-card:hover { border-color: rgba(var(--accent-rgb), .6); }

@@ -759,12 +759,14 @@ const FocusPlayer = {
         const pct = Math.round(this.progressShare() * 100);
         const mins = Math.max(1, Math.round(this.remainingSeconds() / 60));
         const what = this.mode === 'workout' ? `${pct}% done, just ${mins} min left` : `${pct}% done`;
+        // The first button is the cancel: a stray tap on × must never cost the session
+        const focus = this.mode === 'focus';
         this.sheet(`<h5>${what}</h5>
             <div class="fp-sheet-actions fp-stack">
-                <button type="button" class="btn btn-paper btn-primary" data-fp="close-sheet">Finish</button>
-                ${this.mode === 'workout' ? '<button type="button" class="btn btn-paper" data-fp="lighter">Finish lighter</button>' : ''}
-                <button type="button" class="btn btn-paper" data-fp="later">Save and resume later</button>
-                <button type="button" class="btn btn-paper" data-fp="end">End anyway</button></div>`);
+                <button type="button" class="btn btn-paper btn-primary" data-fp="close-sheet">Keep going</button>
+                ${focus ? '' : '<button type="button" class="btn btn-paper" data-fp="lighter">Finish lighter</button>'}
+                <button type="button" class="btn btn-paper" data-fp="later">${focus ? 'Pause and minimise' : 'Save and resume later'}</button>
+                <button type="button" class="btn btn-paper" data-fp="end">${focus ? 'End session' : 'End anyway'}</button></div>`);
     },
 
     finishLighter() {
