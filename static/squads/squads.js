@@ -280,20 +280,35 @@ const Squads = {
         const grid = document.getElementById('squads-grid');
         if (!grid) return;
         const squads = this.boards.filter(b => b.type === 'squad');
-        grid.innerHTML = squads.map(b => `
-            <div class="sq-tile-card" onclick="Squads.open(${b.id})">
-                ${b.at_risk && b.pending_me ? '<span class="risk">AT RISK</span>' : ''}
-                <div class="emoji">${this.esc(b.emoji || '✨')}</div>
-                <div class="name">${this.esc(b.name)}</div>
-                <div class="meta">${b.members} member${b.members === 1 ? '' : 's'}${b.started ? ` · 🔥 ${b.streak} · ${b.in_today}/${b.counted_today} in today` : ' · invite 1 friend to start'}${b.status !== 'active' ? ` · ${b.status.replace('_', '-')}` : ''}</div>
-            </div>`).join('') + `<div class="sq-tile-card new" onclick="Squads.openCreate()"><i class="fas fa-plus"></i> New squad</div>`;
+        const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n || ''; };
+        setCount('squads-count', squads.length);
+        grid.innerHTML = squads.map(b => {
+            const pct = b.started && b.counted_today ? Math.round(100 * b.in_today / b.counted_today) : 0;
+            const status = b.status !== 'active' ? `<span class="sq-chip sq-chip-quiet">${this.esc(b.status.replace('_', '-'))}</span>`
+                : !b.started ? '<span class="sq-chip sq-chip-quiet">invite 1 friend</span>'
+                : b.at_risk && b.pending_me ? '<span class="sq-chip sq-chip-risk">at risk</span>'
+                : `<span class="sq-today-pill ${b.in_today === b.counted_today ? 'all' : ''}">${b.in_today}/${b.counted_today} in</span>`;
+            return `<li class="sq-home-row" onclick="Squads.open(${b.id})" tabindex="0" onkeydown="if(event.key==='Enter')Squads.open(${b.id})">
+                <span class="sq-home-emoji">${this.esc(b.emoji || '✨')}</span>
+                <span class="grow"><span class="title">${this.esc(b.name)}</span>
+                    <small class="sub">${b.members} member${b.members === 1 ? '' : 's'}${b.started ? ` · 🔥 ${b.streak} day${b.streak === 1 ? '' : 's'}` : ''}</small>
+                    ${b.started ? `<span class="sq-minibar"><span style="width:${pct}%"></span></span>` : ''}</span>
+                ${status}<i class="fas fa-chevron-right sq-chev"></i></li>`;
+        }).join('') || `<li class="sq-none sq-home-empty"><div class="sq-join-emoji">👥</div><strong>No squads yet</strong>
+            <span>Pick a habit, invite a friend, keep the streak alive together.</span>
+            <button class="btn btn-paper btn-sm btn-primary mt-2" onclick="Squads.openCreate()">Create a squad</button></li>`;
         const ch = document.getElementById('challenges-grid');
         const challenges = this.boards.filter(b => b.type === 'challenge');
-        if (ch) ch.innerHTML = challenges.map(c => `
-            <a class="sq-tile-card text-decoration-none" href="/c/${c.slug}/" style="color:inherit">
-                <div class="emoji">${this.esc(c.emoji)}</div><div class="name">${this.esc(c.name)}</div>
-                <div class="meta">Day ${c.day}/${c.days} · ${this.esc(c.status)}</div></a>`).join('')
-            || '<p class="text-brown small">No challenges yet. Start one or find one in Discover.</p>';
+        setCount('challenges-count', challenges.length);
+        if (ch) ch.innerHTML = challenges.map(c => {
+            const pct = c.days ? Math.min(100, Math.round(100 * (c.day || 0) / c.days)) : 0;
+            return `<li class="sq-home-row" onclick="location.href='/c/${c.slug}/'">
+                <span class="sq-home-emoji">${this.esc(c.emoji || '🏁')}</span>
+                <span class="grow"><span class="title">${this.esc(c.name)}</span>
+                    <small class="sub">Day ${c.day}/${c.days}</small>
+                    <span class="sq-minibar"><span style="width:${pct}%"></span></span></span>
+                <span class="sq-chip ${c.status === 'active' ? '' : 'sq-chip-quiet'}">${this.esc(c.status)}</span><i class="fas fa-chevron-right sq-chev"></i></li>`;
+        }).join('') || '<li class="sq-none">No challenges yet. <a href="/discover/" target="_blank" rel="noopener">Find one</a> or start your own.</li>';
         const notices = document.getElementById('squads-notices');
         if (notices) notices.innerHTML = squads.filter(b => b.needs_ack).map(b => `
             <div class="sq-notice"><span class="grow">${this.esc(b.added_by || 'Someone')} added you to <strong>${this.esc(b.emoji)} ${this.esc(b.name)}</strong></span>
@@ -307,21 +322,6 @@ const Squads = {
         await this.refresh();
         if (!stay && this.current?.id === id) switchPane('squads');
         else if (this.current?.id === id) this.open(id, this.tab);
-    },
-
-    async toggleDiscover() {
-        const box = document.getElementById('discover-box');
-        if (!box) return;
-        if (!box.hidden) { box.hidden = true; return; }
-        box.hidden = false;
-        box.innerHTML = '<div class="sq-empty">Loading…</div>';
-        const res = await this.get('challenges/discover/');
-        if (!this.ok(res)) { box.innerHTML = `<div class="sq-empty">${this.esc(res.error)}</div>`; return; }
-        const row = c => `<a class="sq-row" href="${c.url}"><span class="sq-row-emoji">${this.esc(c.emoji)}</span>
-            <span class="sq-row-main"><strong>${this.esc(c.title)}</strong><small>${c.days} days · starts ${c.start_date} · ${c.participant_count} joined</small></span>
-            <i class="fas fa-chevron-right"></i></a>`;
-        box.innerHTML = `<div class="row"><div class="col-md-6"><h3 class="section-title-sm">Starting soon</h3>${res.data.starting_soon.map(row).join('') || '<p class="small text-brown">Nothing yet</p>'}</div>
-            <div class="col-md-6"><h3 class="section-title-sm">Most joined</h3>${res.data.most_joined.map(row).join('') || '<p class="small text-brown">Nothing yet</p>'}</div></div>`;
     },
 
     // ── modal helper ──
@@ -487,66 +487,120 @@ const Squads = {
         try { await this[fn](joining); } catch (e) { this.body().innerHTML = `<div class="sq-empty">${this.esc(e.message)}</div>`; }
     },
 
-    // Today tab
+    // Today tab: one card per section, add-forms tucked behind "+ Add".
+    section(id, title, count, aside, body, addForm, opts = {}) {
+        const addBtn = opts.addOnclick
+            ? `<button class="sq-add-btn" onclick="${opts.addOnclick}"><i class="fas fa-plus"></i> ${opts.addLabel || 'Add'}</button>`
+            : addForm ? `<button class="sq-add-btn" onclick="Squads.toggleAdd('${id}')"><i class="fas fa-plus"></i> ${opts.addLabel || 'Add'}</button>` : '';
+        return `<section class="sq-sec ${opts.cls || ''}" id="sq-sec-${id}">
+            <header class="sq-sec-head">
+                <h3>${title}${count != null && count !== '' ? ` <span class="sq-count">${count}</span>` : ''}</h3>
+                <span class="sq-sec-aside">${aside || ''}</span>
+                ${opts.actions || ''}${addBtn}
+            </header>
+            ${body}
+            ${addForm ? `<div class="sq-sec-add" id="sq-add-${id}" ${opts.open ? '' : 'hidden'}>${addForm}</div>` : ''}
+            ${opts.foot ? `<footer class="sq-sec-foot">${opts.foot}</footer>` : ''}
+        </section>`;
+    },
+
+    toggleAdd(id) {
+        const el = document.getElementById(`sq-add-${id}`);
+        if (!el) return;
+        el.hidden = !el.hidden;
+        if (!el.hidden) el.querySelector('input')?.focus();
+    },
+
+    act(icon, title, onclick, on) {
+        return `<button class="sq-act${on ? ' on' : ''}" title="${title}" aria-label="${title}" onclick="${onclick}"><i class="${icon}"></i></button>`;
+    },
+
     async tabToday(joining) {
         const b = this.current;
         const [today, overlaps] = await Promise.all([this.get(`boards/${b.id}/today/`), this.get(`boards/${b.id}/overlaps/`)]);
         const t = today.data;
         if (this.ok(today)) t.members.forEach(m => document.querySelector(`[data-ring="${m.user_id}"]`)?.classList.add(m.state));
         let html = '';
-        if (this.ok(overlaps) && overlaps.data.length) {
-            html += `<div class="sq-card mb-3"><div class="sq-label mb-2">You already track something similar</div>
-                ${overlaps.data.map(o => `<div class="sq-inline-form"><span class="grow">Squad: <strong>${this.esc(o.squad_name)}</strong> · yours: <strong>${this.esc(o.personal_name)}</strong></span>
-                    <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'link')" title="One log counts for both">Link</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'adopt')" title="Your item takes the squad's setup">Adopt squad's</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'separate')">Keep separate</button></div>`).join('')}</div>`;
-        }
+
         if (this.ok(today) && !t.started) {
-            html += `<div class="sq-invite-cta mb-3"><div class="sq-join-emoji">👋</div><p class="mb-2"><strong>${this.esc(t.invite_prompt)}</strong></p>
-                <p class="small text-brown">Streak, leaderboard and heatmap start once there are 2 of you.</p>
-                <button class="btn btn-paper btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Share invite link</button></div>`;
+            html += `<div class="sq-invite-bar"><span class="wave">👋</span>
+                <span class="grow"><strong>${this.esc(t.invite_prompt)}</strong><small>Streak, leaderboard and heatmap start once there are 2 of you.</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Invite</button></div>`;
         }
+
+        if (this.ok(overlaps) && overlaps.data.length) {
+            html += this.section('overlaps', 'Already tracking this?', null, '', `<ul class="sq-list">${overlaps.data.map(o => `<li>
+                <span class="grow">${this.esc(o.squad_name)} <small>↔ yours: ${this.esc(o.personal_name)}</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'link')" title="One log counts for both">Link</button>
+                <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'adopt')" title="Your item takes the squad's setup">Adopt</button>
+                <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'separate')">Keep separate</button></li>`).join('')}</ul>`);
+        }
+
         if (this.ok(today)) {
-            html += `<h3 class="section-title-sm">Who's in today ${t.started ? `<small class="text-brown">· ${t.in}/${t.counted} · needs ${t.threshold}%</small>` : ''}</h3>${this.membersToday(b.id, t)}`;
+            html += this.section('members', 'Who\'s in', null,
+                t.started ? `<strong>${t.in}/${t.counted}</strong> in · needs ${t.threshold}%` : '', this.membersToday(b.id, t));
         }
-        const mine = b.habits.filter(h => h.assigned_to_me);
-        html += `<h3 class="section-title-sm mt-4">Habits <small class="text-brown">· log them in your Today; one log counts everywhere</small></h3>
-            <ul class="sq-list">${b.habits.map(h => `<li>
-                <span class="grow"><strong>${this.esc(h.habit)}</strong> ${h.is_core ? '<span class="sq-chip">core</span>' : '<span class="sq-chip sq-chip-quiet">optional</span>'}
-                    ${h.pending_rule ? `<small> · becomes ${h.pending_rule.is_core ? 'core' : 'optional'} from ${this.esc(h.pending_rule.from)}</small>` : ''}
-                    ${h.steps.length ? `<br><small>${h.steps.map(s => this.esc(s.name + (s.target ? ' ' + s.target : ''))).join(' · ')}</small>` : ''}
-                    ${!h.assigned_to_me ? '<br><small>not assigned to you</small>' : ''}</span>
-                ${h.my_copy ? `<small>${h.my_reminder ? `remind ${this.esc(h.my_reminder.slice(0, 5))}` : 'in your Today'}</small>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.myTiming(${h.id})" title="Your own reminder time and slot">My timing</button>` : ''}
-                ${!h.is_core && h.assigned_to_me ? (h.opted_out ? `<button class="btn btn-paper btn-sm" onclick="Squads.opt(${h.id}, true)">Opt in</button>`
-                    : `<button class="btn btn-paper btn-sm" onclick="Squads.opt(${h.id}, false)">Opt out</button>`) : ''}
-                ${this.isAdmin() ? `<button class="btn btn-paper btn-sm" onclick="Squads.toggleCore(${h.id}, ${!h.is_core})" title="Applies from tomorrow">${h.is_core ? 'Make optional' : 'Make core'}</button>` : ''}
-            </li>`).join('') || '<li class="text-brown small">No habits yet.</li>'}</ul>
-            ${this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
-                <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems">
-                every day, and it <select class="form-select form-select-sm" id="sq-new-habit-core"><option value="1">decides the streak</option><option value="0">is optional</option></select>.
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : ''}`;
-        html += `<h3 class="section-title-sm mt-4">Todos</h3>
-            <ul class="sq-list">${b.todos.map(td => `<li>
-                <input type="checkbox" class="form-check-input" ${td.is_done ? 'checked' : ''} ${td.completion_mode === 'assigned' && td.assignee !== AppConfig.userDetail?.user ? 'disabled title="Only the assignee can close this"' : ''}
+
+        const habitRows = b.habits.map(h => {
+            const meta = [];
+            if (h.steps.length) meta.push(h.steps.map(s => this.esc(s.name + (s.target ? ' ' + s.target : ''))).join(' · '));
+            if (h.pending_rule) meta.push(`${h.pending_rule.is_core ? 'core' : 'optional'} from ${this.esc(h.pending_rule.from)}`);
+            if (!h.assigned_to_me) meta.push('not assigned to you');
+            else if (h.opted_out) meta.push('you opted out');
+            if (h.my_reminder) meta.push(`<i class="far fa-bell"></i> ${this.esc(h.my_reminder.slice(0, 5))}`);
+            const acts = [];
+            if (h.my_copy) acts.push(this.act('far fa-clock', 'My timing', `Squads.myTiming(${h.id})`));
+            if (!h.is_core && h.assigned_to_me) acts.push(h.opted_out
+                ? this.act('fas fa-user-plus', 'Opt in', `Squads.opt(${h.id}, true)`)
+                : this.act('fas fa-user-minus', 'Opt out', `Squads.opt(${h.id}, false)`));
+            if (this.isAdmin()) acts.push(this.act(h.is_core ? 'fas fa-star' : 'far fa-star',
+                h.is_core ? 'Core: decides the streak. Click to make optional (from tomorrow)' : 'Optional. Click to make core (from tomorrow)',
+                `Squads.toggleCore(${h.id}, ${!h.is_core})`, h.is_core));
+            return `<li class="${h.opted_out || !h.assigned_to_me ? 'dim' : ''}">
+                <span class="grow"><span class="title">${this.esc(h.habit)}</span>
+                    <span class="sq-chip ${h.is_core ? '' : 'sq-chip-quiet'}">${h.is_core ? 'core' : 'optional'}</span>
+                    ${meta.length ? `<small class="sub">${meta.join(' · ')}</small>` : ''}</span>
+                <span class="sq-acts">${acts.join('')}</span></li>`;
+        }).join('');
+        html += this.section('habits', 'Habits', b.habits.length, 'log in your Today · counts everywhere',
+            `<ul class="sq-list">${habitRows || '<li class="sq-none">No habits yet.</li>'}</ul>`,
+            this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
+                <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems" onkeydown="if(event.key==='Enter')Squads.addHabit()">
+                every day, and it <select class="form-select form-select-sm" id="sq-new-habit-core"><option value="1">decides the streak</option><option value="0">is optional</option></select>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : '');
+
+        const me = AppConfig.userDetail?.user;
+        const open = b.todos.filter(td => !td.is_done).length;
+        const todoRows = b.todos.map(td => {
+            const meta = [td.completion_mode === 'assigned' ? this.esc(td.assignee_name) : 'anyone'];
+            if (td.deadline) meta.push(`due ${this.esc(this.when(td.deadline))}`);
+            if (td.completed_by) meta.push(`done by ${this.esc(td.completed_by)}`);
+            return `<li class="${td.is_done ? 'done' : ''}">
+                <input type="checkbox" class="form-check-input" ${td.is_done ? 'checked' : ''} ${td.completion_mode === 'assigned' && td.assignee !== me ? 'disabled title="Only the assignee can close this"' : ''}
                     onchange="Squads.closeTodo(${td.id}, this.checked, this)">
-                <span class="grow ${td.is_done ? 'text-decoration-line-through' : ''}">${this.esc(td.task_name)}
-                    <br><small>${td.completion_mode === 'assigned' ? `assigned to ${this.esc(td.assignee_name)}` : 'anyone can close it'}${td.completed_by ? ` · done by ${this.esc(td.completed_by)}` : ''}${td.deadline ? ` · due ${this.esc(this.when(td.deadline))}` : ''}</small></span>
-            </li>`).join('') || '<li class="text-brown small">No squad todos.</li>'}</ul>
-            <div class="sq-inline-form sq-sentence">Someone needs to
-                <input class="form-control form-control-sm" id="sq-new-todo" placeholder="book the court">
+                <span class="grow"><span class="title">${this.esc(td.task_name)}</span><small class="sub">${meta.join(' · ')}</small></span></li>`;
+        }).join('');
+        html += this.section('todos', 'Todos', b.todos.length ? `${open} open` : null, '',
+            `<ul class="sq-list">${todoRows || '<li class="sq-none">No squad todos.</li>'}</ul>`,
+            `<div class="sq-inline-form sq-sentence">Someone needs to
+                <input class="form-control form-control-sm" id="sq-new-todo" placeholder="book the court" onkeydown="if(event.key==='Enter')Squads.addTodo()">
                 and <select class="form-select form-select-sm" id="sq-new-todo-who"><option value="">anyone can close it</option>
                     ${b.member_list.map(m => `<option value="${m.user_id}">${this.esc(m.name)} closes it</option>`).join('')}</select>
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTodo()">Add</button></div>`;
-        if (b.trackers.length) {
-            html += `<h3 class="section-title-sm mt-4">Trackers</h3><ul class="sq-list">${b.trackers.map(m => `<li><span class="grow">${this.esc(m.name)} <small>${this.esc(m.unit)}</small></span>
-                <small>${m.my_copy ? 'logs from your tracker count' : 'not linked'}</small></li>`).join('')}</ul>`;
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTodo()">Add</button></div>`);
+
+        if (b.trackers.length || this.isAdmin()) {
+            const trackerRows = b.trackers.map(m => `<li>
+                <span class="grow"><span class="title">${this.esc(m.name)}</span>${m.unit ? ` <small>${this.esc(m.unit)}</small>` : ''}</span>
+                <span class="sq-chip ${m.my_copy ? '' : 'sq-chip-quiet'}" title="${m.my_copy ? 'Logs from your tracker count' : 'Not linked to your trackers'}">${m.my_copy ? 'linked' : 'not linked'}</span></li>`).join('');
+            html += this.section('trackers', 'Trackers', b.trackers.length || null, '',
+                `<ul class="sq-list">${trackerRows || '<li class="sq-none">No trackers yet.</li>'}</ul>`,
+                this.isAdmin() ? `<div class="sq-inline-form sq-sentence">Track
+                    <input class="form-control form-control-sm" id="sq-new-tracker" placeholder="problems solved" onkeydown="if(event.key==='Enter')Squads.addTracker()"> in
+                    <input class="form-control form-control-sm" id="sq-new-tracker-unit" placeholder="problems" style="width:110px">
+                    <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTracker()">Add</button></div>` : '');
         }
-        if (this.isAdmin()) html += `<div class="sq-inline-form sq-sentence mt-2">Track
-            <input class="form-control form-control-sm" id="sq-new-tracker" placeholder="problems solved"> in
-            <input class="form-control form-control-sm" id="sq-new-tracker-unit" placeholder="problems" style="width:110px">
-            <button class="btn btn-paper btn-sm" onclick="Squads.addTracker()">Add tracker</button></div>`;
-        this.body().innerHTML = html;
+
+        this.body().innerHTML = `<div class="sq-today">${html}</div>`;
         if (joining) window.scrollTo({ top: 0 });
     },
 
@@ -611,8 +665,8 @@ const Squads = {
 
     // Goals tab
     goalHtml(g) {
-        return `<div class="sq-goal"><div class="top"><strong>${this.esc(g.title)}</strong><span>${g.total} / ${g.target} ${this.esc(g.unit)}</span></div>
-            <div class="sq-bar"><span style="width:${g.pct}%"></span></div>
+        return `<div class="sq-goal"><div class="top"><strong>${this.esc(g.title)}</strong><span><strong>${g.total}</strong> / ${g.target} ${this.esc(g.unit)}</span></div>
+            <div class="sq-bar"><span style="width:${Math.min(100, g.pct)}%"></span></div>
             <div class="small text-brown mt-1">${g.pct}% · ${g.pace_per_day != null && g.days_left ? `${g.pace_per_day}/day to finish · ${g.days_left} days left` : 'period over'}</div></div>`;
     },
 
@@ -620,22 +674,34 @@ const Squads = {
         const b = this.current;
         const res = await this.get(`boards/${b.id}/goals/`);
         if (!this.ok(res)) throw new Error(res.error);
-        let html = res.data.map(g => `${this.goalHtml(g)}
-            <ul class="sq-list mb-3">${g.shares.map(s => `<li><span class="grow">${this.esc(s.name)}</span><span>${s.value} <small>· fair share ${s.fair_share}</small></span></li>`).join('')}</ul>
-            ${this.isAdmin() ? `<button class="btn btn-link btn-sm p-0 mb-3" onclick="Squads.deleteGoal(${g.id})">Remove goal</button>` : ''}`).join('')
-            || '<div class="sq-empty">No goal yet.</div>';
+        let html = res.data.map(g => {
+            const max = Math.max(1, ...g.shares.map(s => Math.max(s.value, s.fair_share)));
+            const shares = g.shares.map(s => `<li><span class="grow"><span class="title">${this.esc(s.name)}</span>
+                    <span class="sq-minibar"><span style="width:${Math.round(100 * s.value / max)}%"></span><i style="left:${Math.round(100 * s.fair_share / max)}%" title="fair share ${s.fair_share}"></i></span></span>
+                <span class="sq-num">${s.value}<small> / ${s.fair_share}</small></span></li>`).join('');
+            return this.section(`goal-${g.id}`, this.esc(g.title), null,
+                g.pace_per_day != null && g.days_left ? `${g.days_left} days left` : 'period over',
+                `<div class="sq-goal-hero"><div class="sq-big">${g.total}<small> / ${g.target} ${this.esc(g.unit)}</small></div>
+                    <div class="sq-bar lg"><span style="width:${Math.min(100, g.pct)}%"></span></div>
+                    <div class="sq-sub-line"><span>${g.pct}% done</span>${g.pace_per_day != null && g.days_left ? `<span>${g.pace_per_day}/day to finish</span>` : ''}</div></div>
+                 ${shares ? `<div class="sq-label mt-3 mb-1">Who's carried what <small class="text-brown">· line = fair share</small></div><ul class="sq-list">${shares}</ul>` : ''}`,
+                '', { actions: this.isAdmin() ? this.act('far fa-trash-can', 'Remove goal', `Squads.deleteGoal(${g.id})`) : '' });
+        }).join('');
+        if (!res.data.length) html += `<div class="sq-sec sq-empty-card"><div class="sq-join-emoji">🎯</div><strong>No team goal yet</strong>
+            <p class="small text-brown mb-0">${this.isAdmin() ? 'Pick a number to hit together. Everyone\'s logs add up.' : 'An admin can set one: everyone\'s logs add up toward it.'}</p></div>`;
         if (this.isAdmin()) {
             const sources = b.trackers.map(m => `<option value="t:${m.id}">${this.esc(m.unit || m.name)} (${this.esc(m.name)})</option>`)
                 .concat(b.habits.map(h => `<option value="h:${h.id}">check-ins of ${this.esc(h.habit)}</option>`)).join('');
-            html += sources ? `<div class="sq-inline-form sq-sentence mt-3">Together we'll hit
+            html += this.section('newgoal', 'New goal', null, '', '', sources ? `<div class="sq-inline-form sq-sentence">Together we'll hit
                 <input class="form-control form-control-sm" type="number" id="sq-goal-target" placeholder="500" style="width:100px">
                 <select class="form-select form-select-sm" id="sq-goal-source">${sources}</select> by
-                <input class="form-control form-control-sm" type="date" id="sq-goal-end" style="width:160px">.
+                <input class="form-control form-control-sm" type="date" id="sq-goal-end" style="width:160px">
                 <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addGoal()">Set goal</button></div>
-                <p class="small text-brown">The unit is locked once the goal is set. Late joiners' shares are pro-rated from when they joined.</p>`
-                : '<p class="small text-brown">Add a squad tracker on the Today tab first.</p>';
+                <p class="small text-brown mb-2">The unit is locked once set. Late joiners' shares are pro-rated.</p>`
+                : '<p class="small text-brown my-2">Add a squad tracker or habit on the Today tab first.</p>',
+                { cls: 'sq-sec-ghost', addLabel: 'Set a goal', open: !res.data.length });
         }
-        this.body().innerHTML = html;
+        this.body().innerHTML = `<div class="sq-today">${html}</div>`;
     },
 
     async addGoal() {
@@ -662,17 +728,26 @@ const Squads = {
         const d = res.data;
         const prev = new Date(d.week_start); prev.setDate(prev.getDate() - 7);
         const next = new Date(d.week_start); next.setDate(next.getDate() + 7);
-        this.body().innerHTML = d.hidden ? '<div class="sq-empty">History beyond your plan\'s window is hidden, not deleted.</div>' : `
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <button class="btn btn-paper btn-sm" onclick="Squads.tabLeaderboard('${prev.toISOString().slice(0, 10)}')"><i class="fas fa-chevron-left"></i></button>
-                <span class="small">Week of ${this.esc(d.week_start)}</span>
-                <button class="btn btn-paper btn-sm" onclick="Squads.tabLeaderboard('${next.toISOString().slice(0, 10)}')"><i class="fas fa-chevron-right"></i></button>
-                <small class="text-brown ms-auto">Resets ${this.esc(d.resets)}</small></div>
-            <div class="text-center my-3"><div class="sq-team-score">${d.team_score}</div><div class="sq-label">team score</div></div>
-            <ul class="sq-list sq-lb">${d.rows.map(r => `<li><span class="grow">${this.esc(r.name)}${r.me ? ' <small>(you)</small>' : ''} ${r.mvp ? '<span class="sq-mvp">★ MVP</span>' : ''}</span><span class="pts">${r.points} pts</span></li>`).join('')
-                || '<li class="text-brown small">No points yet this week.</li>'}</ul>
-            <p class="small text-brown mt-3">10 for your own core check-in, +5 each when the day survives, +5 for the check-in that saves it, 15 for a focus session with 2+ people completing, +3 when your nudge works.</p>
-            <button class="btn btn-paper btn-sm mt-2" onclick="Squads.recap('${d.week_start}')"><i class="fas fa-share me-1"></i>Weekly recap card</button>`;
+        const nav = `<span class="sq-weeknav">${this.act('fas fa-chevron-left', 'Previous week', `Squads.tabLeaderboard('${prev.toISOString().slice(0, 10)}')`)}
+            <span>Week of ${this.esc(d.week_start)}</span>${this.act('fas fa-chevron-right', 'Next week', `Squads.tabLeaderboard('${next.toISOString().slice(0, 10)}')`)}</span>`;
+        if (d.hidden) {
+            this.body().innerHTML = `<div class="sq-today">${this.section('lb', 'Leaderboard', null, nav, '<div class="sq-empty">History beyond your plan\'s window is hidden, not deleted.</div>')}</div>`;
+            return;
+        }
+        const max = Math.max(1, ...d.rows.map(r => r.points));
+        const rows = d.rows.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span class="sq-rank">${i + 1}</span>
+            <span class="grow"><span class="title">${this.esc(r.name)}</span>${r.me ? ' <small>you</small>' : ''} ${r.mvp ? '<span class="sq-mvp">★ MVP</span>' : ''}
+                <span class="sq-minibar"><span style="width:${Math.round(100 * r.points / max)}%"></span></span></span>
+            <span class="sq-num">${r.points}<small> pts</small></span></li>`).join('');
+        this.body().innerHTML = `<div class="sq-today">
+            ${this.section('team', 'Team score', null, nav,
+                `<div class="sq-goal-hero text-center"><div class="sq-big">${d.team_score}</div><div class="sq-sub-line justify-content-center"><span>resets ${this.esc(d.resets)}</span></div></div>`,
+                '', { actions: this.act('fas fa-share-nodes', 'Weekly recap card', `Squads.recap('${d.week_start}')`) })}
+            ${this.section('lb', 'This week', d.rows.length || null, '', `<ul class="sq-list sq-lb">${rows || '<li class="sq-none">No points yet this week.</li>'}</ul>`, '',
+                { foot: `<details><summary>How points work</summary><ul class="sq-points">
+                    <li><b>10</b> your own core check-in</li><li><b>+5</b> each, when the day survives</li><li><b>+5</b> the check-in that saves the day</li>
+                    <li><b>15</b> focus session with 2+ people completing</li><li><b>+3</b> when your nudge works</li></ul></details>` })}
+        </div>`;
     },
 
     async recap(week) {
@@ -687,25 +762,32 @@ const Squads = {
         const res = await this.get(`boards/${b.id}/focus/`);
         if (!this.ok(res)) throw new Error(res.error);
         const me = AppConfig.userDetail?.user;
-        const up = res.data.upcoming.map(s => `<li><span class="grow"><strong>${this.esc(this.when(s.start_at))}</strong> · ${s.blocks} × ${s.block_minutes} min
-                <br><small>${this.esc(s.title)} · host ${this.esc(s.host)} · ${s.rsvp.yes} yes · ${s.rsvp.no} no (optional)</small></span>
-            <button class="btn btn-paper btn-sm ${s.rsvp.mine === 'yes' ? 'btn-primary' : ''}" onclick="Squads.rsvp(${s.id}, 'yes')">Yes</button>
-            <button class="btn btn-paper btn-sm ${s.rsvp.mine === 'no' ? 'btn-primary' : ''}" onclick="Squads.rsvp(${s.id}, 'no')">No</button>
-            <a class="btn btn-paper btn-sm" href="${s.room_url}">Room</a>
-            ${s.host_id === me || this.isAdmin() ? `<button class="btn btn-paper btn-sm" onclick="Squads.cancelFocus(${s.id})" title="Sends a calendar cancellation"><i class="fas fa-times"></i></button>` : ''}</li>`).join('');
-        const past = res.data.past.map(s => `<li><span class="grow"><strong>${this.esc(new Date(s.start_at).toLocaleDateString())}</strong> · ${s.duration_minutes} min
-                ${s.quorum_met ? '<span class="sq-chip">points</span>' : '<span class="sq-chip sq-chip-quiet">solo</span>'}
-                <br><small>${s.attendance.map(a => `${this.esc(a.name)} ${a.minutes} min${a.completed ? ' ✓' : ''}`).join(' · ') || 'nobody joined'}</small></span></li>`).join('');
+        const up = res.data.upcoming.map(s => `<li>
+            <span class="grow"><span class="title">${this.esc(this.when(s.start_at))}</span>
+                <small class="sub">${s.blocks} × ${s.block_minutes} min · ${this.esc(s.title)} · host ${this.esc(s.host)} · ${s.rsvp.yes} going</small></span>
+            <span class="sq-seg" title="RSVP is optional">
+                <button class="${s.rsvp.mine === 'yes' ? 'on' : ''}" onclick="Squads.rsvp(${s.id}, 'yes')">Going</button>
+                <button class="${s.rsvp.mine === 'no' ? 'on' : ''}" onclick="Squads.rsvp(${s.id}, 'no')">Can't</button></span>
+            <span class="sq-acts"><a class="sq-act" href="${s.room_url}" title="Open room" aria-label="Open room"><i class="fas fa-door-open"></i></a>
+                ${s.host_id === me || this.isAdmin() ? this.act('fas fa-xmark', 'Cancel (sends a calendar cancellation)', `Squads.cancelFocus(${s.id})`) : ''}</span></li>`).join('');
+        const past = res.data.past.map(s => `<li>
+            <span class="grow"><span class="title">${this.esc(new Date(s.start_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span>
+                <span class="sq-chip ${s.quorum_met ? '' : 'sq-chip-quiet'}">${s.quorum_met ? 'points' : 'solo'}</span>
+                <small class="sub">${s.attendance.map(a => `${this.esc(a.name)} ${a.minutes}m${a.completed ? ' ✓' : ''}`).join(' · ') || 'nobody joined'}</small></span>
+            <span class="sq-num">${s.duration_minutes}<small> min</small></span></li>`).join('');
         const habits = b.habits.map(h => `<option value="${h.id}">${this.esc(h.habit)}</option>`).join('');
-        this.body().innerHTML = `
-            <h3 class="section-title-sm">Upcoming</h3><ul class="sq-list">${up || '<li class="text-brown small">Nothing scheduled.</li>'}</ul>
-            <div class="sq-inline-form sq-sentence mt-2">Let's focus on <input class="form-control form-control-sm" type="datetime-local" id="sq-f-start" style="width:220px">
-                for <input class="form-control form-control-sm" type="number" id="sq-f-blocks" value="2" min="1" max="8" style="width:70px"> ×
-                <input class="form-control form-control-sm" type="number" id="sq-f-min" value="50" min="5" max="180" style="width:80px"> min
-                ${habits ? `and count it as <select class="form-select form-select-sm" id="sq-f-habit"><option value="">nothing</option>${habits}</select>` : ''}.
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.scheduleFocus()">Schedule</button></div>
-            <p class="small text-brown">Members with Google Calendar connected get it in their calendar; everyone else gets an email invite. Stay for 80% of the focus time to complete it; points need 2 or more people completing.</p>
-            <h3 class="section-title-sm mt-4">Past sessions</h3><ul class="sq-list">${past || '<li class="text-brown small">No sessions yet.</li>'}</ul>`;
+        this.body().innerHTML = `<div class="sq-today">
+            ${this.section('focus-up', 'Upcoming sessions', res.data.upcoming.length || null, '',
+                `<ul class="sq-list">${up || '<li class="sq-none">Nothing scheduled.</li>'}</ul>`,
+                `<div class="sq-inline-form sq-sentence">Let's focus on <input class="form-control form-control-sm" type="datetime-local" id="sq-f-start" style="width:220px">
+                    for <input class="form-control form-control-sm" type="number" id="sq-f-blocks" value="2" min="1" max="8" style="width:64px"> ×
+                    <input class="form-control form-control-sm" type="number" id="sq-f-min" value="50" min="5" max="180" style="width:72px"> min
+                    ${habits ? `and count it as <select class="form-select form-select-sm" id="sq-f-habit"><option value="">nothing</option>${habits}</select>` : ''}
+                    <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.scheduleFocus()">Schedule</button></div>
+                 <p class="small text-brown mb-2">Calendar invite for everyone. Stay 80% of the time to complete; points need 2+ people completing.</p>`,
+                { addLabel: 'Schedule', open: !res.data.upcoming.length })}
+            ${this.section('focus-past', 'Past sessions', res.data.past.length || null, '', `<ul class="sq-list">${past || '<li class="sq-none">No sessions yet.</li>'}</ul>`)}
+        </div>`;
     },
 
     async scheduleFocus() {
@@ -738,11 +820,22 @@ const Squads = {
         const b = this.current;
         const res = await this.get(`challenges/?board=${b.id}`);
         if (!this.ok(res)) throw new Error(res.error);
-        this.body().innerHTML = `<ul class="sq-list">${res.data.map(c => `<li><span class="grow"><a href="${c.url}"><strong>${this.esc(c.emoji)} ${this.esc(c.title)}</strong></a>
-                <br><small>${this.esc(c.kind)} · ${c.days} days from ${this.esc(c.start_date)} · ${c.participant_count} in${c.me ? ` · you: day ${c.me.day}/${c.me.days}, ${c.me.skips_left} skips left` : ''}</small></span>
-                ${!c.me && c.join_open ? `<button class="btn btn-paper btn-sm btn-primary" onclick="Squads.joinChallenge('${c.slug}')">Join</button>` : ''}</li>`).join('')
-            || '<li class="text-brown small">No challenges in this squad yet.</li>'}</ul>
-            <button class="btn btn-paper btn-sm mt-3" onclick="Squads.openChallenge(${b.id})"><i class="fas fa-flag-checkered me-1"></i>New challenge</button>`;
+        const kinds = { streak: 'Streak', target: 'Daily target', ladder: 'Ladder', versus: 'Squad vs squad' };
+        const rows = res.data.map(c => {
+            const status = c.me ? `<span class="sq-chip">day ${c.me.day}/${c.me.days}</span>`
+                : c.join_open ? `<button class="btn btn-paper btn-sm btn-primary" onclick="Squads.joinChallenge('${c.slug}')">Join</button>`
+                : `<span class="sq-chip sq-chip-quiet">${this.esc(c.phase || 'closed')}</span>`;
+            return `<li><span class="sq-row-emoji">${this.esc(c.emoji || '🏁')}</span>
+                <span class="grow"><a class="title" href="${c.url}">${this.esc(c.title)}</a>
+                    <small class="sub">${kinds[c.kind] || this.esc(c.kind)} · ${c.days} days from ${this.esc(c.start_date)} · ${c.participant_count} in${c.me ? ` · ${c.me.skips_left} skips left` : ''}</small></span>
+                ${status}</li>`;
+        }).join('');
+        this.body().innerHTML = `<div class="sq-today">
+            ${this.section('ch', 'Challenges', res.data.length || null, '',
+                `<ul class="sq-list">${rows || '<li class="sq-none">No challenges in this squad yet.</li>'}</ul>`, '',
+                { addOnclick: `Squads.openChallenge(${b.id})`, addLabel: 'New challenge',
+                  foot: '<a href="/discover/" target="_blank" rel="noopener">Browse public challenges <i class="fas fa-arrow-right"></i></a>' })}
+        </div>`;
     },
 
     async joinChallenge(slug) {
@@ -806,12 +899,15 @@ const Squads = {
         const res = await this.get(`boards/${b.id}/feed/`);
         if (!this.ok(res)) throw new Error(res.error);
         const emojis = res.emojis || [];
-        this.body().innerHTML = res.data.map(f => `<div class="sq-feed-item"><div class="text">${this.esc(f.text)}
-                <div><time>${this.esc(this.ago(f.created_at))}</time></div>
-                ${f.reactable ? `<div class="sq-reacts">${emojis.map(e => {
+        const items = res.data.map(f => `<li class="sq-feed-row">
+            <span class="grow"><span class="sq-feed-text">${this.esc(f.text)}</span>
+                ${f.reactable ? `<span class="sq-reacts">${emojis.map(e => {
                     const n = f.reactions.counts[e] || 0;
-                    return `<button class="sq-react ${f.reactions.mine === e ? 'mine' : ''}" onclick="Squads.react(${f.id}, '${e}', ${f.reactions.mine === e})">${e}${n ? ` ${n}` : ''}</button>`;
-                }).join('')}</div>` : ''}</div></div>`).join('') || '<div class="sq-empty">Nothing yet. Check-ins, sessions and milestones show up here.</div>';
+                    return `<button class="sq-react ${f.reactions.mine === e ? 'mine' : ''} ${n ? '' : 'zero'}" onclick="Squads.react(${f.id}, '${e}', ${f.reactions.mine === e})">${e}${n ? ` ${n}` : ''}</button>`;
+                }).join('')}</span>` : ''}</span>
+            <time>${this.esc(this.ago(f.created_at))}</time></li>`).join('');
+        this.body().innerHTML = `<div class="sq-today">${this.section('feed', 'Activity', null, '',
+            `<ul class="sq-list">${items || '<li class="sq-none">Nothing yet. Check-ins, sessions and milestones show up here.</li>'}</ul>`)}</div>`;
     },
 
     async react(feedId, emoji, isMine) {
@@ -827,13 +923,17 @@ const Squads = {
         if (!this.ok(res)) throw new Error(res.error);
         const first = res.data[0] ? (new Date(res.data[0].day).getDay() + 6) % 7 : 0;
         const pad = Array(first).fill('<span></span>').join('');
-        this.body().innerHTML = `<div class="sq-heatmap">${pad}${res.data.map(c => `<button class="sq-cell ${c.status}" style="--pct:${c.pct || 0}"
-                title="${this.esc(c.day)}: ${this.esc(c.status.replace('_', ' '))}${c.counted ? ` · ${c.in}/${c.counted} in` : ''}"
-                onclick="Squads.heatDay('${c.day}')"></button>`).join('')}</div>
-            <div class="sq-legend"><span><span class="sq-cell survived"></span>survived</span><span><span class="sq-cell broken"></span>broken</span>
-                <span><span class="sq-cell below" style="--pct:50"></span>below threshold</span><span><span class="sq-cell off"></span>off / away</span>
-                <span><span class="sq-cell pre_start"></span>before start</span></div>
-            <div id="sq-heat-day" class="mt-3"></div>`;
+        const survived = res.data.filter(c => c.status === 'survived').length;
+        const broken = res.data.filter(c => c.status === 'broken').length;
+        this.body().innerHTML = `<div class="sq-today">
+            ${this.section('heat', 'Streak history', null, `<strong>${survived}</strong> survived · <strong>${broken}</strong> broken`,
+                `<div class="sq-heatmap">${pad}${res.data.map(c => `<button class="sq-cell ${c.status}" style="--pct:${c.pct || 0}"
+                    title="${this.esc(c.day)}: ${this.esc(c.status.replace('_', ' '))}${c.counted ? ` · ${c.in}/${c.counted} in` : ''}"
+                    onclick="Squads.heatDay('${c.day}')"></button>`).join('')}</div>`, '',
+                { foot: `<div class="sq-legend"><span><span class="sq-cell survived"></span>survived</span><span><span class="sq-cell broken"></span>broken</span>
+                    <span><span class="sq-cell below" style="--pct:50"></span>below threshold</span><span><span class="sq-cell off"></span>off / away</span>
+                    <span><span class="sq-cell pre_start"></span>before start</span><span class="ms-auto">tap a day for details</span></div>` })}
+            <div id="sq-heat-day"></div></div>`;
     },
 
     async heatDay(day) {
@@ -841,9 +941,13 @@ const Squads = {
         const box = document.getElementById('sq-heat-day');
         if (!this.ok(res) || !box) return;
         const d = res.data;
-        box.innerHTML = d.status ? `<h3 class="section-title-sm">${this.esc(day)} · ${this.esc(d.status)} · ${d.pct}% in</h3>
-            <ul class="sq-list">${d.members.map(m => `<li><span class="grow">${this.esc(m.name)}</span><span class="small">${this.esc(m.state.replace('_', ' '))}</span><span class="small ms-2">${m.points} pts</span></li>`).join('')}</ul>`
-            : '<p class="small text-brown">Not evaluated yet: a day closes at the late-log cutoff.</p>';
+        const label = new Date(day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+        box.innerHTML = this.section('heat-day', this.esc(label), null, d.status ? `${this.esc(d.status.replace('_', ' '))} · <strong>${d.pct}%</strong> in` : '',
+            d.status ? `<ul class="sq-list">${d.members.map(m => `<li><span class="sq-ring ${this.esc(m.state)}">${this.esc((m.name || '?').slice(0, 2).toUpperCase())}</span>
+                <span class="grow"><span class="title">${this.esc(m.name)}</span><small class="sub">${this.esc(m.state.replace('_', ' '))}</small></span>
+                <span class="sq-num">${m.points}<small> pts</small></span></li>`).join('')}</ul>`
+            : '<p class="small text-brown my-2">Not evaluated yet: a day closes at the late-log cutoff.</p>');
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     },
 
     // Settings tab
@@ -853,49 +957,63 @@ const Squads = {
         const [members, suggestions] = await Promise.all([this.get(`boards/${b.id}/members/`), admin ? this.get(`boards/${b.id}/suggestions/`) : null]);
         const me = AppConfig.userDetail?.user;
         const friends = this.ok(members) ? members.data.addable_friends : [];
-        this.body().innerHTML = `
-            <h3 class="section-title-sm">Invite</h3>
-            <div class="sq-inline-form"><button class="btn btn-paper btn-primary btn-sm" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Share link</button>
+        const sugg = suggestions && this.ok(suggestions) ? suggestions.data : [];
+
+        const invite = this.section('invite', 'Invite', null, 'links expire after 7 days',
+            `<div class="sq-btn-row"><button class="btn btn-paper btn-primary btn-sm" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Share link</button>
                 <button class="btn btn-paper btn-sm" onclick="Squads.copyInvite()"><i class="fas fa-link me-1"></i>Copy link</button>
-                ${admin ? `<button class="btn btn-paper btn-sm" onclick="Squads.regenerate()">New link</button><button class="btn btn-paper btn-sm" onclick="Squads.revoke()">Revoke links</button>` : ''}
-                <small class="text-brown">Links expire after 7 days.</small></div>
-            ${friends.length ? `<div class="sq-inline-form sq-sentence">${admin ? 'Add' : 'Suggest'} <select class="form-select form-select-sm" id="sq-add-friend">${friends.map(f => `<option value="${f.user_id}">${this.esc(f.name)}</option>`).join('')}</select>
-                ${admin ? 'to the squad right away' : 'to an admin'}. <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addFriend()">${admin ? 'Add' : 'Suggest'}</button></div>` : '<p class="small text-brown">Accepted friends you can add directly show up here.</p>'}
-            ${suggestions && this.ok(suggestions) && suggestions.data.length ? `<ul class="sq-list">${suggestions.data.map(s => `<li><span class="grow">${this.esc(s.suggested_by)} suggests <strong>${this.esc(s.name)}</strong></span>
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.decide(${s.id}, true)">Add</button><button class="btn btn-paper btn-sm" onclick="Squads.decide(${s.id}, false)">Decline</button></li>`).join('')}</ul>` : ''}
+                ${admin ? `<span class="ms-auto"></span><button class="sq-textbtn" onclick="Squads.regenerate()">New link</button><button class="sq-textbtn" onclick="Squads.revoke()">Revoke all</button>` : ''}</div>
+             ${sugg.length ? `<div class="sq-label mt-3 mb-1">Suggestions</div><ul class="sq-list">${sugg.map(x => `<li><span class="grow"><span class="title">${this.esc(x.name)}</span><small class="sub">suggested by ${this.esc(x.suggested_by)}</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.decide(${x.id}, true)">Add</button><button class="btn btn-paper btn-sm" onclick="Squads.decide(${x.id}, false)">Decline</button></li>`).join('')}</ul>` : ''}`,
+            friends.length ? `<div class="sq-inline-form sq-sentence">${admin ? 'Add' : 'Suggest'} <select class="form-select form-select-sm" id="sq-add-friend">${friends.map(f => `<option value="${f.user_id}">${this.esc(f.name)}</option>`).join('')}</select>
+                ${admin ? 'to the squad' : 'to an admin'} <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addFriend()">${admin ? 'Add' : 'Suggest'}</button></div>` : '',
+            { addLabel: admin ? 'Add a friend' : 'Suggest a friend' });
 
-            <h3 class="section-title-sm mt-4">Members</h3>
-            <ul class="sq-list">${b.member_list.map(m => `<li><span class="sq-ring">${this.esc(m.initials)}</span><span class="grow">${this.esc(m.name)} <small>${m.role}</small></span>
-                ${admin && m.role !== 'owner' && m.user_id !== me ? `<button class="btn btn-paper btn-sm" onclick="Squads.setRole(${m.user_id}, '${m.role === 'admin' ? 'member' : 'admin'}')">${m.role === 'admin' ? 'Make member' : 'Make admin'}</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.remove(${m.user_id})">Remove</button>` : ''}
-                ${b.role === 'owner' && m.user_id !== me ? `<button class="btn btn-paper btn-sm" onclick="Squads.transfer(${m.user_id})">Make owner</button>` : ''}
-                ${m.user_id !== me ? `<button class="btn btn-link btn-sm" onclick="Squads.blockUser(${m.user_id})">Block</button>` : ''}</li>`).join('')}</ul>
+        const memberRows = b.member_list.map(m => {
+            const acts = [];
+            if (admin && m.role !== 'owner' && m.user_id !== me) {
+                acts.push(this.act(m.role === 'admin' ? 'fas fa-user-shield' : 'fas fa-shield-halved', m.role === 'admin' ? 'Make member' : 'Make admin',
+                    `Squads.setRole(${m.user_id}, '${m.role === 'admin' ? 'member' : 'admin'}')`, m.role === 'admin'));
+            }
+            if (b.role === 'owner' && m.user_id !== me) acts.push(this.act('fas fa-crown', 'Make owner', `Squads.transfer(${m.user_id})`));
+            if (admin && m.role !== 'owner' && m.user_id !== me) acts.push(this.act('fas fa-user-minus', 'Remove from squad', `Squads.remove(${m.user_id})`));
+            if (m.user_id !== me) acts.push(this.act('fas fa-ban', 'Block', `Squads.blockUser(${m.user_id})`));
+            return `<li><span class="sq-ring">${this.esc(m.initials)}</span>
+                <span class="grow"><span class="title">${this.esc(m.name)}</span>${m.user_id === me ? ' <small>you</small>' : ''}</span>
+                ${m.role !== 'member' ? `<span class="sq-chip">${this.esc(m.role)}</span>` : ''}
+                <span class="sq-acts">${acts.join('')}</span></li>`;
+        }).join('');
+        const membersSec = this.section('members-set', 'Members', b.member_list.length, '', `<ul class="sq-list">${memberRows}</ul>`);
 
-            <h3 class="section-title-sm mt-4">Me</h3>
-            <div class="sq-inline-form sq-sentence">I'm away until <input class="form-control form-control-sm" type="date" id="sq-away" value="${this.esc(b.my_away_until || '')}" style="width:170px">
-                <button class="btn btn-paper btn-sm" onclick="Squads.setAway()">Save</button>
-                ${b.my_away_until ? '<button class="btn btn-paper btn-sm" onclick="Squads.setAway(true)">I\'m back</button>' : ''}
-                <small class="text-brown">Away days don't count against the streak.</small></div>
-            <div class="form-check form-switch my-2"><input class="form-check-input" type="checkbox" id="sq-mute" ${b.muted ? 'checked' : ''} onchange="Squads.mute(this.checked)">
-                <label class="form-check-label" for="sq-mute">Mute this squad (you still hear about being added and calendar events)</label></div>
+        const mine = this.section('me', 'Just me', null, '',
+            `<div class="sq-setting"><div><div class="title">Away</div><small class="sub">Away days don't count against the streak.</small></div>
+                <div class="sq-setting-ctl"><input class="form-control form-control-sm" type="date" id="sq-away" value="${this.esc(b.my_away_until || '')}">
+                    <button class="btn btn-paper btn-sm" onclick="Squads.setAway()">Save</button>
+                    ${b.my_away_until ? '<button class="sq-textbtn" onclick="Squads.setAway(true)">I\'m back</button>' : ''}</div></div>
+             <div class="sq-setting"><div><div class="title">Mute squad</div><small class="sub">You still hear about being added and calendar events.</small></div>
+                <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="sq-mute" ${b.muted ? 'checked' : ''} onchange="Squads.mute(this.checked)" aria-label="Mute this squad"></div></div>`);
 
-            ${admin ? `<h3 class="section-title-sm mt-4">Squad</h3>
-            <div class="sq-sentence">We're called <input class="form-control form-control-sm" id="sq-set-name" value="${this.esc(b.name)}">
-                <input class="form-control form-control-sm" id="sq-set-emoji" value="${this.esc(b.emoji)}" style="width:60px;min-width:60px">,
-                a day survives when <input class="form-control form-control-sm" type="number" id="sq-set-threshold" min="10" max="100" placeholder="auto" value="${b.settings.streak_threshold_pct || ''}" style="width:90px">% of us are in
-                <small class="text-brown">(auto: 100% for 2, 70% for 3+${b.settings.pending_threshold ? `; ${b.settings.pending_threshold.pct || 'auto'}% from ${this.esc(b.settings.pending_threshold.from)}` : ''})</small>,
-                and late logs close at <input class="form-control form-control-sm" type="number" id="sq-set-cutoff" min="0" max="23" value="${b.settings.late_log_cutoff_hour}" style="width:80px">:00 next day,
-                <input class="form-control form-control-sm" id="sq-set-tz" value="${this.esc(b.timezone)}" style="width:170px"> time.
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.saveSettings()">Save</button></div>
-            <p class="small text-brown">Threshold and core-habit changes apply from tomorrow; nothing is recomputed.</p>` : ''}
+        const squad = admin ? this.section('squad-set', 'Squad rules', null, 'changes apply from tomorrow',
+            `<div class="sq-setting"><div class="title">Name</div><div class="sq-setting-ctl">
+                    <input class="form-control form-control-sm" id="sq-set-emoji" value="${this.esc(b.emoji)}" style="width:52px;min-width:52px;text-align:center">
+                    <input class="form-control form-control-sm" id="sq-set-name" value="${this.esc(b.name)}"></div></div>
+             <div class="sq-setting"><div><div class="title">Day survives at</div><small class="sub">auto: 100% for 2, 70% for 3+${b.settings.pending_threshold ? ` · ${b.settings.pending_threshold.pct || 'auto'}% from ${this.esc(b.settings.pending_threshold.from)}` : ''}</small></div>
+                <div class="sq-setting-ctl"><input class="form-control form-control-sm" type="number" id="sq-set-threshold" min="10" max="100" placeholder="auto" value="${b.settings.streak_threshold_pct || ''}" style="width:80px"> % in</div></div>
+             <div class="sq-setting"><div><div class="title">Late logs close</div><small class="sub">next day, in the squad's time zone</small></div>
+                <div class="sq-setting-ctl"><input class="form-control form-control-sm" type="number" id="sq-set-cutoff" min="0" max="23" value="${b.settings.late_log_cutoff_hour}" style="width:64px">:00
+                    <input class="form-control form-control-sm" id="sq-set-tz" value="${this.esc(b.timezone)}" style="width:160px"></div></div>
+             <div class="text-end my-2"><button class="btn btn-paper btn-sm btn-primary" onclick="Squads.saveSettings()">Save changes</button></div>`) : '';
 
-            <h3 class="section-title-sm mt-4">More</h3>
-            <div class="sq-inline-form">
+        const more = this.section('more', 'More', null, '',
+            `<div class="sq-btn-row">
                 <button class="btn btn-paper btn-sm" onclick="Squads.leave()">Leave squad</button>
                 ${admin ? `<button class="btn btn-paper btn-sm" onclick="Squads.archive(${b.status === 'archived'})">${b.status === 'archived' ? 'Restore' : 'Archive (read-only)'}</button>` : ''}
-                ${b.role === 'owner' ? '<button class="btn btn-paper btn-sm text-danger" onclick="Squads.deleteSquad()">Delete squad</button>' : ''}
-                <button class="btn btn-link btn-sm" onclick="Squads.report('squad', ${b.id})">Report</button>
-                <a class="btn btn-link btn-sm" href="/squads/api/export/?format=csv">Export my history</a></div>`;
+                ${b.role === 'owner' ? '<button class="btn btn-paper btn-sm btn-danger" onclick="Squads.deleteSquad()">Delete squad</button>' : ''}
+                <span class="ms-auto"></span>
+                <a class="sq-textbtn" href="/squads/api/export/?format=csv">Export my history</a>
+                <button class="sq-textbtn" onclick="Squads.report('squad', ${b.id})">Report</button></div>`, '', { cls: 'sq-sec-danger' });
+
+        this.body().innerHTML = `<div class="sq-today">${invite}${membersSec}${mine}${squad}${more}</div>`;
     },
 
     async invite(body) {

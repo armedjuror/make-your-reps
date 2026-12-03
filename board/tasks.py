@@ -77,8 +77,9 @@ def _generate_habit_events(user, today, weekday):
 
 def _generate_todo_events(user, today):
     """Create timeline events for todos due today or overdue."""
+    pending = visible_items(user, Task).filter(is_deleted=False, is_done=False)
     # Due today
-    for todo in visible_items(user, Task).filter(is_deleted=False, is_done=False, deadline__date=today):
+    for todo in pending.filter(deadline__date=today):
         exists = TimelineEvent.objects.filter(
             user=user,
             event_type=TimelineEventType.TODO,
@@ -97,7 +98,7 @@ def _generate_todo_events(user, today):
             )
 
     # Overdue (deadline before today, still pending)
-    for todo in visible_items(user, Task).filter(is_deleted=False, is_done=False, deadline__date__lt=today):
+    for todo in pending.filter(deadline__date__lt=today):
         days = (today - todo.deadline.date()).days
         label = f"{days} day" if days == 1 else f"{days} days"
         exists = TimelineEvent.objects.filter(

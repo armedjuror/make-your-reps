@@ -467,6 +467,13 @@
 
         body.has-ext-banner .landing-nav { top: 40px; }
 
+        /* ── Sign-in CTA: Google first, email as a quiet fallback ── */
+        .btn-paper.btn-primary.google-cta { padding: 12px 28px; font-size: 1rem; font-weight: 600; background: var(--ink-brown); color: var(--on-accent, var(--paper-bg)); border-color: var(--ink-brown); box-shadow: 0 6px 20px rgba(var(--accent-rgb), .28); }
+        .btn-paper.btn-primary.google-cta:hover { filter: brightness(1.08); }
+        .email-alt-link { display: block; width: fit-content; margin-top: 10px; font-size: .82rem; color: var(--ink-gray, #a09080); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(var(--accent-rgb), .35); }
+        .cta-section .email-alt-link { margin-left: auto; margin-right: auto; }
+        .email-alt-link:hover { color: var(--ink-brown, #98753f); }
+
         /* ── Extension CTA pill in hero ── */
         .ext-cta-pill {
             display: inline-flex;
@@ -765,6 +772,7 @@
             <span></span><span></span><span></span>
         </button>
         <div class="landing-nav-links" id="navLinks">
+            <a href="/discover/">Challenges</a>
             <a href="#pricing">Pricing</a>
             <a href="{% url 'release-log' %}">What's New</a>
             <a href="/privacy-policy">Privacy</a>
@@ -796,13 +804,11 @@
                 {% else %}
                     <form action="{% provider_login_url 'google' %}?client_type=web" method="POST" style="display:inline;">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-paper btn-primary" style="padding: 12px 32px; font-size: 1rem;">
+                        <button type="submit" class="btn btn-paper btn-primary google-cta">
                             <i class="fa-brands fa-google me-2"></i> Continue with Google
                         </button>
                     </form>
-                    <a href="/login/email/" class="btn btn-paper" style="padding: 12px 24px; font-size: 1rem;">
-                        <i class="fas fa-envelope me-2"></i> Continue with email
-                    </a>
+                    <a href="/login/email/" class="email-alt-link">or continue with email</a>
                 {% endif %}
                 <br>
                 {# Replace EXTENSION_ID below with your Chrome Web Store extension ID after publishing #}
@@ -1083,13 +1089,11 @@
         {% else %}
             <form action="{% provider_login_url 'google' %}?client_type=web" method="POST" style="display:inline;">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-paper btn-primary" style="padding: 12px 32px; font-size: 1rem;">
+                <button type="submit" class="btn btn-paper btn-primary google-cta">
                     <i class="fa-brands fa-google me-2"></i> Continue with Google
                 </button>
             </form>
-            <a href="/login/email/" class="btn btn-paper" style="padding: 12px 24px; font-size: 1rem;">
-                <i class="fas fa-envelope me-2"></i> Continue with email
-            </a>
+                    <a href="/login/email/" class="email-alt-link">or continue with email</a>
         {% endif %}
     </section>
 </main>
@@ -1098,6 +1102,7 @@
 <footer class="landing-footer">
     <small>© <span id="year"></span> {{ copyright_text | safe }}</small>
     <nav class="landing-footer-links" aria-label="Footer navigation">
+        <a href="/discover/">Challenges</a>
         <a href="{% url 'release-log' %}">Release Log</a>
         <a href="/privacy-policy">Privacy Policy</a>
     </nav>

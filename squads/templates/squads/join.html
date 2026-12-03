@@ -1,6 +1,6 @@
 {% extends 'squads/base.html' %}
-{% block title %}Join {{ preview.name }} · makeyourreps{% endblock %}
-{% block meta %}{% with og_title=preview.emoji|add:' '|add:preview.name og_description='Join our squad on makeyourreps · free to join' %}{% include 'squads/_og.html' %}{% endwith %}{% endblock %}
+{% block title %}Join {{ preview.name }} · Make Your Reps{% endblock %}
+{% block meta %}{% with og_title=preview.emoji|add:' '|add:preview.name og_description='Join our squad on Make Your Reps · free to join' %}{% include 'squads/_og.html' %}{% endwith %}{% endblock %}
 {% block content %}
 <section class="sq-card sq-join">
     <div class="sq-join-emoji">{{ preview.emoji|default:"✨" }}</div>

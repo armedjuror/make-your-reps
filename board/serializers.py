@@ -366,8 +366,10 @@ class TimelineEventSerializer(serializers.ModelSerializer):
         from board.models import Task
         cache = self.context.setdefault('_task_groups', {})
         if ref['id'] not in cache:
-            row = (visible_items(obj.user_id, Task).filter(pk=ref['id'])
-                   .values('group_id', 'group__name').first())
+            scope = self.context.get('_task_scope')
+            if scope is None or scope[0] != obj.user_id:
+                scope = self.context['_task_scope'] = (obj.user_id, visible_items(obj.user_id, Task))
+            row = scope[1].filter(pk=ref['id']).values('group_id', 'group__name').first()
             cache[ref['id']] = ({'id': row['group_id'], 'name': row['group__name']}
                                 if row and row['group_id'] else None)
         return cache[ref['id']]

@@ -1,0 +1,14 @@
+<a class="sq-ch-card" href="{{ c.url }}">
+    <div class="sq-ch-top">
+        <span class="sq-ch-emoji">{{ c.emoji|default:"🏁" }}</span>
+        <span class="sq-ch-pill {{ c.phase }}">{{ c.phase_label }}</span>
+    </div>
+    <h3 class="sq-ch-title">{{ c.title }}</h3>
+    <p class="sq-ch-task">{{ c.task|capfirst }} · every day</p>
+    <div class="sq-ch-meta">
+        <span><i class="far fa-calendar"></i> {{ c.days }} days</span>
+        <span><i class="far fa-clock"></i> {% if c.phase == 'upcoming' %}starts {{ c.start|date:"j M" }}{% else %}ends {{ c.end|date:"j M" }}{% endif %}</span>
+        <span><i class="fas fa-user-group"></i> {{ c.participant_count }}</span>
+    </div>
+    <span class="sq-chip sq-chip-quiet">{{ c.kind_label }}</span>
+</a>
