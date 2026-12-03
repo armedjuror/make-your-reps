@@ -19,6 +19,16 @@ class CreateAndJoinTests(SquadTestCase):
         self.assertEqual(BoardMembership.objects.get(board=b).role, 'owner')
         self.assertTrue(Event.objects.filter(name='squad_created').exists())
 
+    def test_name_only_squad_adds_nothing_to_anyone_s_board(self):
+        habits, metrics = Habit.objects.filter(user=self.arjun).count(), Metric.objects.filter(user=self.arjun).count()
+        b = core.create_squad(self.arjun, name='Fit', template='fitness')   # what the New squad form sends
+        self.assertEqual(Habit.objects.filter(board=b).count(), 0)
+        self.assertEqual(Habit.objects.filter(user=self.arjun).count(), habits)
+        self.assertEqual(Metric.objects.filter(user=self.arjun).count(), metrics)
+        self.assertFalse(SquadGoal.objects.filter(board=b).exists())
+        from squads.models import FocusSession
+        self.assertFalse(FocusSession.objects.filter(board=b).exists())
+
     def test_invite_link_expires_in_seven_days_and_can_be_revoked(self):
         b = self.squad()
         inv = core.current_invite(b, self.arjun.id)

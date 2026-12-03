@@ -396,3 +396,11 @@
 .sq-sent { border-top: 1px solid rgba(var(--accent-rgb), .12); padding: 8px 0 4px; font-size: .82rem; color: var(--ink-gray); }
 .sq-sent summary { cursor: pointer; font-weight: 600; }
 .sq-sent[hidden] { display: none; }
+
+/* ── Template ideas inside an empty squad ── */
+.sq-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 0 10px; }
+.sq-suggest .sq-label { margin-right: 2px; }
+.sq-suggest-chip { border: 1px dashed rgba(var(--accent-rgb), .5); background: transparent; color: var(--ink-brown); border-radius: var(--radius-pill); padding: 4px 12px; font-size: .8rem; font-weight: 600; }
+.sq-suggest-chip:hover { background: rgba(var(--accent-rgb), .1); border-style: solid; }
+.sq-suggest-chip small { font-weight: 400; color: var(--ink-gray); margin-left: 2px; }
+.sq-suggest-chip i { font-size: .7rem; margin-right: 3px; }
