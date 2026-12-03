@@ -33,6 +33,7 @@ function switchPane(pane) {
     if (activeBottomItem) activeBottomItem.classList.add('active');
 
     currentPane = pane;
+    if (typeof Analytics !== 'undefined') Analytics.pane(pane);
 
     // Sync URL hash (the squad page keeps its own #squad/<id>/<tab> hash)
     if (pane !== 'squad') history.replaceState(null, '', pane === 'home' ? window.location.pathname : `#${pane}`);

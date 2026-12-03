@@ -52,3 +52,4 @@ wcwidth==0.6.0
 pywebpush==1.14.1
 py-vapid==1.9.2
 Pillow==12.3.0
+posthog==8.2.7
