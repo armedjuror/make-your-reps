@@ -280,20 +280,35 @@ const Squads = {
         const grid = document.getElementById('squads-grid');
         if (!grid) return;
         const squads = this.boards.filter(b => b.type === 'squad');
-        grid.innerHTML = squads.map(b => `
-            <div class="sq-tile-card" onclick="Squads.open(${b.id})">
-                ${b.at_risk && b.pending_me ? '<span class="risk">AT RISK</span>' : ''}
-                <div class="emoji">${this.esc(b.emoji || '✨')}</div>
-                <div class="name">${this.esc(b.name)}</div>
-                <div class="meta">${b.members} member${b.members === 1 ? '' : 's'}${b.started ? ` · 🔥 ${b.streak} · ${b.in_today}/${b.counted_today} in today` : ' · invite 1 friend to start'}${b.status !== 'active' ? ` · ${b.status.replace('_', '-')}` : ''}</div>
-            </div>`).join('') + `<div class="sq-tile-card new" onclick="Squads.openCreate()"><i class="fas fa-plus"></i> New squad</div>`;
+        const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n || ''; };
+        setCount('squads-count', squads.length);
+        grid.innerHTML = squads.map(b => {
+            const pct = b.started && b.counted_today ? Math.round(100 * b.in_today / b.counted_today) : 0;
+            const status = b.status !== 'active' ? `<span class="sq-chip sq-chip-quiet">${this.esc(b.status.replace('_', '-'))}</span>`
+                : !b.started ? '<span class="sq-chip sq-chip-quiet">invite 1 friend</span>'
+                : b.at_risk && b.pending_me ? '<span class="sq-chip sq-chip-risk">at risk</span>'
+                : `<span class="sq-today-pill ${b.in_today === b.counted_today ? 'all' : ''}">${b.in_today}/${b.counted_today} in</span>`;
+            return `<li class="sq-home-row" onclick="Squads.open(${b.id})" tabindex="0" onkeydown="if(event.key==='Enter')Squads.open(${b.id})">
+                <span class="sq-home-emoji">${this.esc(b.emoji || '✨')}</span>
+                <span class="grow"><span class="title">${this.esc(b.name)}</span>
+                    <small class="sub">${b.members} member${b.members === 1 ? '' : 's'}${b.started ? ` · 🔥 ${b.streak} day${b.streak === 1 ? '' : 's'}` : ''}</small>
+                    ${b.started ? `<span class="sq-minibar"><span style="width:${pct}%"></span></span>` : ''}</span>
+                ${status}<i class="fas fa-chevron-right sq-chev"></i></li>`;
+        }).join('') || `<li class="sq-none sq-home-empty"><div class="sq-join-emoji">👥</div><strong>No squads yet</strong>
+            <span>Pick a habit, invite a friend, keep the streak alive together.</span>
+            <button class="btn btn-paper btn-sm btn-primary mt-2" onclick="Squads.openCreate()">Create a squad</button></li>`;
         const ch = document.getElementById('challenges-grid');
         const challenges = this.boards.filter(b => b.type === 'challenge');
-        if (ch) ch.innerHTML = challenges.map(c => `
-            <a class="sq-tile-card text-decoration-none" href="/c/${c.slug}/" style="color:inherit">
-                <div class="emoji">${this.esc(c.emoji)}</div><div class="name">${this.esc(c.name)}</div>
-                <div class="meta">Day ${c.day}/${c.days} · ${this.esc(c.status)}</div></a>`).join('')
-            || '<p class="text-brown small">No challenges yet. Start one or find one in Discover.</p>';
+        setCount('challenges-count', challenges.length);
+        if (ch) ch.innerHTML = challenges.map(c => {
+            const pct = c.days ? Math.min(100, Math.round(100 * (c.day || 0) / c.days)) : 0;
+            return `<li class="sq-home-row" onclick="location.href='/c/${c.slug}/'">
+                <span class="sq-home-emoji">${this.esc(c.emoji || '🏁')}</span>
+                <span class="grow"><span class="title">${this.esc(c.name)}</span>
+                    <small class="sub">Day ${c.day}/${c.days}</small>
+                    <span class="sq-minibar"><span style="width:${pct}%"></span></span></span>
+                <span class="sq-chip ${c.status === 'active' ? '' : 'sq-chip-quiet'}">${this.esc(c.status)}</span><i class="fas fa-chevron-right sq-chev"></i></li>`;
+        }).join('') || '<li class="sq-none">No challenges yet. <a href="/discover/" target="_blank" rel="noopener">Find one</a> or start your own.</li>';
         const notices = document.getElementById('squads-notices');
         if (notices) notices.innerHTML = squads.filter(b => b.needs_ack).map(b => `
             <div class="sq-notice"><span class="grow">${this.esc(b.added_by || 'Someone')} added you to <strong>${this.esc(b.emoji)} ${this.esc(b.name)}</strong></span>
@@ -307,21 +322,6 @@ const Squads = {
         await this.refresh();
         if (!stay && this.current?.id === id) switchPane('squads');
         else if (this.current?.id === id) this.open(id, this.tab);
-    },
-
-    async toggleDiscover() {
-        const box = document.getElementById('discover-box');
-        if (!box) return;
-        if (!box.hidden) { box.hidden = true; return; }
-        box.hidden = false;
-        box.innerHTML = '<div class="sq-empty">Loading…</div>';
-        const res = await this.get('challenges/discover/');
-        if (!this.ok(res)) { box.innerHTML = `<div class="sq-empty">${this.esc(res.error)}</div>`; return; }
-        const row = c => `<a class="sq-row" href="${c.url}"><span class="sq-row-emoji">${this.esc(c.emoji)}</span>
-            <span class="sq-row-main"><strong>${this.esc(c.title)}</strong><small>${c.days} days · starts ${c.start_date} · ${c.participant_count} joined</small></span>
-            <i class="fas fa-chevron-right"></i></a>`;
-        box.innerHTML = `<div class="row"><div class="col-md-6"><h3 class="section-title-sm">Starting soon</h3>${res.data.starting_soon.map(row).join('') || '<p class="small text-brown">Nothing yet</p>'}</div>
-            <div class="col-md-6"><h3 class="section-title-sm">Most joined</h3>${res.data.most_joined.map(row).join('') || '<p class="small text-brown">Nothing yet</p>'}</div></div>`;
     },
 
     // ── modal helper ──

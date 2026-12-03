@@ -364,3 +364,35 @@
 }
 .sq-textbtn { background: none; border: 0; padding: 4px 6px; font-size: .8rem; color: var(--ink-brown); text-decoration: none; cursor: pointer; }
 .sq-textbtn:hover { text-decoration: underline; color: var(--ink-brown); }
+
+/* ── Squads page (home) ── */
+.sq-home-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.sq-home-main { display: grid; gap: 16px; }
+.sq-home-side { position: sticky; top: 16px; }
+@media (max-width: 900px) { .sq-home-grid { grid-template-columns: 1fr; } .sq-home-side { position: static; } }
+.sq-home-row { cursor: pointer; border-radius: var(--radius-md); }
+.sq-sec .sq-list > li.sq-home-row { padding: 12px 6px; margin: 0 -6px; }
+.sq-home-row:hover { background: rgba(var(--accent-rgb), .07); }
+.sq-home-row:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: -2px; }
+.sq-home-emoji { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.3rem; background: rgba(var(--accent-rgb), .1); }
+.sq-home-row .sq-minibar { max-width: 220px; }
+.sq-chev { color: var(--ink-gray); font-size: .7rem; opacity: .6; }
+.sq-today-pill { font-size: .74rem; font-weight: 700; padding: 3px 10px; border-radius: var(--radius-pill); background: rgba(var(--accent-rgb), .12); color: var(--ink-brown); white-space: nowrap; }
+.sq-today-pill.all { background: rgba(70, 190, 120, .16); color: var(--ink-green); }
+.sq-chip-risk { background: rgba(224, 82, 74, .15); color: #e0524a; }
+.sq-home-empty { flex-direction: column; text-align: center; padding: 22px 0 !important; gap: 2px; }
+.sq-home-empty .sq-join-emoji { font-size: 2rem; }
+.sq-sec .sq-none a { color: var(--ink-brown); }
+.sq-sec-aside a { color: var(--ink-brown); text-decoration: none; font-weight: 600; }
+.sq-friend-add { display: flex; gap: 6px; margin: 12px 0 4px; }
+.sq-friend-add .form-control { flex: 1; min-width: 0; background: transparent; color: var(--ink-black); border: 1px solid rgba(var(--accent-rgb), .3); border-radius: var(--radius-pill); padding: 6px 14px; font-size: .88rem; }
+.sq-friend-add .form-control:focus { border-color: var(--ink-brown); box-shadow: none; }
+.sq-friend-add .btn { border-radius: 50%; width: 34px; height: 34px; padding: 0; }
+#friend-request-msg:empty { display: none; }
+#friend-request-msg { font-size: .8rem; margin-bottom: 4px; }
+.sq-request { background: rgba(var(--accent-rgb), .07); border-radius: var(--radius-md); padding: 8px !important; border-bottom: 0 !important; margin-bottom: 4px; }
+.sq-home-side .sq-list .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-home-side .sq-ring { width: 32px; height: 32px; border-width: 2px; flex: 0 0 32px; }
+.sq-sent { border-top: 1px solid rgba(var(--accent-rgb), .12); padding: 8px 0 4px; font-size: .82rem; color: var(--ink-gray); }
+.sq-sent summary { cursor: pointer; font-weight: 600; }
+.sq-sent[hidden] { display: none; }
