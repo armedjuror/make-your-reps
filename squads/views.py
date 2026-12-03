@@ -52,8 +52,10 @@ def api(methods=('GET',), flag='squads'):
                 return fail('Method not allowed', 405)
             if flag and not flags.enabled(flag):
                 return fail('This feature is not available yet', 404)
-            user_id = request.session.get('user_id')
-            if not user_id:
+            try:
+                # A session filled from a token can hold the id as text; ownership checks compare numbers
+                user_id = int(request.session.get('user_id'))
+            except (TypeError, ValueError):
                 return fail('Not authenticated', 401)
             try:
                 data = json.loads(request.body or b'{}') if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') else {}

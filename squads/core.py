@@ -16,7 +16,7 @@ from squads.models import (
     Board, BoardMembership, BoardStatus, BoardTemplate, BoardType, FeedItem, Invite, MemberSuggestion,
     MembershipStatus, Nudge, Role, SquadGoal, SquadStreak,
 )
-from squads.scoping import can_edit, is_member, membership
+from squads.scoping import can_edit, is_member, membership, role_of
 
 
 class SquadError(Exception):
@@ -308,9 +308,25 @@ def set_role(board, admin_id, user_id, role):
     return m
 
 
+def is_owner(board, user_id):
+    """
+    The squad page shows owner controls from the membership role, so the server
+    decides the same way. The id may come in as text (a session filled from a
+    token), so compare numbers.
+    """
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return False
+    role = role_of(board, uid)
+    if role is not None:            # an active member: the membership decides, as on the page
+        return role == Role.OWNER
+    return board.owner_id == uid    # e.g. restoring a squad the owner archived by leaving
+
+
 @transaction.atomic
 def transfer_ownership(board, owner_id, user_id):
-    if board.owner_id != owner_id:
+    if not is_owner(board, owner_id):
         raise _forbid('Only the owner can transfer ownership')
     target = membership(board, user_id)
     if not target or target.status != MembershipStatus.ACTIVE:
@@ -326,7 +342,7 @@ def transfer_ownership(board, owner_id, user_id):
 
 
 def archive(board, user_id):
-    if board.owner_id != user_id and not can_edit(board, user_id):
+    if not is_owner(board, user_id) and not can_edit(board, user_id):
         raise _forbid()
     board.status = BoardStatus.ARCHIVED
     board.save(update_fields=['status'])
@@ -334,7 +350,7 @@ def archive(board, user_id):
 
 
 def unarchive(board, user_id):
-    if board.owner_id != user_id:
+    if not is_owner(board, user_id):
         raise _forbid('Only the owner can restore this squad')
     board.status = BoardStatus.ACTIVE
     board.save(update_fields=['status'])
@@ -343,7 +359,7 @@ def unarchive(board, user_id):
 
 
 def delete_squad(board, user_id, confirm_name):
-    if board.owner_id != user_id:
+    if not is_owner(board, user_id):
         raise _forbid('Only the owner can delete this squad')
     if (confirm_name or '').strip() != board.name:
         raise SquadError('Type the squad\'s name to confirm')

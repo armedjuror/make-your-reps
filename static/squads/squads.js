@@ -48,6 +48,10 @@ const Squads = {
         this.bindDock();
         this.bindPager();
         document.getElementById('sq-slideover-backdrop')?.addEventListener('click', () => this.closeSlideover());
+        document.addEventListener('click', (e) => {
+            const opt = e.target.closest('[data-icon-for]');
+            if (opt) this.setIcon(opt.dataset.iconFor, opt.dataset.icon, true);
+        });
         await this.refresh();
         this.loadPrefs();
         setInterval(() => this.refresh(), 5 * 60 * 1000);
@@ -346,6 +350,41 @@ const Squads = {
         return el;
     },
 
+    // ── squad icon picker ──
+    ICONS: ['📚', '💻', '🧠', '✍️', '🎯', '📈', '💡', '🗣️',
+        '💪', '🏃', '🧘', '🚴', '🏊', '⚽', '🥗', '💧',
+        '😴', '🏡', '❤️', '🙏', '🌱', '🧹', '💰', '☕',
+        '🎨', '🎵', '🎸', '📷', '🌍', '⏰', '🔥', '✨'],
+
+    /** A button showing the icon, opening a grid of icons; the value sits in a hidden input #id. */
+    iconPicker(id, value) {
+        const v = value || '✨';
+        const icons = this.ICONS.includes(v) ? this.ICONS : [v, ...this.ICONS];
+        return `<div class="dropdown sq-icon-pick">
+            <button type="button" class="sq-icon-btn" id="${id}-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Squad icon ${this.esc(v)}, change">
+                <span id="${id}-show">${this.esc(v)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+            <input type="hidden" id="${id}" value="${this.esc(v)}">
+            <div class="dropdown-menu sq-icon-menu" role="listbox" aria-label="Squad icon">${icons.map(e =>
+                `<button type="button" class="sq-icon-opt${e === v ? ' active' : ''}" role="option" aria-selected="${e === v}" data-icon-for="${id}" data-icon="${this.esc(e)}">${this.esc(e)}</button>`).join('')}</div>
+        </div>`;
+    },
+
+    /** Set the picker's icon; `picked` marks a choice the user made (templates stop overriding it). */
+    setIcon(id, icon, picked) {
+        const input = document.getElementById(id);
+        if (!input) return;
+        input.value = icon;
+        if (picked) delete input.dataset.auto;
+        const show = document.getElementById(`${id}-show`);
+        if (show) show.textContent = icon;
+        document.getElementById(`${id}-btn`)?.setAttribute('aria-label', `Squad icon ${icon}, change`);
+        input.parentElement.querySelectorAll('[data-icon-for]').forEach(b => {
+            const on = b.dataset.icon === icon;
+            b.classList.toggle('active', on);
+            b.setAttribute('aria-selected', on);
+        });
+    },
+
     // ── create a squad (B1) ──
     TEMPLATE_EMOJI: { study: '📚', fitness: '💪', family: '🏡', custom: '✨' },
 
@@ -354,17 +393,16 @@ const Squads = {
         const body = `
             <div class="sq-sentence">I'm starting a squad called
                 <input class="form-control" id="sqc-name" placeholder="DSA grind" maxlength="80">
-                <input class="form-control" id="sqc-emoji" placeholder="📚" value="📚" data-auto="1" maxlength="4" style="min-width:60px;width:60px">
+                ${this.iconPicker('sqc-emoji', '📚')}
                 for <select class="form-select" id="sqc-template">
                     <option value="study">studying</option><option value="fitness">fitness</option>
                     <option value="family">family</option><option value="custom">something else</option></select>.</div>
             <p class="small text-brown mt-3 mb-0">You'll pick the squad's habits next. Nothing is added to your board until you do.</p>`;
         const el = this.modal('sq-create-modal', 'New squad', body, 'Create squad', () => this.saveCreate());
+        el.querySelector('#sqc-emoji').dataset.auto = '1';   // follows the template until the user picks one
         el.querySelector('#sqc-template').addEventListener('change', e => {
-            const emoji = document.getElementById('sqc-emoji');
-            if (emoji && (!emoji.value || emoji.dataset.auto)) emoji.value = this.TEMPLATE_EMOJI[e.target.value] || '✨';
+            if (el.querySelector('#sqc-emoji').dataset.auto) this.setIcon('sqc-emoji', this.TEMPLATE_EMOJI[e.target.value] || '✨');
         });
-        el.querySelector('#sqc-emoji').addEventListener('input', e => { delete e.target.dataset.auto; });
         setTimeout(() => el.querySelector('#sqc-name')?.focus(), 300);
     },
 
@@ -976,7 +1014,7 @@ const Squads = {
 
         const squad = admin ? this.section('squad-set', 'Squad rules', null, 'changes apply from tomorrow',
             `<div class="sq-setting"><div class="title">Name</div><div class="sq-setting-ctl">
-                    <input class="form-control form-control-sm" id="sq-set-emoji" value="${this.esc(b.emoji)}" style="width:52px;min-width:52px;text-align:center">
+                    ${this.iconPicker('sq-set-emoji', b.emoji)}
                     <input class="form-control form-control-sm" id="sq-set-name" value="${this.esc(b.name)}"></div></div>
              <div class="sq-setting"><div><div class="title">Day survives at</div><small class="sub">auto: 100% for 2, 70% for 3+${b.settings.pending_threshold ? ` · ${b.settings.pending_threshold.pct || 'auto'}% from ${this.esc(b.settings.pending_threshold.from)}` : ''}</small></div>
                 <div class="sq-setting-ctl"><input class="form-control form-control-sm" type="number" id="sq-set-threshold" min="10" max="100" placeholder="auto" value="${b.settings.streak_threshold_pct || ''}" style="width:80px"> % in</div></div>

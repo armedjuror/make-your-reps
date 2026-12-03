@@ -118,6 +118,17 @@ class MembershipTests(SquadTestCase):
         self.assertFalse(Board.objects.filter(pk=b.pk).exists())
         self.assertTrue(Habit.objects.filter(user=self.meera, habit='Solve 2 problems').exists())
 
+    def test_owner_by_membership_can_delete_even_with_a_text_id(self):
+        # The page shows owner controls from the membership role; board.owner
+        # and a session id held as text must not lock the owner out
+        b = self.squad(self.meera)
+        Board.objects.filter(pk=b.pk).update(owner=self.meera)   # owner field out of step
+        b.refresh_from_db()
+        with self.assertRaises(core.SquadError):
+            core.delete_squad(b, self.meera.id, 'DSA grind')       # a plain member still can't
+        core.delete_squad(b, str(self.arjun.id), 'DSA grind')
+        self.assertFalse(Board.objects.filter(pk=b.pk).exists())
+
     def test_archive_is_read_only(self):
         from squads.scoping import can_edit, can_log
         b = self.squad(self.meera)
