@@ -10,8 +10,54 @@ const JournalPane = {
     init() {
         this.currentYear = new Date().getFullYear();
         this.currentMonth = new Date().getMonth();
+        this.bindMonthPicker();
         this.loadMonthData();
         this.loadTodayJournal();
+    },
+
+    // ── Month picker (the month title opens it) ─────────────
+    pickerYear: null,
+
+    bindMonthPicker() {
+        const btn = document.getElementById('journal-month-btn');
+        const menu = btn && btn.nextElementSibling;
+        if (!btn || !menu || btn.dataset.bound) return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('show.bs.dropdown', () => {
+            this.pickerYear = this.currentYear;
+            this.renderMonthPicker();
+        });
+        btn.addEventListener('shown.bs.dropdown', () => menu.querySelector('.mp-month.active')?.focus());
+        menu.addEventListener('click', (e) => {
+            const step = e.target.closest('[data-mp-year]');
+            if (step) {
+                this.pickerYear += parseInt(step.dataset.mpYear, 10);
+                return this.renderMonthPicker();
+            }
+            const m = e.target.closest('[data-mp-month]');
+            if (!m) return;
+            this.currentYear = this.pickerYear;
+            this.currentMonth = parseInt(m.dataset.mpMonth, 10);
+            this.loadMonthData();
+            bootstrap.Dropdown.getOrCreateInstance(btn).hide();
+            btn.focus();
+        });
+    },
+
+    renderMonthPicker() {
+        const grid = document.getElementById('journal-mp-grid');
+        const label = document.getElementById('journal-mp-year');
+        if (!grid || !label) return;
+        const now = new Date();
+        const y = this.pickerYear;
+        label.textContent = y;
+        const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        grid.innerHTML = names.map((n, i) => {
+            const active = y === this.currentYear && i === this.currentMonth;
+            const isNow = y === now.getFullYear() && i === now.getMonth();
+            const full = new Date(y, i, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}" data-mp-month="${i}" aria-pressed="${active}" aria-label="${full}">${n}</button>`;
+        }).join('');
     },
 
     prevMonth() {

@@ -1081,6 +1081,51 @@
     gap: 8px;
 }
 
+/* Journal month picker: the month title opens a year + 12-month grid */
+.journal-month-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+.journal-month-btn i { font-size: 0.7rem; color: var(--ink-gray); transition: transform 0.15s; }
+.journal-month-btn:hover i { color: var(--ink-brown); }
+.journal-month-btn[aria-expanded="true"] i { transform: rotate(180deg); }
+.journal-month-btn:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 4px; border-radius: var(--radius-sm); }
+.month-picker {
+    min-width: 240px;
+    padding: 10px;
+    border: 1px solid var(--ink-brown-light);
+    border-radius: var(--radius-md);
+    background: var(--paper-bg-end);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.mp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.mp-year { font-weight: 600; color: var(--ink-black); }
+.mp-step {
+    width: 30px; height: 30px;
+    border: 0; border-radius: var(--radius-sm);
+    background: none; color: var(--ink-gray);
+}
+.mp-step:hover { color: var(--ink-brown); background: rgba(var(--accent-rgb), 0.08); }
+.mp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mp-month {
+    padding: 8px 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    font-size: 0.85rem;
+    color: var(--ink-black);
+}
+.mp-month:hover { background: rgba(var(--accent-rgb), 0.08); }
+.mp-month.is-now { border-color: rgba(var(--accent-rgb), 0.5); }
+.mp-month.active { background: var(--ink-brown); color: var(--on-accent); font-weight: 600; }
+.mp-step:focus-visible, .mp-month:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 1px; }
+
 .calendar-grid {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));

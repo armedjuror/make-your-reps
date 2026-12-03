@@ -414,7 +414,20 @@
                 <!-- Calendar -->
                 <div class="journal-calendar-section">
                     <div class="calendar-header">
-                        <h3 class="section-title mb-0" id="journal-month-title">July 2025</h3>
+                        <div class="dropdown journal-month-picker">
+                            <button type="button" class="journal-month-btn" id="journal-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month">
+                                <span class="section-title mb-0" id="journal-month-title">July 2025</span>
+                                <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                            </button>
+                            <div class="dropdown-menu month-picker" aria-labelledby="journal-month-btn">
+                                <div class="mp-head">
+                                    <button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year"><i class="fas fa-chevron-left"></i></button>
+                                    <span class="mp-year" id="journal-mp-year" aria-live="polite"></span>
+                                    <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year"><i class="fas fa-chevron-right"></i></button>
+                                </div>
+                                <div class="mp-grid" id="journal-mp-grid"></div>
+                            </div>
+                        </div>
                         <div class="calendar-nav">
                             <button class="btn btn-paper btn-sm" id="journal-prev-month"><i class="fas fa-chevron-left"></i></button>
                             <button class="btn btn-paper btn-sm" id="journal-today">Today</button>
