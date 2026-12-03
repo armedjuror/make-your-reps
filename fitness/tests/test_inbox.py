@@ -197,6 +197,14 @@ class DashboardImportTest(TestCase):
         self.assertEqual(res.status_code, 400)
         self.assertNotIn('token', res.json())
 
+    def test_server_error_is_reported_not_a_bare_500(self):
+        self.client.force_login(self.admin)
+        err = PermissionError(13, 'Permission denied', '/srv/media/fitness')
+        with mock.patch('fitness.internal_views.import_inbox', side_effect=err):
+            res = self.check(self.bundle(ITEMS[:1]))
+        self.assertEqual(res.status_code, 500)
+        self.assertIn('cannot write /srv/media/fitness', res.json()['lines'][0])
+
     def test_missing_stills_fail_check(self):
         self.client.force_login(self.admin)
         path = self.tmp / 'nostills.zip'
