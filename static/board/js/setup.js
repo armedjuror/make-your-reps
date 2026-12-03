@@ -146,7 +146,7 @@ const Setup = {
     },
 
     offerTour() {
-        Resilient.dialog('You&rsquo;re all set', Resilient.lead('Your habits, trackers and a starter routine are ready. Want a one-minute tour of what&rsquo;s where?'), [
+        Resilient.dialog('You’re all set', Resilient.lead('Your habits, trackers and a starter routine are ready. Want a one-minute tour of what&rsquo;s where?'), [
             { label: 'Maybe later' },
             { label: 'Show me around', primary: true, run: async () => { setTimeout(() => Tour.start(), 350); return true; } },
         ], 'fa-route');
