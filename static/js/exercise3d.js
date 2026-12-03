@@ -2,7 +2,7 @@
  * exercise3d.js — the three.js exercise viewer.
  *
  * Loads three.js (pinned, via the page's import map) only when a player or
- * exercise screen asks for it, then the shared static/fitness/mannequin.glb
+ * exercise screen asks for it, then the shared mannequin.glb (media/fitness/, else static/fitness/)
  * once and one animation clip per exercise (clips/<id>.glb). Falls back to the
  * pre-rendered still when a clip, the mannequin or WebGL is missing, and shows
  * the still with a play button under prefers-reduced-motion.

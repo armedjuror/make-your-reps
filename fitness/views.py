@@ -20,12 +20,18 @@ from fitness.program import (
 
 
 def asset_url(rel):
-    """Static URL for an asset under static/fitness/, or None when the file is not there."""
+    """URL for a library asset: the imported copy (media) first, then the repo seed (static).
+    None when neither exists."""
     if not rel:
         return None
-    if not (Path(settings.BASE_DIR) / 'static' / 'fitness' / rel).exists():
-        return None
-    return static(f'fitness/{rel}')
+    from fitness.library import asset_root, static_asset_root
+    path = asset_root() / rel
+    if path.exists():
+        # mtime as a cache buster: re-imports overwrite files under the same name
+        return f'{settings.MEDIA_URL}fitness/{rel}?v={int(path.stat().st_mtime)}'
+    if (static_asset_root() / rel).exists():
+        return static(f'fitness/{rel}')
+    return None
 
 
 def exercise_json(ex, full=False):

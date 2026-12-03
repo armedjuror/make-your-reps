@@ -7,6 +7,7 @@ onboarding rule engine. Spec: *Make Your Reps — Workout & Focus Mode PRD*.
 
 ```
 python manage.py import_exercises [path] [--dry-run] [--keep-missing]   # default path: fitness/fixtures/exercises.json
+python manage.py import_exercises --inbox <folder> [--dry-run]          # unpack a pipeline export, then import
 python manage.py seed_my_plan --user <id> --start YYYY-MM-DD           # hand-written plan for one user
 ```
 
@@ -15,7 +16,7 @@ Onboarding (`POST /board/api/fitness/onboarding/`) creates the launch templates 
 ## Exercise library contract
 
 `exercises.json` is an array of objects validated by `schemas/exercise.schema.json` (additional
-properties are rejected). Assets live under `static/fitness/`:
+properties are rejected). Assets live under `MEDIA_ROOT/fitness/` (imports) or `static/fitness/` (seed):
 
 | File | Required | Notes |
 |---|---|---|
@@ -31,6 +32,26 @@ properties are rejected). Assets live under `static/fitness/`:
 - `avoid` and `steps` are lists of strings.
 - Import upserts by `id`, checks regression/progression links, bumps `library_version` and never deletes:
   ids missing from the file are marked `retired` (use `--keep-missing` for partial batches).
+
+## Importing an animation-pipeline export
+
+Drop the export into one folder and run `import_exercises --inbox <folder>`:
+
+- `exercises_batch_*.json`: metadata + keyframe source (a list, or `{"exercises": [...]}`); keyframes,
+  props and other pipeline-only keys are left out, `muscles.primary/secondary` become the muscle lists,
+  `camera.default` becomes `animation.camera`, `alternating: true` forces `side: "both"`.
+- `mannequin.glb` (optional) and any `*.zip` holding `<id>.glb` clips and `<id>.png` stills, in any
+  folder layout; other members are skipped.
+
+Or upload the same files as one zip at **/internal/exercises/** (superusers): *Check bundle* runs a
+dry run and shows the diff, *Import* applies it. The last 20 dashboard imports are listed there.
+
+The whole run is rehearsed in a temporary copy first; if anything fails validation, nothing on disk or
+in the database changes. On success the assets land in `MEDIA_ROOT/fitness/` (outside git, kept across
+deploys) and the batches are merged into `MEDIA_ROOT/fitness/exercises.json` (batch wins on the same
+id; seeded from `fixtures/exercises.json` the first time). Assets are looked up in media first, then
+the seed copies in `static/fitness/`. Production needs `/media/` served (nginx `location /media/`) and
+`client_max_body_size` large enough for the bundle.
 
 ## Map to the PRD
 
