@@ -149,6 +149,31 @@ const Exercise3D = (() => {
     // ── Camera ──────────────────────────────────────────────
     const PRESETS = { front: [0, 8], side: [90, 8], back: [180, 8], three_quarter: [40, 12], top: [0, 70] };
 
+    // Props the clip does not use are collapsed to scale 0 on the shared mannequin, and the wall is
+    // scenery; neither may size the frame. Skinned bounds only exist after a pose, so sample the loop.
+    function hiddenOrScenery(o) {
+        for (let c = o; c; c = c.parent) if (c.name === 'wall' || Math.abs(c.scale.x) < 0.001) return true;
+        return false;
+    }
+
+    function frameBox(THREE, model, mixer, action, clip) {
+        const box = new THREE.Box3(), part = new THREE.Box3();
+        const samples = action && clip ? 10 : 1;
+        for (let i = 0; i < samples; i++) {
+            if (action) { action.time = (i / samples) * clip.duration; mixer.update(0); }
+            model.updateMatrixWorld(true);
+            model.traverse(o => { if (o.isSkinnedMesh && o.computeBoundingBox) o.computeBoundingBox(); });
+            model.traverse(o => {
+                if (!o.isMesh || !o.visible || hiddenOrScenery(o)) return;
+                part.makeEmpty().expandByObject(o, true);
+                const ok = [part.min.x, part.min.y, part.min.z, part.max.x, part.max.y, part.max.z].every(Number.isFinite);
+                if (ok) box.union(part);
+            });
+        }
+        if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1.8, 0.5));   // a standing adult
+        return { size: box.getSize(new THREE.Vector3()), center: box.getCenter(new THREE.Vector3()) };
+    }
+
     function placeCamera(view) {
         const { THREE } = view.lib;
         const r = view.distance;
@@ -220,14 +245,6 @@ const Exercise3D = (() => {
         if (mirrored) model.scale.x *= -1;
         scene.add(model);
 
-        // Frame the figure
-        const box = new THREE.Box3().setFromObject(model);
-        const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
-        const camera = new THREE.PerspectiveCamera(35, w / h, 0.01, 100);
-        const cam = anim.camera || 'side';
-        const [yaw, pitch] = typeof cam === 'string' ? (PRESETS[cam] || PRESETS.side) : [cam.yaw, cam.pitch];
-        const distance = (typeof cam === 'object' && cam.distance) || Math.max(size.y, size.x) * 2.1;
-
         const mixer = new THREE.AnimationMixer(model);
         const clip = clipGltf.animations && clipGltf.animations[0];
         let action = null;
@@ -235,8 +252,20 @@ const Exercise3D = (() => {
             action = mixer.clipAction(clip);
             if (anim.loop_ms && clip.duration) action.timeScale = clip.duration / (anim.loop_ms / 1000);
             action.play();
-            if (opts.autoplay === false) { action.paused = true; action.time = (anim.peak || 0.5) * clip.duration; mixer.update(0); }
         }
+
+        // Frame the figure over the whole loop (the pose moves), ignoring hidden props and the wall
+        const { size, center } = frameBox(THREE, model, mixer, action, clip);
+        if (action) {
+            action.time = 0;
+            if (opts.autoplay === false) { action.paused = true; action.time = (anim.peak || 0.5) * clip.duration; }
+            mixer.update(0);
+        }
+        const camera = new THREE.PerspectiveCamera(35, w / h, 0.01, 100);
+        const cam = anim.camera || 'side';
+        const [yaw, pitch] = typeof cam === 'string' ? (PRESETS[cam] || PRESETS.side) : [cam.yaw, cam.pitch];
+        const distance = (typeof cam === 'object' && cam.distance) ||
+            (Math.max(size.x, size.y, size.z) * 0.6 + 0.2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 
         const view = { lib, ex, side: mirrored ? 'left' : 'right', renderer, scene, camera, model, mixer, action,
                        muscleNames, center, yaw, pitch, distance, speed: 1, playing: opts.autoplay !== false,
