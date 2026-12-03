@@ -9,6 +9,7 @@ from board.models import (
 )
 from fitness import workouts as wk
 from fitness.models import Exercise, SessionStatus, SetLog, WorkoutSession
+from focus.models import FocusSession
 from fitness.steps import build_focus_steps, build_workout_steps, est_total, planned_sets
 
 from .base import WED, FitnessBase, aware
@@ -327,6 +328,61 @@ class FocusTest(FitnessBase):
         out = post(self.client, f'/board/api/focus/sessions/{sid}/finish/').json()['data']
         self.assertEqual(out['xp'], 0)
         self.assertEqual(out['focus_minutes'], 0)
+
+
+    def _at(self, minutes):
+        self._now_patch.stop()
+        self._now_patch = mock.patch('django.utils.timezone.now', return_value=aware(WED) + timedelta(minutes=minutes))
+        self._now_patch.start()
+
+    def test_pause_shifts_the_step_clock_for_every_device(self):
+        sid = post(self.client, '/board/api/focus/sessions/', {'cycles': 2}).json()['data']['session']['id']
+        self._at(10)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'paused': True})
+        self._at(15)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'paused': False})
+        # Another device opening now sees 10 min elapsed in the step, not 15
+        act = self.client.get('/board/api/focus/sessions/active/').json()['data']['session']
+        started = act['state']['step_started_at']
+        self.assertEqual(started, (aware(WED) + timedelta(minutes=5)).isoformat())
+        self.assertFalse(act['paused'])
+        self.assertEqual(act['state']['paused_seconds'], 300)
+
+    def test_catch_up_keeps_the_true_step_start(self):
+        sid = post(self.client, '/board/api/focus/sessions/', {'focus_min': 25, 'cycles': 2}).json()['data']['session']['id']
+        self._at(40)   # tab was asleep: focus ended at 25, the break at 30
+        true_start = (aware(WED) + timedelta(minutes=25)).isoformat()
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'index': 1, 'step_started_at': true_start})
+        st = FocusSession.objects.get(pk=sid).state
+        self.assertEqual(st['step_started_at'], true_start)
+        # A second device sending the same move later does not restart the step
+        self._at(41)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'index': 1})
+        self.assertEqual(FocusSession.objects.get(pk=sid).state['step_started_at'], true_start)
+        # A start in the future is clamped to now
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'index': 2, 'step_started_at': (aware(WED) + timedelta(hours=3)).isoformat()})
+        self.assertEqual(FocusSession.objects.get(pk=sid).state['step_started_at'], (aware(WED) + timedelta(minutes=41)).isoformat())
+
+    def test_moving_while_paused_starts_the_new_step_paused(self):
+        sid = post(self.client, '/board/api/focus/sessions/', {'cycles': 2}).json()['data']['session']['id']
+        self._at(5)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'paused': True})
+        self._at(8)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'index': 1})
+        self._at(10)
+        put(self.client, f'/board/api/focus/sessions/{sid}/', {'paused': False})
+        s = FocusSession.objects.get(pk=sid)
+        # The break starts counting at resume (10 min), not at the move (8 min)
+        self.assertEqual(s.state['step_started_at'], (aware(WED) + timedelta(minutes=10)).isoformat())
+        self.assertEqual(s.state['paused_seconds'], 300)
+
+    def test_finish_returns_gamification(self):
+        sid = post(self.client, '/board/api/focus/sessions/', {'focus_min': 25, 'cycles': 1}).json()['data']['session']['id']
+        self._at(26)
+        out = post(self.client, f'/board/api/focus/sessions/{sid}/finish/').json()['data']
+        self.assertEqual(out['focus_minutes'], 25)
+        self.assertIsNotNone(out['gamification'])
+        self.assertGreater(out['gamification']['points_awarded'], 0)
 
 
 class TimelineTest(FitnessBase):

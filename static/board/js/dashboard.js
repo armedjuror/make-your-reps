@@ -34,9 +34,6 @@ function switchPane(pane) {
 
     currentPane = pane;
 
-    // Refresh footer bar pomodoro visibility on pane switch
-    if (typeof Pomodoro !== 'undefined' && Pomodoro.state) Pomodoro.render();
-
     // Sync URL hash (the squad page keeps its own #squad/<id>/<tab> hash)
     if (pane !== 'squad') history.replaceState(null, '', pane === 'home' ? window.location.pathname : `#${pane}`);
     if (pane === 'squads') document.querySelector('.tab-item[data-pane="squads"]')?.classList.add('active');
@@ -137,10 +134,6 @@ function bindEvents() {
     document.getElementById('mobile-theme-btn')?.addEventListener('click', () => { closeMobileMenu(); Theme.openAppearance(); });
     // Settings is now triggered from the Others pane sub-tab
 
-    // Pomodoro
-    document.getElementById('pomodoro-start')?.addEventListener('click', () => Pomodoro.toggle());
-    document.getElementById('pomodoro-reset')?.addEventListener('click', () => Pomodoro.reset());
-    document.getElementById('pomodoro-toggle-mode')?.addEventListener('click', () => Pomodoro.toggleMode());
 
     // Search
     document.getElementById('search-engine-btn')?.addEventListener('click', () => toggleSearchEngineDropdown());
@@ -212,7 +205,7 @@ function bindEvents() {
     document.getElementById('searchEngineSelect')?.addEventListener('change', () => Settings.changeSearchEngine());
     document.getElementById('sleepTimeInput')?.addEventListener('change', () => Settings.changeSleepTime());
 
-    // Settings — pomodoro
+    // Settings — focus mode defaults
     ['pomFocus', 'pomBreak', 'pomLongBreak', 'pomCycles'].forEach(id => {
         document.getElementById(id).addEventListener('change', () => Settings.savePomodoroSettings());
     });

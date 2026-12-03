@@ -2,7 +2,7 @@
  * greeting.js — One-line, status-aware greeting.
  *
  * Reads what the app already knows (productivity breakdown for today and
- * yesterday, gamification, today's timeline, pomodoro, user settings), builds a
+ * yesterday, gamification, today's timeline, focus mode, user settings), builds a
  * list of candidate lines and shows the single most useful one. A line can
  * carry an action (open journal, log sleep, start focus ...).
  *
@@ -90,7 +90,7 @@ const Greeting = {
             yday: this.yesterday.data,
             gami: (typeof Gamification !== 'undefined') ? Gamification.data : null,
             events: (tl || []).filter(e => !(e.action_response && e.action_response.snooze)),
-            pomo: (typeof Pomodoro !== 'undefined') ? Pomodoro : null,
+            pomo: (typeof FocusPlayer !== 'undefined') ? FocusPlayer.greetingState() : null,
             user: AppConfig?.userDetail || {},
         };
     },
@@ -430,7 +430,7 @@ const Greeting = {
     run(action) {
         if (action.startsWith('pane:')) { switchPane(action.slice(5)); return; }
         if (action === 'sleep' && typeof openSleepModal === 'function') { openSleepModal(); return; }
-        if (action === 'focus' && typeof Pomodoro !== 'undefined') { Pomodoro.toggle(); this.schedule(); return; }
+        if (action === 'focus' && typeof FocusPlayer !== 'undefined') { FocusPlayer.startFocus({}); this.schedule(); return; }
         if (action === 'overdue') {
             const card = document.querySelector('.tl-overdue');
             if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });

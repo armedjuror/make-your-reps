@@ -58,7 +58,8 @@ class FocusActionView(APIView):
         if not s:
             return fail('Session not found', http.HTTP_404_NOT_FOUND)
         try:
-            fs.save_state(s, index=request.data.get('index'), paused=request.data.get('paused'))
+            fs.save_state(s, index=request.data.get('index'), paused=request.data.get('paused'),
+                          step_started_at=request.data.get('step_started_at'))
         except fs.FocusError as e:
             return fail(str(e))
         return ok(focus_json(s))
@@ -76,6 +77,7 @@ class FocusActionView(APIView):
                 fs.distracted(s)
             elif action == 'finish':
                 fs.finish(s, tick=bool(request.data.get('tick')))
+                return ok({**focus_json(s), 'gamification': getattr(s, 'gamification', None)})
             elif action == 'tick':
                 fs.tick_linked(s)
             else:

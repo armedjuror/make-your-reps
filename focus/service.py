@@ -70,7 +70,17 @@ def start(user_id, data, now=None):
     return s, False
 
 
-def save_state(s, index=None, paused=None, now=None):
+def _parse(ts):
+    from datetime import datetime
+    return datetime.fromisoformat(ts) if ts else None
+
+
+def save_state(s, index=None, paused=None, step_started_at=None, now=None):
+    """
+    The server copy is the source of truth every device rebuilds the timer from:
+    step_started_at is shifted forward by each pause, so elapsed-in-step is always
+    (paused_at or now) - step_started_at.
+    """
     now = now or timezone.now()
     if s.status != FocusStatus.IN_PROGRESS:
         raise FocusError('This session has ended')
@@ -78,13 +88,29 @@ def save_state(s, index=None, paused=None, now=None):
     if index is not None:
         index = max(0, min(int(index), len(s.steps)))
         if index != state.get('index'):
+            # A device catching up after a sleep passes the true start of the step,
+            # so every device lands on the same clock. Never before the session or in the future.
+            start = now
+            if step_started_at:
+                try:
+                    start = min(max(_parse(str(step_started_at)), s.started_at), now)
+                except (TypeError, ValueError):
+                    start = now
+            if s.paused_at:
+                # Moving while paused: bank the pause so far, the new step starts paused
+                state['paused_seconds'] = state.get('paused_seconds', 0) + int((now - s.paused_at).total_seconds())
+                s.paused_at = now
+                start = now
+            state['index'], state['step_started_at'] = index, start.isoformat()
             # Every focus step passed counts as a completed cycle
-            state['index'], state['step_started_at'] = index, now.isoformat()
             s.completed_cycles = max(s.completed_cycles, sum(1 for st in s.steps[:index] if st['kind'] == 'focus'))
     if paused is True and not s.paused_at:
         s.paused_at = now
     elif paused is False and s.paused_at:
-        state['paused_seconds'] = state.get('paused_seconds', 0) + int((now - s.paused_at).total_seconds())
+        gap = now - s.paused_at
+        state['paused_seconds'] = state.get('paused_seconds', 0) + int(gap.total_seconds())
+        if state.get('step_started_at'):
+            state['step_started_at'] = (_parse(state['step_started_at']) + gap).isoformat()
         s.paused_at = None
     s.state = state
     s.save()
@@ -112,20 +138,22 @@ def distracted(s):
 def finish(s, tick=False, now=None):
     """
     Completed cycles earn XP (10 each) once the elapsed time covers at least half
-    of their focus time. Focus minutes go to the day's focus total like the widget's.
+    of their focus time. Focus minutes go to the day's focus total.
     """
     if s.status != FocusStatus.IN_PROGRESS:
         raise FocusError('This session has already ended')
     now = now or timezone.now()
     if s.paused_at:
-        s.state['paused_seconds'] = s.state.get('paused_seconds', 0) + int((now - s.paused_at).total_seconds())
+        gap = now - s.paused_at
+        s.state['paused_seconds'] = s.state.get('paused_seconds', 0) + int(gap.total_seconds())
+        if s.state.get('step_started_at'):
+            s.state['step_started_at'] = (_parse(s.state['step_started_at']) + gap).isoformat()
         s.paused_at = None
     idx = int(s.state.get('index', 0))
     cycles = sum(1 for st in s.steps[:idx] if st['kind'] == 'focus')
     # The focus step being played counts too if it ran to (nearly) its end
     if idx < len(s.steps) and s.steps[idx]['kind'] == 'focus' and s.state.get('step_started_at'):
-        from datetime import datetime
-        ran = (now - datetime.fromisoformat(s.state['step_started_at'])).total_seconds()
+        ran = (now - _parse(s.state['step_started_at'])).total_seconds()
         if ran >= s.steps[idx]['est_seconds'] - 5:
             cycles += 1
     s.completed_cycles = max(s.completed_cycles, cycles)
@@ -143,7 +171,7 @@ def finish(s, tick=False, now=None):
     if s.xp:
         from board.gamification import award_points, update_daily_streak
         update_daily_streak(s.user_id)
-        award_points(s.user_id, 'xp', multiplier=s.xp)
+        s.gamification = award_points(s.user_id, 'xp', multiplier=s.xp)
     if tick:
         tick_linked(s)
     return s

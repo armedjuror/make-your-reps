@@ -90,7 +90,7 @@ function initHomePane() {
     DefaultPane.init();
     Timeline.init();
     ReadingList.loadFeatured();
-    Pomodoro.init();
+    if (typeof FocusPlayer !== 'undefined') FocusPlayer.loadFocusedToday();
     Habits.init();
     Gamification.loadProductivityHistory(); // prefetch + cache for achievements pane
 }

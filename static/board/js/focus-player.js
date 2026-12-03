@@ -6,6 +6,11 @@
  * target after fallback_seconds). Timed steps, rests, focus and breaks advance
  * at zero. State is saved on every step change, so a closed tab resumes at the
  * same step on any device. No inline handlers (data-fp="..."), MV3-safe.
+ *
+ * Focus mode is the app's only focus timer. It can be minimised to the footer
+ * bar (the timer keeps running there) and is mirrored on the Today card. The
+ * server session is the source of truth: every device polls it and rebuilds
+ * the clock from state.step_started_at / paused_at, so phones and laptops agree.
  */
 const FocusPlayer = {
     mode: null,              // 'workout' | 'focus'
@@ -26,6 +31,13 @@ const FocusPlayer = {
     _timer: null,
     _wake: null,
     _skew: 0,                // server now - client now (ms)
+    minimised: false,        // focus session running in the footer bar
+    focusedToday: 0,         // minutes, today's DailyData.focus_minutes
+    _sig: '',                // last server state applied (index|start|paused|paused_at)
+    _lastLocal: 0,           // ms, last local state change (polls skip right after)
+    _inflight: 0,
+    _outKey: '',
+    _baseTitle: null,
     BANDS: ['yellow band', 'red band', 'green band', 'blue band', 'black band'],
 
     esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; },
@@ -58,6 +70,10 @@ const FocusPlayer = {
         const q = new URLSearchParams(location.search);
         if (q.get('start') === 'workout') setTimeout(() => this.startWorkout(), 800);
         if (q.get('start') === 'focus') setTimeout(() => this.startFocus({}), 800);
+        try { localStorage.removeItem('pomodoro_state'); } catch (e) { /* storage off */ }   // old widget's timer
+        this.startSync();
+        this.loadFocusedToday();
+        this.renderOutside();
     },
 
     async startWorkout() {
@@ -84,6 +100,7 @@ const FocusPlayer = {
 
     async startFocus(opts) {
         opts = opts || {};
+        if (this.mode === 'focus' && this.data) return this.expand();
         const act = await apiClient.get('board/api/focus/sessions/active/', { silent: true });
         if (act.status === 'success' && act.data) return this.open('focus', act.data);
         const def = await apiClient.get('board/api/focus/sessions/', { silent: true });
@@ -102,6 +119,7 @@ const FocusPlayer = {
         </div>`;
         if (typeof resizeInputs === 'function') resizeInputs(this.el);
         this.show();
+        this._preStart = true;
     },
 
     // ── Lifecycle ─────────────────────────────────────────────
@@ -117,7 +135,10 @@ const FocusPlayer = {
             document.body.appendChild(this.el);
         }
         this.el.innerHTML = `<div class="fp-top">
-                <button type="button" class="fp-icon" data-fp="close" aria-label="Close"><i class="fas fa-times"></i></button>
+                <div class="fp-top-l">
+                    <button type="button" class="fp-icon" data-fp="close" aria-label="Close"><i class="fas fa-times"></i></button>
+                    <button type="button" class="fp-icon" data-fp="minimise" aria-label="Minimise to the footer bar" title="Minimise" hidden><i class="fas fa-compress-alt"></i></button>
+                </div>
                 <div class="fp-clock"><span data-fp-el="elapsed">0:00</span> &middot; <span data-fp-el="pct">0%</span></div>
                 <button type="button" class="fp-icon" data-fp="voice" aria-label="Coach voice" title="Coach voice"><i class="fas fa-volume-down"></i></button>
             </div>
@@ -130,11 +151,17 @@ const FocusPlayer = {
 
     show() {
         this.el.hidden = false;
+        this.minimised = false;
         document.body.classList.add('fp-open');
         this.wakeLock();
+        this.renderOutside();
     },
 
     hide() {
+        // A running focus session is never closed, only tucked into the footer bar
+        if (this.mode === 'focus' && this.data) return this.minimise();
+        this._preStart = false;
+        this.minimised = false;
         clearInterval(this._timer);
         this._timer = null;
         if (typeof Exercise3D !== 'undefined') Exercise3D.unmount(this.el.querySelector('.fp-visual'));
@@ -143,14 +170,33 @@ const FocusPlayer = {
         if (this._wake) { this._wake.release().catch(() => {}); this._wake = null; }
         if (typeof Fitness !== 'undefined' && Fitness.data) Fitness.load();
         if (typeof Resilient !== 'undefined') Resilient._refresh();
+        this.renderOutside();
+    },
+
+    minimise() {
+        if (!this.data || this.mode !== 'focus') return;
+        this.closeSheet();
+        this.el.hidden = true;
+        this.minimised = true;
+        this._preStart = false;
+        document.body.classList.remove('fp-open');
+        if (this._wake) { this._wake.release().catch(() => {}); this._wake = null; }
+        this.renderOutside();
+    },
+
+    expand() {
+        if (!(this.mode === 'focus' && this.data)) return this.startFocus({});
+        this.show();
+        this.renderStep();
     },
 
     async wakeLock() {
         try { if ('wakeLock' in navigator && !this._wake) this._wake = await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ }
     },
 
-    open(mode, payload) {
+    open(mode, payload, { minimised = false } = {}) {
         this.mode = mode;
+        this._preStart = false;
         this.data = payload;
         this.steps = payload.steps;
         const st = payload.session.state || {};
@@ -167,11 +213,19 @@ const FocusPlayer = {
         this.beeped = {};
         this.halfwayShown = this.progressShare() >= 0.5;
         (payload.sets || []).forEach(s => { this.logs[this.key(s.exercise, s.set_index, s.side)] = s; if (s.load) this.loads[s.exercise] = s.load; });
+        this._sig = mode === 'focus' ? this.sig(payload.session) : '';
         this.mount();
-        this.show();
+        this.el.querySelector('[data-fp="minimise"]').hidden = mode !== 'focus';
+        if (minimised) {
+            this.el.hidden = true;
+            this.minimised = true;
+        } else {
+            this.show();
+        }
         this.renderStep();
-        if (payload.resumed) this.toast('Picked up where you left off');
+        if (payload.resumed && !minimised) this.toast('Picked up where you left off');
         if (!this._timer) this._timer = setInterval(() => this.tick(), 200);
+        this.renderOutside();
     },
 
     key(ex, set, side) { return `${ex}:${set}:${side || ''}`; },
@@ -222,6 +276,7 @@ const FocusPlayer = {
                 if (!this.beeped[n]) { this.beeped[n] = true; this.cue(n === 1 ? 'beep-high' : 'beep', n); }
             }
             if (left <= 0) {
+                if (this.mode === 'focus') return this.advanceFocus();
                 if (s.kind === 'focus' || s.kind === 'break') this.cue('chime');
                 else if (s.kind === 'exercise_timed') this.cue('done');
                 this.next(true);
@@ -256,6 +311,7 @@ const FocusPlayer = {
     cue(kind, n) {
         const v = this.voice();
         if (v === 'off') return;
+        if (this.mode === 'focus' && typeof AppConfig !== 'undefined' && AppConfig.userDetail && AppConfig.userDetail.sound_pomodoro === false) return;
         if (navigator.vibrate) navigator.vibrate(kind === 'done' || kind === 'chime' ? [80, 60, 80] : 40);
         if (v === 'full' && n && 'speechSynthesis' in window && (kind === 'beep' || kind === 'beep-high')) return this.speak(String(n));
         try {
@@ -314,6 +370,7 @@ const FocusPlayer = {
     },
 
     renderClock() {
+        this.renderOutside();
         if (!this.el || this.el.hidden || !this.data) return;
         const s = this.step();
         if (!s) return;
@@ -429,16 +486,73 @@ const FocusPlayer = {
     },
 
     // ── Navigation ────────────────────────────────────────────
-    async go(i, { auto = false } = {}) {
+    async go(i, { auto = false, at = null } = {}) {
         if (i >= this.steps.length) return this.finish('finish');
         this.idx = Math.max(0, i);
-        this.stepStart = this.now();
+        this.stepStart = at != null && !this.paused ? at : this.now();
         this.pausedAt = this.now();
         this.extra = 0;
         this.renderStep();
-        this.api('put', this.stateUrl(), {
+        this.putState({
             index: this.idx, ...(this.mode === 'workout' ? { rest_extensions: this.restExt } : {}),
+            ...(this.mode === 'focus' ? { step_started_at: new Date(this.stepStart).toISOString() } : {}),
         });
+    },
+
+    /** Save state; for focus, adopt the server's copy so every device converges on it. */
+    async putState(body) {
+        this._lastLocal = Date.now();
+        this._inflight++;
+        const sid = this.data && this.data.session.id;
+        let res;
+        try { res = await this.api('put', this.stateUrl(), body); } finally { this._inflight--; }
+        this._lastLocal = Date.now();
+        if (res && res.status === 'success' && this.mode === 'focus' && this.data && this.data.session.id === sid) this.applyServer(res.data);
+        return res;
+    },
+
+    /**
+     * Time-driven moves on, catching up on every round that ended while the tab
+     * slept: each step starts when the last one really ended, not when we noticed.
+     */
+    advanceFocus() {
+        const now = this.now();
+        let i = this.idx, start = this.stepStart;
+        while (i < this.steps.length) {
+            const end = start + (this.steps[i].est_seconds || 0) * 1000;
+            if (end > now) break;
+            start = end;
+            i++;
+        }
+        if (i === this.idx) return;
+        this.cue('chime');
+        if (i >= this.steps.length) {
+            this.phaseNote('Focus session done', 'Nice work. See your summary.');
+            return this.finish('finish');
+        }
+        const n = this.steps[i];
+        if (n.kind === 'focus') this.phaseNote('Break over', `${n.title}. Back to it.`);
+        else this.phaseNote('Round done', `${n.title}: ${Math.round((n.est_seconds || 0) / 60)} min. Step away from the screen.`);
+        return this.go(i, { auto: true, at: start });
+    },
+
+    /** Tell the user about a phase change they cannot see on the full-screen player. */
+    phaseNote(title, body) {
+        if (document.hidden) {
+            if (typeof BrowserNotify !== 'undefined') BrowserNotify.send(title, body, { pane: 'home' });
+        } else if (this.minimised) {
+            this.outsideToast(title, body);
+        }
+    },
+
+    outsideToast(title, body) {
+        const t = document.getElementById('pomodoro-toast');
+        if (!t) return;
+        t.querySelector('.pomo-toast-title').textContent = title;
+        t.querySelector('.pomo-toast-body').textContent = body;
+        t.classList.add('show');
+        clearTimeout(this._outToastT);
+        this._outToastT = setTimeout(() => t.classList.remove('show'), 5000);
     },
 
     async next(auto = false) {
@@ -461,7 +575,7 @@ const FocusPlayer = {
             this.pausedAt = this.now();
             this.paused = true;
         }
-        this.api('put', this.stateUrl(), { paused: this.paused });
+        this.putState({ paused: this.paused });
         this.renderClock();
     },
 
@@ -666,8 +780,13 @@ const FocusPlayer = {
         this._timer = null;
         this.closeSheet();
         if (this.mode === 'focus') {
-            const res = await this.api('post', `${this.base()}/finish/`, {});
-            if (res.status === 'success') this.focusEnd(res.data);
+            if (this.minimised || this.el.hidden) this.show();
+            this._lastLocal = Date.now();
+            const res = await apiClient.post(`${this.base()}/finish/`, {}, { silent: true });
+            if (res.status !== 'success') return this.endedElsewhere();   // another device finished it
+            this.focusEnd(res.data);
+            if (res.data.gamification) document.dispatchEvent(new CustomEvent('gamification', { detail: res.data.gamification }));
+            this.loadFocusedToday();
             return;
         }
         const res = await this.api('post', `${this.base()}/finish/`, { mode });
@@ -719,6 +838,144 @@ const FocusPlayer = {
         this._focusEnded = s;
         this.cue('chime');
         this.data = null;
+        this.renderOutside();
+    },
+
+    // ── Sync between devices ──────────────────────────────────
+    sig(sess) {
+        const st = (sess && sess.state) || {};
+        return [sess && sess.id, st.index, st.step_started_at, !!sess.paused, sess.paused_at || ''].join('|');
+    },
+
+    startSync() {
+        if (this._syncT) return;
+        let n = 0;
+        // Every 15 s with a session on screen; every minute otherwise, to pick up one started elsewhere
+        this._syncT = setInterval(() => {
+            n++;
+            if (document.hidden) return;
+            if ((this.mode === 'focus' && this.data) || n % 4 === 0) this.poll();
+        }, 15000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { this.poll(); this.loadFocusedToday(); } });
+        setTimeout(() => this.poll(), 1200);
+    },
+
+    async poll() {
+        if (this._polling || (this.mode === 'workout' && this.data)) return;
+        const quiet = () => this._inflight || Date.now() - this._lastLocal < 3000;
+        if (quiet()) return;
+        this._polling = true;
+        try {
+            const res = await apiClient.get('board/api/focus/sessions/active/', { silent: true });
+            if (res.status !== 'success' || quiet() || (this.mode === 'workout' && this.data)) return;
+            const p = res.data;
+            const mine = this.mode === 'focus' && this.data ? this.data.session.id : null;
+            if (!p) { if (mine) this.endedElsewhere(); return; }
+            if (p.session.id !== mine) {
+                // Started on another device: show it big only if the focus start screen is open here
+                return this.open('focus', { ...p, resumed: false }, { minimised: !this._preStart });
+            }
+            this.applyServer(p.session);
+        } finally {
+            this._polling = false;
+        }
+    },
+
+    applyServer(sess) {
+        if (!this.data || sess.id !== this.data.session.id) return;
+        if (sess.now) this._skew = Date.parse(sess.now) - Date.now();
+        const sig = this.sig(sess);
+        Object.assign(this.data.session, sess);
+        if (sig === this._sig) return;
+        this._sig = sig;
+        const st = sess.state || {};
+        const idx = Math.min(st.index || 0, this.steps.length - 1);
+        const moved = idx !== this.idx;
+        this.idx = idx;
+        this.stepStart = st.step_started_at ? Date.parse(st.step_started_at) : this.now();
+        this.paused = !!sess.paused;
+        this.pausedAt = sess.paused_at ? Date.parse(sess.paused_at) : this.now();
+        this.extra = 0;
+        if (moved) { this.beeped = {}; this.renderStep(); }
+        const c = this.el && this.el.querySelector('[data-fp-el="intr"]');
+        if (c) c.textContent = sess.interruptions || 0;
+        this.renderClock();
+    },
+
+    endedElsewhere() {
+        clearInterval(this._timer);
+        this._timer = null;
+        const wasMin = this.minimised;
+        this.data = null;
+        if (this.el && !this.el.hidden) this.hide();
+        this.minimised = false;
+        this.renderOutside();
+        this.loadFocusedToday();
+        if (wasMin) this.outsideToast('Focus session ended', 'It was finished on another device.');
+    },
+
+    // ── Outside the player: Today card + footer bar ───────────
+    async loadFocusedToday() {
+        if (typeof getDate !== 'function') return;
+        const res = await apiClient.get(`board/api/daily_data/${getDate(new Date())}/`, { silent: true });
+        if (res.status !== 'success' || !res.data) return;
+        this.focusedToday = res.data.focus_minutes || 0;
+        const el = document.getElementById('pomodoro-focused-today');
+        if (el) {
+            const h = Math.floor(this.focusedToday / 60), m = this.focusedToday % 60;
+            el.textContent = this.focusedToday ? `${h ? `${h}h ` : ''}${m}m focused today` : '';
+        }
+    },
+
+    /** For the greeting: is focus running, and how much was done today. */
+    greetingState() {
+        const s = this.mode === 'focus' && this.data ? this.step() : null;
+        return { todayFocusMinutes: this.focusedToday,
+            state: s ? { running: !this.paused, mode: s.kind === 'focus' ? 'focus' : 'break' } : null };
+    },
+
+    renderOutside() {
+        const on = !!(this.mode === 'focus' && this.data && this.step());
+        const ud = (typeof AppConfig !== 'undefined' && AppConfig.userDetail) || {};
+        const s = on ? this.step() : null;
+        const label = !on ? 'Focus' : s.kind === 'focus' ? s.title : s.title || 'Break';
+        const time = on ? this.fmt(Math.ceil(this.duration(s) - this.elapsedInStep())) : this.fmt((ud.pomodoro_focus || 25) * 60);
+        const showMini = on && this.minimised;
+        const cycles = on ? (this.data.session.plan || {}).cycles || 1 : ud.pomodoro_cycles || 4;
+        const done = on ? this.steps.slice(0, this.idx).filter(x => x.kind === 'focus').length : 0;
+        const cur = on && s.kind === 'focus' ? s.cycle : 0;
+        const key = [on, label, time, this.paused, showMini, cycles, done, cur].join('|');
+        if (key === this._outKey) return;
+        this._outKey = key;
+        const $ = (id) => document.getElementById(id);
+        const icon = (n) => `<i class="fas ${n}"></i>`;
+        if ($('pomodoro-mode')) $('pomodoro-mode').textContent = on && this.paused ? `${label} · paused` : label;
+        if ($('pomodoro-time')) $('pomodoro-time').textContent = time;
+        const start = $('focus-card-start');
+        if (start) {
+            start.innerHTML = icon(on ? 'fa-expand' : 'fa-play');
+            start.title = on ? 'Open focus mode' : 'Start focus';
+            start.setAttribute('aria-label', start.title);
+        }
+        const pause = $('focus-card-pause');
+        if (pause) { pause.hidden = !on; pause.innerHTML = icon(this.paused ? 'fa-play' : 'fa-pause'); }
+        const dots = $('pomodoro-cycles');
+        if (dots) {
+            let h = '';
+            for (let i = 1; i <= cycles; i++) h += `<span class="cycle-dot ${i <= done ? 'done' : ''} ${i === cur ? 'current' : ''}"></span>`;
+            dots.innerHTML = h;
+        }
+        const fc = $('footer-copyright'), fp = $('footer-pomodoro');
+        if (fc) fc.style.display = showMini ? 'none' : '';
+        if (fp) fp.style.display = showMini ? '' : 'none';
+        if (showMini) {
+            $('pomo-mini-mode').textContent = on && this.paused ? `${label} · paused` : label;
+            $('pomo-mini-time').textContent = time;
+            const mp = $('pomo-mini-start');
+            if (mp) mp.innerHTML = icon(this.paused ? 'fa-play' : 'fa-pause');
+        }
+        if (this._baseTitle === null) this._baseTitle = document.title;
+        document.title = showMini ? `${this.paused ? '⏸ ' : ''}${time} ${label} · ${this._baseTitle}` : this._baseTitle;
     },
 
     // ── Clicks ────────────────────────────────────────────────
@@ -727,6 +984,10 @@ const FocusPlayer = {
         const s = this.step();
         switch (a) {
             case 'close': return this.data ? this.askClose() : this.hide();
+            case 'minimise': return this.minimise();
+            case 'expand': return this.expand();
+            case 'focus-card': return this.mode === 'focus' && this.data ? this.expand() : this.startFocus({});
+            case 'mini-pause': return this.mode === 'focus' && this.data && this.togglePause();
             case 'voice': {
                 const order = ['quiet', 'full', 'off'];
                 this.setVoice(order[(order.indexOf(this.voice()) + 1) % 3]);
@@ -831,6 +1092,7 @@ const FocusPlayer = {
                 if (tick && tick.checked && this._focusEnded) {
                     await this.api('post', `board/api/focus/sessions/${this._focusEnded.id}/tick/`, {});
                 }
+                this._focusEnded = null;
                 return this.hide();
             }
         }

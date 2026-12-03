@@ -257,10 +257,16 @@ def check_and_award_achievements(user_id):
     if total_focus_mins >= 1000:
         unlock('grind_1000_minutes')
 
-    # Check today's pomodoro data (stored in DailyData.focus_minutes — 1 cycle = 25 min)
+    # Today's focus cycles: completed focus-mode cycles that earned focus time.
+    # Older days (and the browser extension) only have minutes, at 25 min a cycle.
+    from django.db.models import Sum
+    from focus.models import FocusSession, FocusStatus
     today_data = DailyData.objects.filter(user_id=user_id, date=today).first()
     today_focus = today_data.focus_minutes if today_data else 0
-    cycles_today = today_focus // 25
+    session_cycles = FocusSession.objects.filter(
+        user_id=user_id, date=today, status=FocusStatus.COMPLETED, focus_minutes__gt=0,
+    ).aggregate(n=Sum('completed_cycles'))['n'] or 0
+    cycles_today = max(session_cycles, today_focus // 25)
 
     if cycles_today >= 1:
         unlock('first_pomodoro')
@@ -277,12 +283,13 @@ def check_and_award_achievements(user_id):
     if hour_now < 9 and cycles_today >= 4:
         unlock('early_bird')
 
-    # Focus streak: at least 1 pomodoro per day for 7 consecutive days
+    # Focus streak: at least one full focus cycle a day for 7 consecutive days
     focus_streak_days = 0
     for i in range(7):
-        d = DailyData.objects.filter(
-            user_id=user_id, date=today - timedelta(days=i), focus_minutes__gte=25
-        ).first()
+        day = today - timedelta(days=i)
+        d = DailyData.objects.filter(user_id=user_id, date=day, focus_minutes__gte=25).first() or \
+            FocusSession.objects.filter(user_id=user_id, date=day, status=FocusStatus.COMPLETED,
+                                        focus_minutes__gt=0).first()
         if d:
             focus_streak_days += 1
         else:

@@ -5,6 +5,8 @@ body.fp-open { overflow: hidden; }
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 .fp-root[hidden] { display: none; }
 .fp-top { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 6px; }
+.fp-top-l { display: flex; align-items: center; gap: 4px; }
+.fp-top-l [hidden] { display: none; }
 .fp-icon { background: none; border: none; color: var(--ink-brown); font-size: 1.25rem; padding: 6px 10px; border-radius: var(--radius-sm); }
 .fp-icon:focus-visible, .fp-ctl:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 2px; }
 .fp-clock { color: var(--ink-gray); font-variant-numeric: tabular-nums; font-size: .9rem; }

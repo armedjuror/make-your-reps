@@ -210,7 +210,7 @@
         <div class="container-fluid">
             <div class="default-pane-content">
 
-                <!-- Pomodoro Toast -->
+                <!-- Focus / notice toast -->
                 <div id="pomodoro-toast" class="pomo-toast">
                     <div class="pomo-toast-inner">
                         <i class="fas fa-bell pomo-toast-icon"></i>
@@ -235,19 +235,13 @@
                                 <div class="pomodoro-controls">
                                     <div class="pomodoro-display">
                                     <span class="pomodoro-mode" id="pomodoro-mode">Focus</span>
-                                    <span class="pomodoro-time" id="pomodoro-time">25:00</span>
+                                    <span class="pomodoro-time" id="pomodoro-time" role="timer">25:00</span>
                                 </div>
-                                <button class="btn btn-paper btn-primary btn-sm" id="pomodoro-start">
+                                <button type="button" class="btn btn-paper btn-primary btn-sm" id="focus-card-start" data-fp="focus-card" data-fp-global title="Start focus" aria-label="Start focus">
                                     <i class="fas fa-play"></i>
                                 </button>
-                                <button class="btn btn-paper btn-sm" id="pomodoro-reset">
-                                    <i class="fas fa-redo"></i>
-                                </button>
-                                <button class="btn btn-paper btn-sm" id="pomodoro-toggle-mode">
-                                    <i class="fas fa-coffee"></i>
-                                </button>
-                                <button class="btn btn-paper btn-sm" data-fp="focus-entry" data-fp-global title="Focus mode" aria-label="Open focus mode">
-                                    <i class="fas fa-expand"></i>
+                                <button type="button" class="btn btn-paper btn-sm" id="focus-card-pause" data-fp="mini-pause" data-fp-global title="Pause or resume" aria-label="Pause or resume focus" hidden>
+                                    <i class="fas fa-pause"></i>
                                 </button>
                             </div>
                                 </div>
@@ -667,7 +661,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                 <ul class="nav nav-tabs settings-tabs mb-4" id="settingsPaneTabs">
                     <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#sp-general">General</a></li>
                     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-appearance">Appearance</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-pomodoro">Pomodoro</a></li>
+                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-pomodoro">Focus</a></li>
                     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-notifications">Notifications</a></li>
                     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-integrations" id="tab-integrations">Integrations</a></li>
                     <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-data">Data</a></li>
@@ -750,10 +744,11 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             </div>
                         </div>
                     </div>
-                    <!-- Pomodoro -->
+                    <!-- Focus mode defaults -->
                     <div class="tab-pane fade" id="sp-pomodoro">
                         <div class="settings-card mb-4">
-                            <h6 class="settings-card-title"><i class="fas fa-clock me-2"></i>Timer</h6>
+                            <h6 class="settings-card-title"><i class="fas fa-clock me-2"></i>Focus mode defaults</h6>
+                            <p class="small text-muted">Used when you start a focus session. You can change them on the start screen too.</p>
                             <div class="mb-3">
                                 <label class="form-label">Focus Duration (minutes)</label>
                                 <input type="number" class="form-control" id="pomFocus" min="1" max="120">
@@ -767,7 +762,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                                 <input type="number" class="form-control" id="pomLongBreak" min="1" max="60">
                             </div>
                             <div class="mb-0">
-                                <label class="form-label">Cycles Before Long Break</label>
+                                <label class="form-label">Rounds per session</label>
                                 <input type="number" class="form-control" id="pomCycles" min="1" max="10">
                             </div>
                         </div>
@@ -775,7 +770,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             <h6 class="settings-card-title"><i class="fas fa-volume-up me-2"></i>Sound</h6>
                             <div class="form-check form-switch mb-0">
                                 <input class="form-check-input" type="checkbox" id="soundPomodoro">
-                                <label class="form-check-label" for="soundPomodoro">Pomodoro sounds (start, pause, end, state change)</label>
+                                <label class="form-check-label" for="soundPomodoro">Focus sounds (chime between focus and breaks)</label>
                             </div>
                         </div>
                     </div>
@@ -905,8 +900,8 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                         <div class="col-md-4">
                             <div class="help-feature-card">
                                 <div class="help-feature-icon"><i class="fas fa-stopwatch"></i></div>
-                                <h6>Pomodoro</h6>
-                                <p>Built-in focus timer in the home pane. Customise focus, break, and long break durations in Settings → Pomodoro.</p>
+                                <h6>Focus mode</h6>
+                                <p>Start a focus session from Today or from any task. Minimise it to the bottom bar and it keeps running, in sync on all your devices. Set the defaults in Settings → Focus.</p>
                             </div>
                         </div>
                     </div>
@@ -1504,9 +1499,9 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                         <div class="ob-slide" data-slide="4">
                             <div class="ob-feature">
                                 <div class="ob-icon"><i class="fas fa-clock"></i></div>
-                                <h3>Focus with Pomodoro</h3>
-                                <p>Use the built-in Pomodoro timer to stay focused. Every completed session earns you points and tracks your focus time.</p>
-                                <div class="ob-hint">The timer lives in the top-right corner — always visible no matter which tab you're on.</div>
+                                <h3>Focus mode</h3>
+                                <p>Focus in rounds with short breaks. Every completed round earns you points and adds to your focus time.</p>
+                                <div class="ob-hint">Start it from Today. Minimise it and the timer stays in the bottom bar, on every device.</div>
                             </div>
                         </div>
 
@@ -1578,7 +1573,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
         </a>
     </nav>
 
-    <!-- Copyright / Pomodoro footer bar -->
+    <!-- Copyright / minimised focus bar -->
     <div class="copyright" id="footer-bar">
         <span id="footer-copyright">
 {#            &copy; <span id="year"></span> #}
@@ -1586,8 +1581,8 @@ Write freely here, like you're writing in your personal journal..." id="journal-
         <span id="footer-pomodoro" style="display:none;">
             <span id="pomo-mini-mode">Focus</span>
             <span id="pomo-mini-time">25:00</span>
-            <button class="pomo-mini-btn" id="pomo-mini-start" onclick="Pomodoro.toggle()"><i class="fas fa-play"></i></button>
-            <button class="pomo-mini-btn" id="pomo-mini-reset" onclick="Pomodoro.reset()"><i class="fas fa-redo"></i></button>
+            <button type="button" class="pomo-mini-btn" id="pomo-mini-start" data-fp="mini-pause" data-fp-global aria-label="Pause or resume focus"><i class="fas fa-pause"></i></button>
+            <button type="button" class="pomo-mini-btn" id="pomo-mini-open" data-fp="expand" data-fp-global aria-label="Open focus mode" title="Open focus mode"><i class="fas fa-expand-alt"></i></button>
         </span>
     </div>
 
@@ -1614,7 +1609,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <script src="{% static 'board/js/config.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/habits.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/todos.js' %}?v={{ ASSET_VERSION }}"></script>
-    <script src="{% static 'board/js/pomodoro.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/dashboard.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/resilient.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/trackers.js' %}?v={{ ASSET_VERSION }}"></script>

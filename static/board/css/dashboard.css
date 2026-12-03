@@ -2527,7 +2527,8 @@
 .ob-dot.active { background: var(--ink-brown); transform: scale(1.3); }
 .ob-actions { display: flex; gap: 8px; }
 
-/* ── Footer Pomodoro (replaces copyright when timer is running off home) ── */
+/* ── Footer focus bar (replaces copyright while a focus session is minimised) ── */
+#footer-pomodoro .pomo-mini-btn[hidden], #focus-card-pause[hidden] { display: none; }
 #footer-pomodoro {
     display: flex;
     align-items: center;

@@ -66,12 +66,10 @@ const Settings = {
             pomodoro_cycles: cycles,
         });
 
-        Pomodoro.updateSettings({
-            focusMin: focus,
-            breakMin: brk,
-            longBreakMin: longBreak,
-            cycles: cycles,
+        if (AppConfig.userDetail) Object.assign(AppConfig.userDetail, {
+            pomodoro_focus: focus, pomodoro_break: brk, pomodoro_long_break: longBreak, pomodoro_cycles: cycles,
         });
+        if (typeof FocusPlayer !== 'undefined') FocusPlayer.renderOutside();
     },
 
     async saveName() {
