@@ -347,83 +347,39 @@ const Squads = {
     },
 
     // ── create a squad (B1) ──
+    TEMPLATE_EMOJI: { study: '📚', fitness: '💪', family: '🏡', custom: '✨' },
+
     openCreate() {
+        // Name and emoji only: nothing lands on anyone's board until habits are added inside the squad.
         const body = `
             <div class="sq-sentence">I'm starting a squad called
                 <input class="form-control" id="sqc-name" placeholder="DSA grind" maxlength="80">
-                <input class="form-control" id="sqc-emoji" placeholder="📚" maxlength="4" style="min-width:60px;width:60px">
+                <input class="form-control" id="sqc-emoji" placeholder="📚" value="📚" data-auto="1" maxlength="4" style="min-width:60px;width:60px">
                 for <select class="form-select" id="sqc-template">
                     <option value="study">studying</option><option value="fitness">fitness</option>
                     <option value="family">family</option><option value="custom">something else</option></select>.</div>
-            <div class="mt-3" id="sqc-items"></div>`;
+            <p class="small text-brown mt-3 mb-0">You'll pick the squad's habits next. Nothing is added to your board until you do.</p>`;
         const el = this.modal('sq-create-modal', 'New squad', body, 'Create squad', () => this.saveCreate());
-        el.querySelector('#sqc-template').addEventListener('change', e => this.loadTemplate(e.target.value));
-        this.loadTemplate('study');
+        el.querySelector('#sqc-template').addEventListener('change', e => {
+            const emoji = document.getElementById('sqc-emoji');
+            if (emoji && (!emoji.value || emoji.dataset.auto)) emoji.value = this.TEMPLATE_EMOJI[e.target.value] || '✨';
+        });
+        el.querySelector('#sqc-emoji').addEventListener('input', e => { delete e.target.dataset.auto; });
         setTimeout(() => el.querySelector('#sqc-name')?.focus(), 300);
     },
 
-    async loadTemplate(name) {
-        const res = await this.get(`templates/${name}/`);
-        const box = document.getElementById('sqc-items');
-        if (!this.ok(res) || !box) return;
-        const t = res.data;
-        const emoji = document.getElementById('sqc-emoji');
-        if (emoji && (!emoji.value || emoji.dataset.auto)) { emoji.value = t.emoji; emoji.dataset.auto = '1'; }
-        const habitRow = (h, i) => `<label><input type="checkbox" class="form-check-input sqc-h-on" checked>
-            <input class="form-control form-control-sm sqc-h-name" value="${this.esc(h.habit)}">
-            <select class="form-select form-select-sm sqc-h-core" style="width:auto"><option value="1" ${h.is_core ? 'selected' : ''}>core</option><option value="0" ${h.is_core ? '' : 'selected'}>optional</option></select></label>`;
-        box.innerHTML = `<div class="sq-label mb-1">Suggested habits (edit or untick)</div>
-            <div class="sq-tpl-items" id="sqc-habits">${t.habits.map(habitRow).join('')}</div>
-            <button class="btn btn-link btn-sm p-0" type="button" onclick="Squads.addTemplateHabit()">+ add a habit</button>
-            ${t.tracker ? `<div class="sq-label mt-3 mb-1">Shared goal</div>
-            <label class="sq-sentence"><input type="checkbox" class="form-check-input" id="sqc-t-on" checked>
-                Together we'll hit <input class="form-control form-control-sm" id="sqc-t-goal" type="number" value="${t.tracker.goal}" style="width:100px">
-                <input class="form-control form-control-sm" id="sqc-t-unit" value="${this.esc(t.tracker.unit)}" style="width:110px">
-                tracked as <input class="form-control form-control-sm" id="sqc-t-name" value="${this.esc(t.tracker.name)}"></label>` : ''}
-            ${t.focus ? `<div class="sq-label mt-3 mb-1">Weekly focus session</div>
-            <label class="sq-sentence"><input type="checkbox" class="form-check-input" id="sqc-f-on" checked>
-                Let's focus on <select class="form-select form-select-sm" id="sqc-f-day">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d, i) => `<option value="${i}" ${i === t.focus.weekday ? 'selected' : ''}>${d}</option>`).join('')}</select>
-                at <input class="form-control form-control-sm" type="time" id="sqc-f-time" value="${String(t.focus.hour).padStart(2, '0')}:00" style="width:110px">
-                for <input class="form-control form-control-sm" type="number" id="sqc-f-blocks" value="${t.focus.blocks}" style="width:70px"> ×
-                <input class="form-control form-control-sm" type="number" id="sqc-f-min" value="${t.focus.block_minutes}" style="width:80px"> min</label>` : ''}`;
-    },
 
-    addTemplateHabit() {
-        const box = document.getElementById('sqc-habits');
-        box.insertAdjacentHTML('beforeend', `<label><input type="checkbox" class="form-check-input sqc-h-on" checked>
-            <input class="form-control form-control-sm sqc-h-name" placeholder="New habit">
-            <select class="form-select form-select-sm sqc-h-core" style="width:auto"><option value="1">core</option><option value="0" selected>optional</option></select></label>`);
-    },
 
-    nextWeekday(weekday, time) {
-        const d = new Date();
-        const today = (d.getDay() + 6) % 7;
-        let add = (weekday - today + 7) % 7 || 7;
-        d.setDate(d.getDate() + add);
-        const [h, m] = time.split(':').map(Number);
-        d.setHours(h, m || 0, 0, 0);
-        return d.toISOString();
-    },
 
     async saveCreate() {
         const name = document.getElementById('sqc-name').value.trim();
         if (!name) { showError('Give your squad a name'); return false; }
-        const habits = [...document.querySelectorAll('#sqc-habits label')].filter(l => l.querySelector('.sqc-h-on').checked)
-            .map(l => ({ habit: l.querySelector('.sqc-h-name').value.trim(), is_core: l.querySelector('.sqc-h-core').value === '1' }))
-            .filter(h => h.habit);
-        const body = { name, emoji: document.getElementById('sqc-emoji').value.trim(), template: document.getElementById('sqc-template').value,
-                       habits, timezone: this.tz() };
-        if (document.getElementById('sqc-t-on')?.checked) body.tracker = {
-            name: document.getElementById('sqc-t-name').value.trim(), unit: document.getElementById('sqc-t-unit').value.trim(),
-            goal: parseFloat(document.getElementById('sqc-t-goal').value) || null };
-        if (document.getElementById('sqc-f-on')?.checked) body.focus = {
-            start_at: this.nextWeekday(parseInt(document.getElementById('sqc-f-day').value, 10), document.getElementById('sqc-f-time').value || '07:00'),
-            blocks: parseInt(document.getElementById('sqc-f-blocks').value, 10) || 1,
-            block_minutes: parseInt(document.getElementById('sqc-f-min').value, 10) || 50 };
-        const res = await this.send('POST', 'boards/', body);
+        const res = await this.send('POST', 'boards/', {
+            name, emoji: document.getElementById('sqc-emoji').value.trim(),
+            template: document.getElementById('sqc-template').value, timezone: this.tz() });
         if (!this.ok(res)) { this.fail(res); return false; }
         await this.refresh();
-        this.open(res.data.id, 'settings');
+        this.open(res.data.id, 'today');
         return true;
     },
 
@@ -517,7 +473,11 @@ const Squads = {
 
     async tabToday(joining) {
         const b = this.current;
-        const [today, overlaps] = await Promise.all([this.get(`boards/${b.id}/today/`), this.get(`boards/${b.id}/overlaps/`)]);
+        const wantTpl = this.isAdmin() && (!b.habits.length || !b.trackers.length);
+        const [today, overlaps, tpl] = await Promise.all([this.get(`boards/${b.id}/today/`), this.get(`boards/${b.id}/overlaps/`),
+            wantTpl ? this.get(`templates/${b.template || 'custom'}/`) : null]);
+        const sugg = tpl && this.ok(tpl) ? tpl.data : null;
+        const suggestBox = (items, label) => items.length ? `<div class="sq-suggest"><span class="sq-label">${label}</span>${items.join('')}</div>` : '';
         const t = today.data;
         if (this.ok(today)) t.members.forEach(m => document.querySelector(`[data-ring="${m.user_id}"]`)?.classList.add(m.state));
         let html = '';
@@ -562,12 +522,17 @@ const Squads = {
                     ${meta.length ? `<small class="sub">${meta.join(' · ')}</small>` : ''}</span>
                 <span class="sq-acts">${acts.join('')}</span></li>`;
         }).join('');
-        html += this.section('habits', 'Habits', b.habits.length, 'log in your Today · counts everywhere',
-            `<ul class="sq-list">${habitRows || '<li class="sq-none">No habits yet.</li>'}</ul>`,
+        const habitSugg = !b.habits.length && sugg ? sugg.habits.map(h =>
+            `<button class="sq-suggest-chip" onclick="Squads.addSuggestedHabit(this, ${this.esc(JSON.stringify(h.habit))}, ${!!h.is_core})"><i class="fas fa-plus"></i> ${this.esc(h.habit)}${h.is_core ? ' <small>core</small>' : ''}</button>`) : [];
+        const noHabits = this.isAdmin()
+            ? '<li class="sq-none">No habits yet. Add the ones you\'ll do together: each member gets them on their own board.</li>'
+            : '<li class="sq-none">No habits yet. An admin adds them.</li>';
+        html += this.section('habits', 'Habits', b.habits.length || null, 'log in your Today · counts everywhere',
+            `<ul class="sq-list">${habitRows || noHabits}</ul>${suggestBox(habitSugg, 'Ideas')}`,
             this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
                 <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems" onkeydown="if(event.key==='Enter')Squads.addHabit()">
                 every day, and it <select class="form-select form-select-sm" id="sq-new-habit-core"><option value="1">decides the streak</option><option value="0">is optional</option></select>
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : '');
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : '', { open: !b.habits.length });
 
         const me = AppConfig.userDetail?.user;
         const open = b.todos.filter(td => !td.is_done).length;
@@ -592,8 +557,10 @@ const Squads = {
             const trackerRows = b.trackers.map(m => `<li>
                 <span class="grow"><span class="title">${this.esc(m.name)}</span>${m.unit ? ` <small>${this.esc(m.unit)}</small>` : ''}</span>
                 <span class="sq-chip ${m.my_copy ? '' : 'sq-chip-quiet'}" title="${m.my_copy ? 'Logs from your tracker count' : 'Not linked to your trackers'}">${m.my_copy ? 'linked' : 'not linked'}</span></li>`).join('');
+            const trackerSugg = !b.trackers.length && sugg && sugg.tracker ? [
+                `<button class="sq-suggest-chip" onclick="Squads.addSuggestedTracker(this, ${this.esc(JSON.stringify(sugg.tracker.name))}, ${this.esc(JSON.stringify(sugg.tracker.unit || ''))})"><i class="fas fa-plus"></i> ${this.esc(sugg.tracker.name)}${sugg.tracker.unit ? ` <small>${this.esc(sugg.tracker.unit)}</small>` : ''}</button>`] : [];
             html += this.section('trackers', 'Trackers', b.trackers.length || null, '',
-                `<ul class="sq-list">${trackerRows || '<li class="sq-none">No trackers yet.</li>'}</ul>`,
+                `<ul class="sq-list">${trackerRows || '<li class="sq-none">No trackers yet.</li>'}</ul>${suggestBox(trackerSugg, 'Idea')}`,
                 this.isAdmin() ? `<div class="sq-inline-form sq-sentence">Track
                     <input class="form-control form-control-sm" id="sq-new-tracker" placeholder="problems solved" onkeydown="if(event.key==='Enter')Squads.addTracker()"> in
                     <input class="form-control form-control-sm" id="sq-new-tracker-unit" placeholder="problems" style="width:110px">
@@ -636,6 +603,20 @@ const Squads = {
         if (!habit) return;
         const res = await this.send('POST', `boards/${this.current.id}/habits/`, { habit, is_core: document.getElementById('sq-new-habit-core').value === '1' });
         if (!this.ok(res)) return this.fail(res);
+        this.open(this.current.id, 'today');
+    },
+
+    async addSuggestedHabit(btn, habit, isCore) {
+        btn.disabled = true;
+        const res = await this.send('POST', `boards/${this.current.id}/habits/`, { habit, is_core: isCore });
+        if (!this.ok(res)) { btn.disabled = false; return this.fail(res); }
+        this.open(this.current.id, 'today');
+    },
+
+    async addSuggestedTracker(btn, name, unit) {
+        btn.disabled = true;
+        const res = await this.send('POST', `boards/${this.current.id}/trackers/`, { name, unit });
+        if (!this.ok(res)) { btn.disabled = false; return this.fail(res); }
         this.open(this.current.id, 'today');
     },
 

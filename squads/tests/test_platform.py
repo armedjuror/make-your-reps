@@ -71,6 +71,19 @@ class OTPTests(SquadTestCase):
         from main.models import EmailOTP
         self.assertNotIn(self.code(), EmailOTP.objects.first().code_hash)        # stored hashed
 
+    def test_email_login_page_opens_for_token_only_session(self):
+        # A session carrying only user_id (set from an extension token) is not a web login:
+        # /board/ sends it home, so the email page must render instead of redirecting to /board/.
+        s = self.client.session
+        s['user_id'] = self.meera.id
+        s.save()
+        self.assertEqual(self.client.get('/board/').status_code, 302)
+        r = self.client.get('/login/email/')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'Continue with email')
+        self.client.force_login(self.meera)
+        self.assertRedirects(self.client.get('/login/email/'), '/board/', fetch_redirect_response=False)
+
     def test_existing_google_account_is_the_same_account(self):
         self.post('/auth/otp/request/', {'email': 'MEERA@example.com'})
         r = self.post('/auth/otp/verify/', {'email': 'meera@example.com', 'code': self.code()})
