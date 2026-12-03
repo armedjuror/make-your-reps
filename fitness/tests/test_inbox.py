@@ -205,3 +205,36 @@ class DashboardImportTest(TestCase):
         data = self.check(path).json()
         self.assertFalse(data['ok'])
         self.assertNotIn('token', data)
+
+
+class PipelineShapeTest(TestCase):
+    """The field names and types the animation pipeline actually exports."""
+    def entry(self, **over):
+        item = {k: v for k, v in ITEMS[0].items() if k not in ('settings', 'regression', 'progression')}
+        item.update(setting=['home', 'gym'], regression_id=None, progression_id=None,
+                    avoid='Shrugging your shoulders.', sec_per_rep=None,
+                    animation={'exercise_id': item['id'], 'loop_ms': 6000, 'camera': {'default': 'front'},
+                               'side': None, 'alternating': False, 'peak': 0.25, 'keyframes': [], 'props': []})
+        item.update(over)
+        return item
+
+    def test_maps_pipeline_names_and_types(self):
+        item, dropped = to_contract(self.entry(regression_id='band_squat'), KEYS)
+        self.assertEqual(item['settings'], ['home', 'gym'])
+        self.assertEqual(item['regression'], 'band_squat')
+        self.assertEqual(item['avoid'], ['Shrugging your shoulders.'])
+        self.assertEqual(item['sec_per_rep'], 6.0)                      # timed move: one loop
+        self.assertEqual(item['animation']['camera'], 'front')
+        self.assertEqual(item['animation']['side'], 'both')
+        self.assertNotIn('setting', dropped)
+
+    def test_alternating_is_one_clip_not_split(self):
+        e = self.entry(unilateral=True)
+        e['animation']['alternating'] = True
+        item, _ = to_contract(e, KEYS)
+        self.assertEqual(item['animation']['side'], 'both')
+        self.assertFalse(item['unilateral'])
+
+    def test_rep_pace_kept(self):
+        item, _ = to_contract(self.entry(sec_per_rep=3), KEYS)
+        self.assertEqual(item['sec_per_rep'], 3)

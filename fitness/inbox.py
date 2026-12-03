@@ -63,6 +63,24 @@ def _batch_entries(doc):
     raise ValueError('no exercise list found (expected a list, or "exercises": [...])')
 
 
+def _as_list(value):
+    """'One sentence.' -> ['One sentence.']; None -> []; lists pass through."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value.strip() else []
+    return list(value)
+
+
+def _settings(value):
+    if isinstance(value, str):
+        value = [v.strip() for v in re.split(r'[|,/]', value) if v.strip()]
+    value = [v.lower() for v in (value or [])]
+    if any(v in ('both', 'any', 'all') for v in value):
+        return ['home', 'gym']
+    return [v for v in ('home', 'gym') if v in value] or ['home', 'gym']
+
+
 def to_contract(entry, contract_keys):
     """Map one pipeline entry to the library contract. Returns (item, dropped_keys)."""
     flat = dict(entry)
@@ -70,25 +88,38 @@ def to_contract(entry, contract_keys):
         if isinstance(flat.get(nest), dict):
             flat = {**flat.pop(nest), **flat}
     source = flat.get('source') if isinstance(flat.get('source'), dict) else {}
+    anim = dict(flat.get('animation') or {})
 
-    muscles = flat.get('muscles') or source.get('muscles') or {}
+    muscles = flat.get('muscles') or anim.get('muscles') or source.get('muscles') or {}
     flat.setdefault('primary_muscles', muscles.get('primary', []))
     flat.setdefault('secondary_muscles', muscles.get('secondary', []))
     if 'id' not in flat and 'exercise_id' in flat:
         flat['id'] = flat['exercise_id']
+    # Pipeline field names -> contract names
+    for src, dst in (('setting', 'settings'), ('regression_id', 'regression'), ('progression_id', 'progression')):
+        if flat.get(dst) is None and src in flat:
+            flat[dst] = flat.pop(src)
+    flat['settings'] = _settings(flat.get('settings'))
+    for key in ('avoid', 'steps', 'aliases', 'contraindications', 'equipment'):
+        flat[key] = _as_list(flat.get(key))
 
     ex_id = flat['id']
-    anim = dict(flat.get('animation') or {})
+    loop_ms = int(anim.get('loop_ms', flat.get('loop_ms', source.get('loop_ms', 3000))))
+    if flat.get('sec_per_rep') is None:
+        # Timed moves have no rep pace in the export; one animation loop is the natural unit
+        flat['sec_per_rep'] = min(20.0, max(0.5, round(loop_ms / 1000 * 2) / 2))
     camera = anim.get('camera', flat.get('camera', source.get('camera', 'front')))
     if isinstance(camera, dict) and 'default' in camera:
         camera = camera['default']
-    if flat.get('alternating'):
+    if flat.get('alternating') or anim.get('alternating'):
+        # One clip covers both sides: never split into right/left sets, never mirrored (contract: dead_bug)
         side = 'both'
+        flat['unilateral'] = False
     else:
         side = anim.get('side') or flat.get('side') or ('right' if flat.get('unilateral') else 'both')
     flat['animation'] = {
         'clip': f'clips/{ex_id}.glb',
-        'loop_ms': int(anim.get('loop_ms', flat.get('loop_ms', source.get('loop_ms', 3000)))),
+        'loop_ms': loop_ms,
         'camera': camera,
         'peak': float(anim.get('peak', flat.get('peak', source.get('peak', 0.5)))),
         'still': f'stills/{ex_id}.png',
@@ -106,8 +137,9 @@ def _extract(zip_path, dest_root, report):
                 continue
             member = PurePosixPath(info.filename.replace('\\', '/'))
             name = member.name                             # flatten; never trust the member's path
-            if '..' in member.parts or member.is_absolute() or name.startswith('._') \
-                    or not ASSET_NAME.match(name):
+            if '__MACOSX' in member.parts or name.startswith('._') or name == '.DS_Store':
+                continue                                   # macOS zip noise
+            if '..' in member.parts or member.is_absolute() or not ASSET_NAME.match(name):
                 report.skipped.append(info.filename)
                 continue
             if info.file_size > MAX_ASSET_BYTES:
@@ -204,8 +236,9 @@ def unpack_bundle(bundle, inbox):
         for info in members:
             member = PurePosixPath(info.filename.replace('\\', '/'))
             name = member.name
-            if '..' in member.parts or member.is_absolute() or name.startswith('._') \
-                    or not BUNDLE_MEMBER.match(name):
+            if '__MACOSX' in member.parts or name.startswith('._') or name == '.DS_Store':
+                continue                                   # macOS zip noise
+            if '..' in member.parts or member.is_absolute() or not BUNDLE_MEMBER.match(name):
                 skipped.append(info.filename)
                 continue
             total += info.file_size

@@ -21,6 +21,8 @@ DATA_FIELDS = [
 LINK_FIELDS = ['regression', 'progression']
 # Library muscle names that the mannequin draws with a differently named mesh
 MESH_ALIASES = {'core': 'abs'}
+# Equipment names the mannequin draws as one of several props
+PROP_ALIASES = {'machine': ('press_machine', 'leg_press', 'leg_curl', 'leg_extension', 'machine_pad')}
 
 
 REPO_FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'exercises.json'
@@ -107,6 +109,14 @@ def mesh_has_muscle(names, muscle):
     return any(n in names for n in (m, f'{m}_l', f'{m}_r', f'{m}_L', f'{m}_R', f'muscle_{m}'))
 
 
+def has_prop(names, eq):
+    """A prop is drawn as ``eq``, ``prop_eq`` or per hand/side (``eq_L``, ``eq_R``, ``band_tube_L``)."""
+    for p in (eq,) + PROP_ALIASES.get(eq, ()):
+        if p in names or f'prop_{p}' in names or any(n.startswith(f'{p}_') for n in names):
+            return True
+    return False
+
+
 def validate(items, root=None, existing_ids=(), extra_roots=()):
     """Return a Report with errors/warnings for ``items`` (the parsed JSON array).
 
@@ -173,7 +183,7 @@ def validate(items, root=None, existing_ids=(), extra_roots=()):
                 if m != 'full_body' and not mesh_has_muscle(names, m):
                     report.errors.append(f'{i["id"]}: muscle "{m}" has no mesh on the mannequin')
             for eq in i['equipment']:
-                if eq != 'none' and not any(n in names for n in (eq, f'prop_{eq}')):
+                if eq != 'none' and not has_prop(names, eq):
                     report.warnings.append(f'{i["id"]}: no prop named "{eq}" on the mannequin')
     return report
 
