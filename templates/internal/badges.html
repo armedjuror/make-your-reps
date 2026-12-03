@@ -1,0 +1,44 @@
+{% extends "internal/base.html" %}
+{% block title %}Badges{% endblock %}
+{% block heading %}Badges{% endblock %}
+{% block subheading %}<p class="sub">How fast badges get earned after signup. Badges everyone earns in the first days and badges nobody earns are what make the gamification go flat; use this to re-curate and space them out.</p>{% endblock %}
+{% block tools %}<a class="chip {% if include_staff %}on{% endif %}" href="?{% if not include_staff %}staff=1{% endif %}">{% if include_staff %}Including staff{% else %}Staff excluded{% endif %}</a><a class="chip" href="/admin/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-value">{{ total }}</div><div class="stat-label">Badges defined</div></div>
+  <div class="stat-card"><div class="stat-value">{{ users }}</div><div class="stat-label">Users counted</div></div>
+  <div class="stat-card {% if fast %}warn{% endif %}"><div class="stat-value">{{ fast }}</div><div class="stat-label">Earned within 3 days (median)</div></div>
+  <div class="stat-card {% if never %}warn{% endif %}"><div class="stat-value">{{ never }}</div><div class="stat-label">Never earned</div></div>
+</div>
+
+<div class="side-col">
+  <div class="card flush">
+    <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Badge</th><th>Category</th><th class="num">Earned</th><th>Share of users</th><th class="num">Median day</th><th class="num">90th pct day</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td><span class="strong">{{ r.a.name }}</span><div class="dim">{{ r.a.description }}</div><div class="dim mono">{{ r.a.key }}</div></td>
+          <td class="dim">{{ r.a.category }}</td>
+          <td class="num">{{ r.count }}</td>
+          <td><div style="display:flex;align-items:center;gap:8px;"><div class="bar-track"><div class="bar" style="width:{{ r.pct }}%;max-width:100%;"></div></div><span class="dim">{{ r.pct }}%</span></div></td>
+          <td class="num">{% if r.median_days is None %}<span class="tag thin">never</span>{% elif r.median_days <= 3 %}<span class="tag warn">{{ r.median_days }}</span>{% else %}{{ r.median_days }}{% endif %}</td>
+          <td class="num dim">{{ r.p90_days|default_if_none:"—" }}</td>
+        </tr>
+      {% empty %}<tr><td colspan="6" class="empty" style="padding-left:12px;">No badges defined.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Badges per user</h3>
+    <p class="hint">A healthy curve keeps a long tail of people still earning.</p>
+    {% for label, n in buckets %}
+      <div class="funnel-row"><span class="lbl" style="width:60px;">{{ label }}</span>
+        <span class="track"><span class="fill" style="width:{% widthratio n max_bucket 100 %}%;"></span></span>
+        <span class="val" style="width:50px;">{{ n }}</span></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

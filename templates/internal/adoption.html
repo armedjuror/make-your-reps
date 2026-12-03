@@ -1,0 +1,33 @@
+{% extends "internal/base.html" %}
+{% block title %}Feature adoption{% endblock %}
+{% block heading %}Feature adoption{% endblock %}
+{% block subheading %}<p class="sub">What to keep, simplify or cut. From Postgres, so it covers every client.</p>{% endblock %}
+{% block content %}
+{% include "internal/_analytics_controls.html" %}
+<div class="card flush">
+  <div style="padding:16px 16px 0;">
+    <p class="hint">Who has ever used each feature, and who used it in the last 30 days as a share of monthly doers ({{ db.mau }}).
+      <span class="tag low">LOW</span> = under 10% of MAU, worth simplifying, hiding or cutting.
+      {% if db.mau < 10 %}<span class="tag thin">THIN</span> = under 10 monthly doers, so shares aren't meaningful yet.{% endif %}</p>
+  </div>
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Feature</th><th>Counts as</th><th class="num">Ever</th><th class="num">Last 30d</th><th>Share of MAU</th><th>Last used</th><th></th></tr></thead>
+    <tbody>
+    {% for f in db.features %}
+      <tr>
+        <td class="strong">{{ f.label }}</td>
+        <td class="dim">{{ f.what }}</td>
+        <td class="num">{{ f.ever }} <span class="dim">{{ f.ever_pct }}%</span></td>
+        <td class="num">{{ f.recent }}</td>
+        <td><div style="display:flex;align-items:center;gap:8px;"><div class="bar-track"><div class="bar" style="width:{{ f.share }}%;max-width:100%;"></div></div><span class="dim">{{ f.share }}%</span></div></td>
+        <td class="dim">{{ f.last_used|date:"M j"|default:"never" }}</td>
+        <td>{% if f.flag == 'low' %}<span class="tag low">LOW</span>{% elif f.flag == 'thin' %}<span class="tag thin">THIN</span>{% else %}<span class="tag ok">OK</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<p class="hint">Squads and Fitness setup count when someone joined or answered, not ongoing use; Squad activity and Nudges show ongoing squad use. Badge curation lives under <a href="/internal/badges/">Badges</a>.</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+<div class="controls">
+  <a class="chip {% if a.days == 30 %}on{% endif %}" href="?days=30{% if a.include_staff %}&staff=1{% endif %}">30 days</a>
+  <a class="chip {% if a.days == 90 %}on{% endif %}" href="?days=90{% if a.include_staff %}&staff=1{% endif %}">90 days</a>
+  <a class="chip {% if a.include_staff %}on{% endif %}" href="?days={{ a.days }}{% if not a.include_staff %}&staff=1{% endif %}">
+    {% if a.include_staff %}Including staff{% else %}Staff excluded ({{ db.excluded }}){% endif %}</a>
+  <a class="chip" href="?days={{ a.days }}{% if a.include_staff %}&staff=1{% endif %}&refresh=1">Refresh</a>
+  {% if posthog_app_url %}<a class="chip" href="{{ posthog_app_url }}" target="_blank" rel="noopener">Open PostHog &nearr;</a>{% endif %}
+  <span class="meta">Updated {{ a.generated_at|date:"M j, H:i" }} &middot; cached 15 min</span>
+</div>

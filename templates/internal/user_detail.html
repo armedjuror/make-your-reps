@@ -1,0 +1,149 @@
+{% extends "internal/base.html" %}
+{% block title %}{{ u.email|default:u.username }}{% endblock %}
+{% block heading %}{{ u.get_full_name|default:u.email|default:u.username }}{% endblock %}
+{% block subheading %}<p class="sub">#{{ u.id }} &middot; {{ u.email|default:"no email" }} &middot; {% if google %}Google{% else %}email OTP / password{% endif %} &middot; joined {{ u.date_joined|date:"M j, Y" }} ({{ u.date_joined|timesince }} ago)
+  {% if not u.is_active %}<span class="tag bad">deactivated</span>{% endif %}{% if u.is_superuser %} <span class="tag gold">superuser</span>{% endif %}</p>{% endblock %}
+{% block tools %}<a class="chip" href="/internal/users/">&larr; Users</a><a class="chip" href="/admin/auth/user/{{ u.id }}/change/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<div class="stats-grid six">
+  <div class="stat-card"><div class="stat-value">{{ detail.level|default:"1" }}</div><div class="stat-label">Level</div><div class="stat-sub">{{ detail.total_points|default:"0" }} XP</div></div>
+  <div class="stat-card"><div class="stat-value">{{ detail.current_streak|default:"0" }}</div><div class="stat-label">Streak</div><div class="stat-sub">best {{ detail.longest_streak|default:"0" }} &middot; {{ detail.freezes|default:"0" }} freeze{{ detail.freezes|pluralize }}</div></div>
+  <div class="stat-card"><div class="stat-value">{{ badges }}</div><div class="stat-label">Badges</div></div>
+  <div class="stat-card"><div class="stat-value">{{ workouts }}</div><div class="stat-label">Workouts</div></div>
+  <div class="stat-card"><div class="stat-value">{{ focus_sessions }}</div><div class="stat-label">Focus sessions</div></div>
+  <div class="stat-card"><div class="stat-value" style="font-size:18px;padding-top:6px;">{{ detail.last_active_date|date:"M j"|default:"never" }}</div><div class="stat-label">Last active</div><div class="stat-sub">{% if u.last_login %}login {{ u.last_login|timesince }} ago{% endif %}</div></div>
+</div>
+
+<div class="side-col">
+  <div>
+    <div class="card flush">
+      <div style="padding:16px 16px 0;"><h3>Features used</h3><p class="hint">Last time this person did each thing.</p></div>
+      <table class="t">
+        <tbody>
+        {% for f in features %}
+          <tr><td class="{% if f.last_used %}strong{% else %}dim{% endif %}">{{ f.label }}</td><td class="dim">{{ f.what }}</td>
+              <td class="num {% if not f.last_used %}dim{% endif %}">{{ f.last_used|date:"M j, Y"|default:"never" }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card flush">
+      <div style="padding:16px 16px 0;"><h3>Squads &amp; challenges</h3></div>
+      <table class="t">
+        <tbody>
+        {% for m, n in memberships %}
+          <tr><td class="strong">{{ m.board.emoji }} {{ m.board.name|default:"(unnamed)" }}</td><td><span class="tag">{{ m.board.type }}</span> <span class="tag">{{ m.role }}</span>{% if m.status != 'active' %} <span class="tag thin">{{ m.status }}</span>{% endif %}{% if m.board.status != 'active' %} <span class="tag warn">{{ m.board.status }}</span>{% endif %}</td>
+              <td class="num dim">{{ n }} member{{ n|pluralize }}</td><td class="num dim">joined {{ m.joined_at|date:"M j" }}</td></tr>
+        {% endfor %}
+        {% for p in challenges %}
+          <tr><td class="strong">{{ p.challenge.title }}</td><td><span class="tag">challenge</span> <span class="tag">{{ p.status }}</span></td>
+              <td class="num dim">{{ p.days_done }} day{{ p.days_done|pluralize }} done</td><td class="num dim">joined {{ p.joined_at|date:"M j" }}</td></tr>
+        {% endfor %}
+        {% if not memberships and not challenges %}<tr><td class="dim">Not in any squad or challenge.</td></tr>{% endif %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="two-col">
+      <div class="card flush">
+        <div style="padding:16px 16px 0;"><h3>Logins</h3></div>
+        <table class="t"><tbody>
+        {% for l in logins %}
+          <tr><td>{{ l.action }} <span class="tag {% if l.status == 'success' %}ok{% else %}bad{% endif %}">{{ l.status }}</span><div class="dim">{{ l.ip_address }}</div></td>
+              <td class="num dim">{{ l.timestamp|date:"M j, H:i" }}</td></tr>
+        {% empty %}<tr><td class="dim">No login activity.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+      <div class="card flush">
+        <div style="padding:16px 16px 0;"><h3>Signed-in devices</h3><p class="hint">App and extension tokens.</p></div>
+        <table class="t"><tbody>
+        {% for d in devices %}
+          <tr><td>{{ d.device_name|default:"device" }}<div class="dim">{{ d.device_type }} &middot; {{ d.os }}</div></td>
+              <td class="num dim">used {{ d.last_used_at|timesince }} ago</td></tr>
+        {% empty %}<tr><td class="dim">None active.</td></tr>{% endfor %}
+        </tbody></table>
+      </div>
+    </div>
+
+    <div class="card flush">
+      <div style="padding:16px 16px 0;"><h3>Recent notifications</h3></div>
+      <table class="t"><tbody>
+      {% for n in notifications %}
+        <tr><td>{{ n.title }}<div class="dim">{{ n.kind }}{% if n.reason %} &middot; {{ n.reason }}{% endif %}</div></td>
+            <td><span class="tag {% if n.status == 'sent' %}ok{% elif n.status == 'dropped' %}warn{% endif %}">{{ n.status }}</span></td>
+            <td class="num dim">{{ n.created_at|date:"M j, H:i" }}</td></tr>
+      {% empty %}<tr><td class="dim">None sent.</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h3>Plan</h3>
+      <dl class="kv" style="margin:12px 0 16px;">
+        <dt>Effective</dt><dd><span class="tag {% if plan.effective != 'free' %}gold{% endif %}">{{ plan.effective }}</span></dd>
+        <dt>Stored</dt><dd>{{ plan.stored }}{% if plan.note %} <span class="dim">&middot; {{ plan.note }}</span>{% endif %}</dd>
+        <dt>Verified host</dt><dd>{% if plan.verified_host %}yes{% else %}no{% endif %}</dd>
+        <dt>Last limit hit</dt><dd>{{ plan.upgrade_trigger|default:"—" }}</dd>
+      </dl>
+      <form method="post" action="/internal/users/{{ u.id }}/action/" style="display:grid;gap:8px;">
+        {% csrf_token %}<input type="hidden" name="op" value="set_plan">
+        <div style="display:flex;gap:8px;">
+          <select name="plan" style="flex:1;">{% for p in plans %}<option value="{{ p }}" {% if plan.stored == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+          <input type="date" name="paid_until" value="{{ plan.paid_until|date:'Y-m-d' }}" title="Leave empty for a complimentary plan with no end date">
+        </div>
+        <button class="btn primary" type="submit" data-confirm="Change this user's plan?">Set plan</button>
+        <p class="dim">Empty date on a paid plan = complimentary, never expires.</p>
+      </form>
+      {% if plan.stored != 'free' %}
+      <form method="post" action="/internal/users/{{ u.id }}/action/" class="inline" style="margin-top:12px;">
+        {% csrf_token %}<input type="hidden" name="op" value="extend">
+        <input type="number" name="days" value="30" min="1" max="3650" style="width:80px;"> <span class="dim">days</span>
+        <button class="btn" type="submit">Extend</button>
+      </form>
+      {% endif %}
+      <form method="post" action="/internal/users/{{ u.id }}/action/" style="margin-top:12px;">
+        {% csrf_token %}<input type="hidden" name="op" value="verify_host">
+        <button class="btn" type="submit">{% if plan.verified_host %}Remove verified host{% else %}Make verified host{% endif %}</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Account</h3>
+      <dl class="kv" style="margin:12px 0 14px;">
+        <dt>Onboarded</dt><dd>{% if detail.is_onboarded %}yes{% else %}no{% endif %}</dd>
+        <dt>Privacy PIN</dt><dd>{% if detail.private_pin_hash %}set{% else %}not set{% endif %}</dd>
+        <dt>Streak rule</dt><dd>{{ detail.streak_rule|default:"—" }}</dd>
+        <dt>Theme</dt><dd>{{ detail.default_theme|default:"—" }}</dd>
+        <dt>Emails</dt><dd>{% if email_pref %}reminders {% if email_pref.marketing_emails %}on{% else %}<b>off</b>{% endif %} &middot; announcements {% if email_pref.announcement_emails %}on{% else %}<b>off</b>{% endif %}{% else %}defaults{% endif %}</dd>
+      </dl>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <form method="post" action="/internal/users/{{ u.id }}/action/">{% csrf_token %}<input type="hidden" name="op" value="signout">
+          <button class="btn" type="submit" data-confirm="Revoke all app and extension tokens for this user?">Sign out devices</button></form>
+        {% if u.is_active %}
+        <form method="post" action="/internal/users/{{ u.id }}/action/">{% csrf_token %}<input type="hidden" name="op" value="deactivate">
+          <button class="btn danger" type="submit" data-confirm="Deactivate this account? They are signed out everywhere and can't log in until reactivated.">Deactivate</button></form>
+        {% else %}
+        <form method="post" action="/internal/users/{{ u.id }}/action/">{% csrf_token %}<input type="hidden" name="op" value="reactivate">
+          <button class="btn" type="submit">Reactivate</button></form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Feedback &amp; reports</h3>
+      {% for f in feedback %}<div style="margin-top:10px;"><span class="tag">{{ f.get_type_display }}</span> <span class="tag {% if f.status == 'new' %}gold{% endif %}">{{ f.status }}</span> <span class="strong">{{ f.subject|truncatechars:50 }}</span><div class="dim">{{ f.created_at|date:"M j, Y" }}</div></div>{% endfor %}
+      {% for r in reports_about %}<div style="margin-top:10px;"><span class="tag bad">reported</span> <span class="tag">{{ r.status }}</span> <span class="dim">{{ r.reason|truncatechars:80 }}</span></div>{% endfor %}
+      {% for r in reports_by %}<div style="margin-top:10px;"><span class="tag">filed report</span> <span class="dim">{{ r.target_type }} #{{ r.target_id }} &middot; {{ r.status }}</span></div>{% endfor %}
+      {% if not feedback and not reports_about and not reports_by %}<p class="dim" style="margin-top:8px;">None.</p>{% endif %}
+    </div>
+
+    <div class="card">
+      <h3>Console history</h3>
+      {% for x in actions %}<div style="margin-top:8px;font-size:12px;"><span class="mono">{{ x.action }}</span> <span class="dim">by {{ x.actor.username|default:"—" }} &middot; {{ x.at|date:"M j, H:i" }}</span></div>
+      {% empty %}<p class="dim" style="margin-top:8px;">No changes made from the console.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

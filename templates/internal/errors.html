@@ -1,0 +1,57 @@
+{% extends "internal/base.html" %}
+{% block title %}Errors{% endblock %}
+{% block heading %}Errors{% endblock %}
+{% block subheading %}<p class="sub">Server errors caught by the error middleware. {{ week }} in the last 7 days.</p>{% endblock %}
+{% block tools %}<a class="chip" href="/admin/main/errorlog/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<form class="filters" method="get">
+  {% for key, n in status_rows %}<a class="chip {% if status == key %}on{% endif %}" href="?status={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}">{{ key|capfirst }} <span class="n">{{ n }}</span></a>{% endfor %}
+  <a class="chip {% if status == 'all' %}on{% endif %}" href="?status=all{% if q %}&q={{ q|urlencode }}{% endif %}">All</a>
+  <input type="hidden" name="status" value="{{ status }}">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search error text or request">
+  <button class="btn primary" type="submit">Search</button>
+</form>
+
+{% if groups %}
+<div class="card flush">
+  <div style="padding:16px 16px 0;"><h3>Most frequent</h3><p class="hint">Grouped by the first line of the error, within this filter.</p></div>
+  <table class="t"><tbody>
+  {% for g in groups %}
+    <tr><td class="mono">{{ g.error }}</td><td class="num">{{ g.count }}</td><td class="num dim">{{ g.last|timesince }} ago</td>
+      <td class="num"><form method="post" action="/internal/errors/action/" class="inline">{% csrf_token %}<input type="hidden" name="match" value="{{ g.error }}">
+        <button class="btn sm" name="status" value="solved">Solve all</button><button class="btn sm" name="status" value="ignored">Ignore all</button></form></td></tr>
+  {% endfor %}
+  </tbody></table>
+</div>
+{% endif %}
+
+<form method="post" action="/internal/errors/action/" id="bulk">{% csrf_token %}</form>
+<div class="card flush">
+  <div class="card-head" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--border);">
+    <label class="dim" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" data-check-all="ids" form="bulk"> Select all</label>
+    <div style="display:flex;gap:6px;">
+      <button class="btn sm" form="bulk" name="status" value="solved">Mark solved</button>
+      <button class="btn sm" form="bulk" name="status" value="ignored">Ignore</button>
+      <button class="btn sm" form="bulk" name="status" value="open">Reopen</button>
+    </div>
+  </div>
+  {% for e in page %}
+    <div class="list-item">
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <input type="checkbox" name="ids" value="{{ e.id }}" form="bulk" style="margin-top:3px;">
+        <details style="flex:1;min-width:0;">
+          <summary>
+            <span class="tag {% if e.status == 'open' %}bad{% elif e.status == 'solved' %}ok{% endif %}">{{ e.status }}</span>
+            <span class="mono" style="color:var(--text);">{{ e.error|truncatechars:140 }}</span>
+            <div class="dim" style="margin-top:4px;">#{{ e.id }} &middot; {{ e.created_at|date:"M j, Y H:i" }} &middot; {{ e.ip_address }}</div>
+          </summary>
+          <div class="dim" style="margin-top:10px;">Request</div><pre class="block">{{ e.request }}</pre>
+          <div class="dim" style="margin-top:10px;">Traceback</div><pre class="block">{{ e.traceback }}</pre>
+          <div class="dim" style="margin-top:10px;">{{ e.user_agent }}</div>
+        </details>
+      </div>
+    </div>
+  {% empty %}<div class="list-item dim">No {{ status }} errors.</div>{% endfor %}
+  {% include "internal/_pager.html" %}
+</div>
+{% endblock %}

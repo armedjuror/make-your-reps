@@ -1,0 +1,39 @@
+{{ chart|json_script:"chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  if (!window.Chart) return;
+  const data = JSON.parse(document.getElementById('chart-data').textContent);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  Chart.defaults.color = css('--text-mute');
+  Chart.defaults.borderColor = css('--border');
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  const fmt = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+  const ac = document.getElementById('activityChart');
+  if (ac) {
+    const sets = [{ type: 'line', label: 'Did something', data: data.doers, borderColor: css('--gold'), backgroundColor: css('--gold'),
+      tension: 0.3, pointRadius: 0, borderWidth: 2 }];
+    if (data.openers) sets.push({ type: 'line', label: 'Opened', data: data.openers, borderColor: css('--green'),
+      backgroundColor: css('--green'), borderDash: [4, 3], tension: 0.3, pointRadius: 0, borderWidth: 2 });
+    sets.push({ type: 'bar', label: 'Signups', data: data.signups, backgroundColor: 'rgba(186,130,56,0.35)', borderRadius: 2 });
+    new Chart(ac, {
+      data: { labels: data.labels.map(fmt), datasets: sets },
+      options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, boxHeight: 10 } } },
+        scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } }, y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+  }
+  const vc = document.getElementById('viewsChart');
+  if (vc && data.views && data.views.length) {
+    new Chart(vc, {
+      type: 'bar',
+      data: { labels: data.views.map(v => v.view), datasets: [{ label: 'Minutes', data: data.views.map(v => v.minutes),
+        backgroundColor: data.views.map(v => v.view.startsWith('modal:') ? 'rgba(143,179,163,0.7)' : 'rgba(212,175,55,0.75)'),
+        borderRadius: 3 }] },
+      options: { indexAxis: 'y', maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { x: { beginAtZero: true, title: { display: true, text: 'minutes' } }, y: { grid: { display: false } } } }
+    });
+  }
+}());
+</script>

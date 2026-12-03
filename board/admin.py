@@ -2,7 +2,8 @@ from django.contrib import admin
 from board.models import (
     UserDetail, Friend, Task, TaskGroup, DailyData,
     Habit, HabitLog, AccountabilityPartner,
-    RoutineEntry, ReadingListItem, TimelineEvent, SearchEngine
+    RoutineEntry, ReadingListItem, TimelineEvent, SearchEngine,
+    Feedback, Achievement, UserAchievement,
 )
 
 
@@ -81,3 +82,25 @@ class TimelineEventAdmin(admin.ModelAdmin):
 class SearchEngineAdmin(admin.ModelAdmin):
     list_display = ('name', 'key', 'url_template', 'is_active')
     list_filter = ('is_active',)
+
+@admin.register(Feedback)
+class FeedbackAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'type', 'status', 'subject', 'user')
+    list_filter = ('status', 'type')
+    list_editable = ('status',)
+    search_fields = ('subject', 'message', 'user__email')
+    raw_id_fields = ('user',)
+
+
+@admin.register(Achievement)
+class AchievementAdmin(admin.ModelAdmin):
+    list_display = ('key', 'name', 'category', 'icon')
+    list_filter = ('category',)
+    search_fields = ('key', 'name', 'description')
+
+
+@admin.register(UserAchievement)
+class UserAchievementAdmin(admin.ModelAdmin):
+    list_display = ('user', 'achievement', 'unlocked_at')
+    list_filter = ('achievement',)
+    raw_id_fields = ('user',)

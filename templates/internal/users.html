@@ -1,0 +1,60 @@
+{% extends "internal/base.html" %}
+{% block title %}Users{% endblock %}
+{% block heading %}Users{% endblock %}
+{% block subheading %}<p class="sub">{{ total }} matching.</p>{% endblock %}
+{% block tools %}<a class="chip" href="/admin/auth/user/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Email, name, username or id" autofocus>
+  <select name="plan"><option value="">Any plan</option>{% for p in plans %}<option value="{{ p }}" {% if plan == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select>
+  <select name="status">
+    <option value="">Any status</option>
+    <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+    <option value="inactive" {% if status == 'inactive' %}selected{% endif %}>Deactivated</option>
+    <option value="staff" {% if status == 'staff' %}selected{% endif %}>Staff</option>
+  </select>
+  <select name="joined">
+    <option value="">Joined any time</option>
+    <option value="7" {% if joined == '7' %}selected{% endif %}>Last 7 days</option>
+    <option value="30" {% if joined == '30' %}selected{% endif %}>Last 30 days</option>
+    <option value="90" {% if joined == '90' %}selected{% endif %}>Last 90 days</option>
+  </select>
+  <select name="sort">
+    {% for s in sorts %}<option value="{{ s }}" {% if sort == s %}selected{% endif %}>Sort: {{ s|cut:"_"|capfirst }}</option>{% endfor %}
+  </select>
+  <button class="btn primary" type="submit">Filter</button>
+  {% if q or plan or status or joined %}<a class="chip" href="/internal/users/">Clear</a>{% endif %}
+</form>
+
+<div class="card flush">
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>User</th><th>Plan</th><th class="num">Level</th><th class="num">Streak</th><th>Last active</th><th>Last login</th><th>Joined</th></tr></thead>
+    <tbody>
+    {% for u in page %}
+      <tr>
+        <td>
+          <a class="strong" href="/internal/users/{{ u.id }}/">{{ u.email|default:u.username }}</a>
+          {% if u.get_full_name %}<span class="dim"> {{ u.get_full_name }}</span>{% endif %}
+          <div style="margin-top:3px;">
+            <span class="dim">#{{ u.id }}</span>
+            {% if u.id in google %}<span class="tag">google</span>{% else %}<span class="tag">email</span>{% endif %}
+            {% if u.is_superuser or u.is_staff %}<span class="tag gold">staff</span>{% endif %}
+            {% if not u.is_active %}<span class="tag bad">deactivated</span>{% endif %}
+            {% if u.userdetail and not u.userdetail.is_onboarded %}<span class="tag thin">not onboarded</span>{% endif %}
+          </div>
+        </td>
+        <td>{% if u.plan_state and u.plan_state.plan != 'free' %}<span class="tag gold">{{ u.plan_state.plan }}</span>{% if u.plan_state.paid_until %}<div class="dim">until {{ u.plan_state.paid_until|date:"M j, Y" }}</div>{% else %}<div class="dim">comp</div>{% endif %}{% else %}<span class="dim">free</span>{% endif %}</td>
+        <td class="num">{{ u.userdetail.level|default:"—" }}</td>
+        <td class="num">{{ u.userdetail.current_streak|default:"0" }}<span class="dim"> / {{ u.userdetail.longest_streak|default:"0" }}</span></td>
+        <td class="dim">{{ u.userdetail.last_active_date|date:"M j, Y"|default:"—" }}</td>
+        <td class="dim">{% if u.last_login %}{{ u.last_login|timesince }} ago{% else %}—{% endif %}</td>
+        <td class="dim">{{ u.date_joined|date:"M j, Y" }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="empty" style="padding-left:12px;">No users match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include "internal/_pager.html" %}
+</div>
+{% endblock %}

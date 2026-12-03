@@ -1,0 +1,62 @@
+{% extends "internal/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block heading %}Overview{% endblock %}
+{% block subheading %}<p class="sub">Last {{ a.days }} days{% if not a.include_staff %}, staff excluded{% endif %}. Numbers cached 15 min, attention counts 1 min.</p>{% endblock %}
+{% block tools %}<a class="chip" href="?refresh=1">Refresh</a><a class="chip" href="/internal/analytics/growth/">Full analytics &rarr;</a>{% endblock %}
+{% block content %}
+{% include "internal/_kpis.html" %}
+
+<div class="side-col">
+  <div class="card">
+    <h3>Active users and signups per day</h3>
+    <p class="hint">"Did something" from Postgres{% if ph %}, "Opened" from PostHog{% endif %}.</p>
+    <div class="chart-box"><canvas id="activityChart"></canvas></div>
+  </div>
+  <div class="card flush">
+    <div style="padding:16px 16px 4px;"><h3>Needs attention</h3></div>
+    {% for key, text, url in alerts %}
+      <div class="alert-row"><span class="dot{% if key == 'jobs' or key == 'reports' %} bad{% endif %}"></span><span>{{ text }}</span><a class="go" href="{{ url }}">Open &rarr;</a></div>
+    {% empty %}
+      <div class="alert-row"><span class="dot" style="background:var(--green);"></span><span class="dim">Nothing waiting. Inbox zero.</span></div>
+    {% endfor %}
+    {% if latest_release %}
+      <div class="alert-row" style="border-top:1px solid var(--border);">
+        <span class="tag gold">v{{ latest_release.version }}</span>
+        <span class="dim">{{ latest_release.title|truncatechars:40 }}</span>
+        <a class="go" href="/internal/comms/">Comms &rarr;</a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card flush">
+    <div class="card-head" style="padding:16px 16px 0;"><h3>Newest users</h3><a class="dim" href="/internal/users/">All users &rarr;</a></div>
+    <table class="t">
+      <tbody>
+      {% for u in recent_users %}
+        <tr><td><a class="strong" href="/internal/users/{{ u.id }}/">{{ u.email|default:u.username }}</a>{% if u.is_superuser %} <span class="tag">staff</span>{% endif %}</td>
+            <td class="dim num">{{ u.date_joined|timesince }} ago</td></tr>
+      {% empty %}<tr><td class="dim">No users yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="card flush">
+    <div class="card-head" style="padding:16px 16px 0;"><h3>Latest from the inbox</h3><a class="dim" href="/internal/inbox/feedback/">Inbox &rarr;</a></div>
+    {% for f in recent_feedback %}
+      <div class="list-item"><span class="tag">{{ f.get_type_display }}</span> <span class="strong">{{ f.subject|truncatechars:60 }}</span>
+        <div class="dim" style="margin-top:3px;">{{ f.user.email|default:"anonymous" }} &middot; {{ f.created_at|timesince }} ago</div></div>
+    {% endfor %}
+    {% for r in open_reports %}
+      <div class="list-item"><span class="tag bad">report</span> <span class="strong">{{ r.target_type }} #{{ r.target_id }}</span>
+        <div class="dim" style="margin-top:3px;">{{ r.reason|truncatechars:80 }}</div></div>
+    {% endfor %}
+    {% for e in recent_errors %}
+      <div class="list-item"><span class="tag warn">error</span> <span class="mono">{{ e.error|truncatechars:70 }}</span>
+        <div class="dim" style="margin-top:3px;">{{ e.created_at|timesince }} ago</div></div>
+    {% endfor %}
+    {% if not recent_feedback and not open_reports and not recent_errors %}<div class="list-item dim">Nothing new.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% include "internal/_charts.html" %}{% endblock %}

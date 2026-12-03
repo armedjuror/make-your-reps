@@ -1,12 +1,11 @@
 from django.conf import settings
 from django.contrib.auth import logout
-from django.contrib.auth.models import User
-from django.http import Http404, HttpResponseForbidden, JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import render, redirect
 from django.views.decorators.csrf import csrf_exempt
 
 from main.config_manager import get_config
-from main.models import AnnouncementLog, EmailPreference, ExtensionUninstallFeedback, ReleaseLog, UninstallReason
+from main.models import EmailPreference, ExtensionUninstallFeedback, ReleaseLog, UninstallReason
 from main.utils import get_client_ip, handle_exceptions
 
 
@@ -94,68 +93,6 @@ def delete_account(request):
     return redirect('/')
 
 
-def internal_dashboard(request):
-    if not request.user.is_authenticated or not request.user.is_superuser:
-        return HttpResponseForbidden()
-
-    from django.db.models import Count
-
-    total_users = User.objects.filter(is_active=True).exclude(email='').count()
-    opted_out_marketing = EmailPreference.objects.filter(marketing_emails=False).count()
-    opted_out_announcements = EmailPreference.objects.filter(announcement_emails=False).count()
-    prefs_created = EmailPreference.objects.count()
-    latest_release = ReleaseLog.objects.order_by('-released_at', '-id').first()
-    recent_announcements = AnnouncementLog.objects.select_related('release', 'sent_by')[:8]
-
-    uninstall_total = ExtensionUninstallFeedback.objects.count()
-    uninstall_by_reason = (
-        ExtensionUninstallFeedback.objects
-        .values('reason')
-        .annotate(count=Count('id'))
-        .order_by('-count')
-    )
-    reason_display = dict(UninstallReason.choices)
-    uninstall_reasons = [
-        {'reason': r['reason'], 'label': reason_display.get(r['reason'], r['reason'] or 'No reason selected'), 'count': r['count']}
-        for r in uninstall_by_reason
-    ]
-    recent_uninstalls = ExtensionUninstallFeedback.objects.exclude(comment='')[:10]
-
-    from main.internal_metrics import dashboard_data
-    analytics = dashboard_data(
-        days=request.GET.get('days', 30),
-        include_staff=request.GET.get('staff') == '1',
-        refresh=request.GET.get('refresh') == '1',
-    )
-    db = analytics['db']
-    ph = analytics['posthog']
-    chart = {
-        'labels': db['labels'],
-        'doers': db['doers_series'],
-        'signups': db['signups_series'],
-        'openers': ph['openers_series'] if ph else None,
-        'minutes': ph['minutes_series'] if ph else None,
-        'views': [{'view': v['view'], 'minutes': v['minutes']} for v in (ph['views'][:15] if ph else [])],
-    }
-
-    return render(request, 'internal/dashboard.html', {
-        'a': analytics,
-        'db': db,
-        'ph': ph,
-        'chart': chart,
-        'posthog_app_url': f"{settings.POSTHOG_APP_HOST.rstrip('/')}/project/{settings.POSTHOG_PROJECT_ID}" if settings.POSTHOG_PROJECT_ID else '',
-        'total_users': total_users,
-        'opted_out_marketing': opted_out_marketing,
-        'opted_out_announcements': opted_out_announcements,
-        'prefs_created': prefs_created,
-        'latest_release': latest_release,
-        'recent_announcements': recent_announcements,
-        'uninstall_total': uninstall_total,
-        'uninstall_reasons': uninstall_reasons,
-        'recent_uninstalls': recent_uninstalls,
-    })
-
-
 def unsubscribe(request, token):
     try:
         pref = EmailPreference.objects.select_related('user').get(token=token)
@@ -200,37 +137,11 @@ def extension_uninstall_feedback(request):
 
 
 def manifest(request):
-    """Serve PWA manifest"""
-    manifest_data = {
-        "name": "Expense Tracker - Split & Settle",
-        "short_name": "ExpenseTracker",
-        "description": "Split expenses, settle debts, stay organized with friends and family",
-        "start_url": "/expenses/",
-        "display": "standalone",
-        "background_color": "#dcc9ac",
-        "theme_color": "#98753f",
-        "orientation": "portrait-primary",
-        "scope": "/",
-        "icons": [
-            {
-                "src": "/static/images/logo.png",
-                "sizes": "192x192",
-                "type": "image/png",
-                "purpose": "any maskable"
-            },
-            {
-                "src": "/static/images/logo.png",
-                "sizes": "512x512",
-                "type": "image/png",
-                "purpose": "any maskable"
-            }
-        ],
-        "categories": ["finance", "productivity", "utilities"],
-        "lang": "en",
-        "dir": "ltr"
-    }
-
-    return JsonResponse(manifest_data, content_type='application/manifest+json')
+    """Serve the PWA manifest. static/manifest.json is the single source (the board links it directly)."""
+    import json
+    from pathlib import Path
+    data = json.loads((Path(settings.BASE_DIR) / 'static' / 'manifest.json').read_text())
+    return JsonResponse(data, content_type='application/manifest+json')
 
 
 def assetlinks(request):

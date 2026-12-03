@@ -1,0 +1,47 @@
+{% extends "internal/base.html" %}
+{% block title %}Feedback{% endblock %}
+{% block heading %}Feedback{% endblock %}
+{% block subheading %}<p class="sub">Sent from the app's feedback form. Triage notes are internal.</p>{% endblock %}
+{% block content %}
+<div class="controls">
+  {% for key, label, n in status_rows %}<a class="chip {% if status == key %}on{% endif %}" href="?status={{ key }}{% if kind %}&type={{ kind }}{% endif %}">{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+  <a class="chip {% if status == 'all' %}on{% endif %}" href="?status=all{% if kind %}&type={{ kind }}{% endif %}">All</a>
+  <span style="width:12px;"></span>
+  <a class="chip {% if not kind %}on{% endif %}" href="?status={{ status }}">Any type</a>
+  {% for key, label in types %}<a class="chip {% if kind == key %}on{% endif %}" href="?status={{ status }}&type={{ key }}">{{ label }}</a>{% endfor %}
+</div>
+
+<form method="post" action="/internal/inbox/feedback/action/" id="bulk">{% csrf_token %}</form>
+<div class="card flush">
+  <div class="card-head" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--border);">
+    <label class="dim" style="display:flex;gap:8px;align-items:center;"><input type="checkbox" data-check-all="ids" form="bulk"> Select all</label>
+    <div class="inline" style="display:flex;gap:6px;">
+      {% for key, label in statuses %}<button class="btn sm" form="bulk" name="status" value="{{ key }}">Mark {{ label|lower }}</button>{% endfor %}
+    </div>
+  </div>
+  {% for f in page %}
+    <div class="list-item">
+      <div style="display:flex;gap:12px;align-items:flex-start;">
+        <input type="checkbox" name="ids" value="{{ f.id }}" form="bulk" style="margin-top:4px;">
+        <div style="flex:1;min-width:0;">
+          <div><span class="tag {% if f.type == 'bug' %}bad{% elif f.type == 'feature' %}gold{% endif %}">{{ f.get_type_display }}</span>
+            <span class="tag {% if f.status == 'new' %}gold{% elif f.status == 'done' %}ok{% endif %}">{{ f.get_status_display }}</span>
+            <span class="strong">{{ f.subject }}</span></div>
+          <p style="font-size:13px;color:var(--text-mid);line-height:1.55;margin:8px 0;white-space:pre-wrap;">{{ f.message }}</p>
+          <div class="dim">{% if f.user %}<a href="/internal/users/{{ f.user_id }}/">{{ f.user.email|default:f.user.username }}</a>{% else %}anonymous{% endif %} &middot; {{ f.created_at|date:"M j, Y H:i" }}</div>
+          <details style="margin-top:8px;">
+            <summary class="dim">{% if f.note %}Note: {{ f.note|truncatechars:80 }}{% else %}+ Add note / set status{% endif %}</summary>
+            <form method="post" action="/internal/inbox/feedback/action/" style="margin-top:8px;display:grid;gap:8px;max-width:560px;">
+              {% csrf_token %}<input type="hidden" name="ids" value="{{ f.id }}">
+              <textarea name="note" placeholder="Internal note">{{ f.note }}</textarea>
+              <div style="display:flex;gap:8px;"><select name="status">{% for key, label in statuses %}<option value="{{ key }}" {% if f.status == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+                <button class="btn primary" type="submit">Save</button></div>
+            </form>
+          </details>
+        </div>
+      </div>
+    </div>
+  {% empty %}<div class="list-item dim">Nothing here.</div>{% endfor %}
+  {% include "internal/_pager.html" %}
+</div>
+{% endblock %}
