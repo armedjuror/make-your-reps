@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("board", "0024_off_days_slip_tracker_journal_habit"),
+        ("board", "0028_board_fk_not_null"),
     ]
 
     operations = [
@@ -49,10 +49,5 @@ class Migration(migrations.Migration):
             model_name="metric",
             name="fitness_key",
             field=models.CharField(blank=True, default="", max_length=16),
-        ),
-        migrations.AddField(
-            model_name="metricentry",
-            name="source",
-            field=models.CharField(default="manual", max_length=8),
         ),
     ]

@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("board", "0025_fitness"),
+        ("board", "0029_fitness"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
