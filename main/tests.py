@@ -114,7 +114,8 @@ class DbMetricsTests(TestCase):
         m = Metric.objects.create(user=self.admin, name='Walk')
         MetricEntry.objects.create(metric=m, date=today.date(), at=today, value=1)
         # Signup-style seed todo for the lurker: must not count as activity
-        Task.objects.bulk_create([Task(user=self.lurker, task_name='seed')])
+        from squads.models import Board
+        Task.objects.bulk_create([Task(user=self.lurker, task_name='seed', board=Board.personal_for(self.lurker))])
         at = self.lurker.date_joined + timedelta(seconds=20)
         Task.objects.filter(user=self.lurker).update(created_at=at, updated_at=at)
 

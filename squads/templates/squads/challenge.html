@@ -1,0 +1,81 @@
+{% extends 'squads/base.html' %}
+{% block title %}{{ ch.title }}: {{ info.days }}-day {{ info.kind_label|lower }} challenge · Make Your Reps{% endblock %}
+{% block seo %}
+<meta name="description" content="{{ seo_description }}">
+<link rel="canonical" href="{{ page_url }}">
+{% if not indexable %}<meta name="robots" content="noindex, nofollow">{% endif %}
+{% if indexable %}<script type="application/ld+json">{{ jsonld|safe }}</script>{% endif %}
+{% endblock %}
+{% block meta %}{% with og_title=ch.title og_description=seo_description %}{% include 'squads/_og.html' %}{% endwith %}{% endblock %}
+{% block head_actions %}<a class="btn btn-paper btn-sm" href="/discover/">All challenges</a>{% endblock %}
+{% block content %}
+{% if indexable %}<nav class="sq-crumbs" aria-label="Breadcrumb"><a href="/discover/">Challenges</a><i class="fas fa-chevron-right"></i><span>{{ ch.title }}</span></nav>{% endif %}
+
+<section class="sq-card sq-ch-hero">
+    <div class="sq-ch-top">
+        <span class="sq-ch-emoji lg">{{ ch.board.emoji|default:"🏁" }}</span>
+        <span class="sq-ch-pill {{ info.phase }}">{{ info.phase_label }}</span>
+    </div>
+    <h1>{{ ch.title }}</h1>
+    <p class="sq-ch-task lg">{{ info.task|capfirst }}, every day for {{ info.days }} days.</p>
+    <p class="sq-muted small mb-3 mt-1">Hosted by {{ info.host }} · {{ info.kind_label }} challenge{% if info.locked %} · rules locked{% endif %}</p>
+
+    <dl class="sq-facts">
+        <div><dt>Duration</dt><dd>{{ info.days }} days</dd></div>
+        <div><dt>Starts</dt><dd>{{ ch.start_date|date:"j M" }}</dd></div>
+        <div><dt>Ends</dt><dd>{{ ch.end_date|date:"j M Y" }}</dd></div>
+        <div><dt>Joined</dt><dd>{{ info.participant_count }}{% if info.participant_cap %}<small>/{{ info.participant_cap }}</small>{% endif %}</dd></div>
+    </dl>
+
+    {% if error %}<div class="sq-error">{{ error }}</div>{% endif %}
+    {% if progress %}
+        <div class="sq-progress">
+            <div><strong>Day {{ progress.day }}/{{ progress.days }}</strong></div>
+            <div>{{ progress.days_done }} done · {{ progress.skips_left }} skip{{ progress.skips_left|pluralize }} left · ahead of {{ progress.percentile }}%</div>
+            {% if me.status == 'dropped' %}
+                <form method="post">{% csrf_token %}<input type="hidden" name="action" value="continue"><button class="btn btn-paper btn-sm mt-2">Continue unofficially</button></form>
+            {% elif me.status == 'completed' %}
+                <a class="btn btn-paper btn-primary btn-sm mt-2" href="/c/{{ ch.slug }}/card/{{ me.id }}/">Your completion card</a>
+            {% endif %}
+        </div>
+    {% elif info.join_open %}
+        {% if logged_in %}
+            <form method="post">{% csrf_token %}<input type="hidden" name="tz" id="sq-tz"><button class="btn btn-paper btn-primary sq-cta-main">Join the challenge</button></form>
+        {% else %}
+            {% load socialaccount %}
+            <form action="{% provider_login_url 'google' %}?client_type=web&next={{ request.path|urlencode }}" method="POST">{% csrf_token %}
+                <button class="btn btn-paper btn-primary sq-cta-main" type="submit"><i class="fa-brands fa-google me-2"></i>Join free with Google</button>
+            </form>
+            <a class="sq-alt-link" href="{{ login_url }}">or join with email</a>
+        {% endif %}
+    {% else %}
+        <p class="sq-muted mb-0">{% if info.phase == 'ended' %}This challenge has ended.{% else %}Joining has closed.{% endif %}</p>
+    {% endif %}
+</section>
+
+<section class="sq-card">
+    <h2 class="sq-h2">How it works</h2>
+    <ul class="sq-how">
+        <li><i class="fas fa-check"></i><span>Do <strong>{{ info.task }}</strong> every day{% if info.kind == 'ladder' %}. The target climbs each day{% endif %}.</span></li>
+        <li><i class="fas fa-forward"></i><span>{{ info.rules.skip_tokens|default:0 }} skip{{ info.rules.skip_tokens|default:0|pluralize }}: a missed day uses one automatically.</span></li>
+        <li><i class="far fa-calendar"></i><span>Runs {{ ch.start_date|date:"j M" }} – {{ ch.end_date|date:"j M Y" }}{% if ch.join_deadline %}. Late joins until {{ ch.join_deadline|date:"j M" }}{% endif %}.</span></li>
+        <li><i class="fas fa-ranking-star"></i><span>Log it from your Make Your Reps board. The leaderboard updates as people check in.</span></li>
+    </ul>
+</section>
+
+<section class="sq-card">
+    <div class="sq-disc-head"><h2 class="sq-h2">{% if info.visibility == 'squad' %}Everyone{% else %}Leaderboard{% endif %}</h2>{% if board.count %}<span class="sq-muted small">{{ board.count }} taking part</span>{% endif %}</div>
+    {% if board.team %}<p class="sq-muted small">Team: {{ board.team.days_done }} days done · {{ board.team.completion_pct }}% complete</p>{% endif %}
+    {% if board.teams %}<ol class="sq-board">{% for t in board.teams %}<li><span>{{ t.emoji }} {{ t.name }}</span><span>{{ t.score }}</span></li>{% endfor %}</ol>{% endif %}
+    <ol class="sq-board sq-board-ranked">{% for r in board.top %}<li><span>{{ r.name }}</span><span>{{ r.days_done }} day{{ r.days_done|pluralize }}</span></li>{% empty %}<li class="sq-muted">Nobody yet. Be the first.</li>{% endfor %}</ol>
+    {% if board.friends %}<h3 class="sq-h3">Friends</h3><ol class="sq-board">{% for r in board.friends %}<li><span>{{ r.name }}</span><span>{{ r.days_done }}</span></li>{% endfor %}</ol>{% endif %}
+</section>
+
+{% if related %}
+<section class="sq-disc-sec">
+    <div class="sq-disc-head"><h2 class="sq-h2">More challenges</h2><a href="/discover/">See all</a></div>
+    <div class="sq-ch-grid two">{% for c in related %}{% include 'squads/_challenge_card.html' %}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>var tz=document.getElementById('sq-tz'); if (tz) try { tz.value = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}</script>{% endblock %}

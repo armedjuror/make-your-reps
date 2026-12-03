@@ -23,8 +23,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:wght@400;500;600;700&family=Nunito:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=DotGothic16&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/dashboard.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'squads/squads.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/share-poster.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/resilient.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'board/css/fitness.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'board/css/focus-player.css' %}?v={{ ASSET_VERSION }}">
+    <!-- three.js for the exercise viewer: pinned, loaded only when a player or exercise screen asks -->
+    <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
     <!-- PWA -->
     <link rel="manifest" href="{% static 'manifest.json' %}">
     <meta name="theme-color" content="#98753f">
@@ -70,9 +75,13 @@
                 <i class="fas fa-book"></i>
                 <span>Journal</span>
             </a>
-            <a class="tab-item" data-pane="achievements">
-                <i class="fas fa-trophy"></i>
-                <span>Progress</span>
+            <a class="tab-item" data-pane="fitness">
+                <i class="fas fa-dumbbell"></i>
+                <span>Fitness</span>
+            </a>
+            <a class="tab-item" data-pane="squads" id="squads-tab">
+                <i class="fas fa-people-group"></i>
+                <span>Squads</span>
             </a>
             <div class="dropdown">
                 <a class="tab-item dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
@@ -80,8 +89,8 @@
                     <span>More</span>
                 </a>
                 <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('achievements')"><i class="fas fa-trophy me-2"></i>Progress</a></li>
                     <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('reading-list')"><i class="fas fa-bookmark me-2"></i>Reading List</a></li>
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('friends')"><i class="fas fa-user-friends me-2"></i>Friends</a></li>
                     <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('settings')"><i class="fas fa-cog me-2"></i>Settings</a></li>
                     <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('help')"><i class="fas fa-question-circle me-2"></i>Help</a></li>
                     <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); Theme.openAppearance()"><i class="fas fa-palette me-2"></i>Appearance</a></li>
@@ -93,7 +102,7 @@
         <!-- Score + Datetime (desktop right side) -->
         <div class="tab-meta-group">
             <div class="home-meta">
-                <div class="tab-item productivity-score" id="productivity-score">
+                <div class="tab-item productivity-score" id="productivity-score" data-pane="achievements" role="button" tabindex="0" title="Productivity score · open Progress" aria-label="Productivity score, open Progress">
                     <div class="score-ring">
                         <svg viewBox="0 0 80 80">
                             <circle class="score-bg" cx="40" cy="40" r="34" />
@@ -101,10 +110,9 @@
                         </svg>
                         <div class="score-value" id="score-value">-</div>
                     </div>
-                    <div class="score-label">Productivity</div>
                 </div>
             </div>
-            <div class="tab-item home-datetime" id="home-datetime"></div>
+            <button class="header-menu-btn" id="header-menu-btn" aria-label="Menu"><i class="fas fa-bars"></i></button>
         </div>
         <!-- Mobile: hamburger -->
 {#        <button class="hamburger-btn" id="hamburger-btn">#}
@@ -130,14 +138,17 @@
         <a class="mobile-menu-item" data-pane="journals">
             <i class="fas fa-book"></i> Journal
         </a>
+        <a class="mobile-menu-item" data-pane="fitness">
+            <i class="fas fa-dumbbell"></i> Fitness
+        </a>
         <a class="mobile-menu-item" data-pane="achievements">
             <i class="fas fa-trophy"></i> Progress
         </a>
         <a class="mobile-menu-item" data-pane="reading-list">
             <i class="fas fa-bookmark"></i> Reading List
         </a>
-        <a class="mobile-menu-item" data-pane="friends">
-            <i class="fas fa-user-friends"></i> Friends
+        <a class="mobile-menu-item" data-pane="squads">
+            <i class="fas fa-people-group"></i> Squads
         </a>
         <a class="mobile-menu-item" data-pane="settings">
             <i class="fas fa-cog"></i> Settings
@@ -164,6 +175,28 @@
         <!-- Date, Time & Productivity Score -->
 
     </div>
+
+    <!-- Squads: right dock on desktop; on small screens one strip with two pages, Squads | Bookmarks -->
+    <aside class="squad-dock" aria-label="Squads">
+        <div class="dock-list" id="squad-dock-list">
+            <span class="dock-edge-dot top"></span>
+            <div class="dock-scroll" id="squad-dock-scroll"></div>
+            <span class="dock-edge-dot bottom"></span>
+        </div>
+        <div class="dock-add"><button class="squad-tile add" onclick="Squads.openCreate()" title="New squad"><i class="fas fa-plus"></i></button></div>
+    </aside>
+    <div class="dock-pager" id="dock-pager" aria-label="Squads and bookmarks">
+        <div class="dock-pager-labels">
+            <button data-page="0" class="on">Squads<span class="label-dot" hidden></span></button>
+            <button data-page="1">Bookmarks</button>
+        </div>
+        <div class="dock-pages" id="dock-pages">
+            <div class="dock-page" id="dock-page-squads"></div>
+            <div class="dock-page reading-list-grid bookmark-strip-grid" id="dock-page-bookmarks"></div>
+        </div>
+    </div>
+    <div class="sq-slideover-backdrop" id="sq-slideover-backdrop"></div>
+    <aside class="sq-slideover" id="sq-slideover" aria-label="Squad"></aside>
 
     <!-- Bookmarks: left column on desktop, strip on small screens; available on every tab -->
     <aside class="bookmark-strip" aria-label="Bookmarks">
@@ -195,6 +228,7 @@
                         <div class="today-head">
                             <div class="greeting-main">
                                 <h1 id="greeting-text" aria-live="polite" data-name="{{ request.user.first_name }}"></h1>
+                                <div class="today-date" id="home-datetime"></div>
                             </div>
                         <div class="pomodoro-section">
                             <div class="pomodoro-main">
@@ -211,6 +245,9 @@
                                 </button>
                                 <button class="btn btn-paper btn-sm" id="pomodoro-toggle-mode">
                                     <i class="fas fa-coffee"></i>
+                                </button>
+                                <button class="btn btn-paper btn-sm" data-fp="focus-entry" data-fp-global title="Focus mode" aria-label="Open focus mode">
+                                    <i class="fas fa-expand"></i>
                                 </button>
                             </div>
                                 </div>
@@ -255,6 +292,9 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Squads: at-risk alerts and nudge rows -->
+                        <div class="sq-pulse" id="sq-pulse"></div>
 
                         <!-- Timeline: the hero of Today -->
                         <div class="timeline-section">
@@ -362,6 +402,15 @@
     </div>
 
     <!-- ═══════════════════════════════════════════ -->
+    <!-- PANE: FITNESS                               -->
+    <!-- ═══════════════════════════════════════════ -->
+    <div class="pane" id="pane-fitness" style="display:none;">
+        <div class="container-fluid">
+            <div id="fitness-root"><div class="tracker-empty">Loading your plan&hellip;</div></div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════ -->
     <!-- PANE: JOURNALS                              -->
     <!-- ═══════════════════════════════════════════ -->
     <div class="pane" id="pane-journals" style="display:none;">
@@ -423,44 +472,64 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     </div>
 
     <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: FRIENDS                               -->
+    <!-- PANE: SQUADS (replaces Friends)             -->
     <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-friends" style="display:none;">
+    <div class="pane" id="pane-squads" style="display:none;">
         <div class="container-fluid">
-            <div class="misc-pane-layout">
-                <h4 class="section-title mb-4">Friends</h4>
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="section mb-4">
-                            <h3 class="section-title-sm">Add Friend</h3>
-                            <div class="input-group">
-                                <input type="email" class="form-control" id="friend-request-email" placeholder="Enter email address">
-                                <button class="btn btn-paper btn-sm" id="send-friend-request-btn">
-                                    <i class="fas fa-paper-plane me-1"></i>Send Request
-                                </button>
-                            </div>
-                            <div id="friend-request-msg" class="mt-2"></div>
-                        </div>
-                        <div class="section">
-                            <h3 class="section-title-sm">My Friends</h3>
-                            <div id="friends-list">
-                            </div>
-                        </div>
+            <div class="misc-pane-layout sq-pane sq-home">
+                <div id="squads-notices"></div>
+                <div class="sq-home-grid">
+                    <div class="sq-home-main">
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Squads <span class="sq-count" id="squads-count"></span></h3>
+                                <span class="sq-sec-aside">habits you keep together</span>
+                                <button class="sq-add-btn" onclick="Squads.openCreate()"><i class="fas fa-plus"></i> New squad</button>
+                            </header>
+                            <ul class="sq-list sq-home-list" id="squads-grid"></ul>
+                        </section>
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Challenges <span class="sq-count" id="challenges-count"></span></h3>
+                                <span class="sq-sec-aside"></span>
+                                <a class="sq-add-btn text-decoration-none" href="/discover/" target="_blank" rel="noopener"><i class="fas fa-compass"></i> Discover</a>
+                                <button class="sq-add-btn" onclick="Squads.openChallenge()"><i class="fas fa-plus"></i> New challenge</button>
+                            </header>
+                            <ul class="sq-list sq-home-list" id="challenges-grid"></ul>
+                        </section>
                     </div>
-                    <div class="col-md-6">
-                        <div class="section mb-4">
-                            <h3 class="section-title-sm">Received Requests</h3>
-                            <div id="friend-received-list">
+                    <aside class="sq-home-side">
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Friends <span class="sq-count" id="friends-count"></span></h3>
+                            </header>
+                            <div class="sq-friend-add">
+                                <input type="email" class="form-control" id="friend-request-email" placeholder="Add by email">
+                                <button class="btn btn-paper btn-sm btn-primary" id="send-friend-request-btn" title="Send request"><i class="fas fa-paper-plane"></i></button>
                             </div>
-                        </div>
-                        <div class="section">
-                            <h3 class="section-title-sm">Sent Requests</h3>
-                            <div id="friend-sent-list">
+                            <div id="friend-request-msg"></div>
+                            <div id="friend-received-wrap" hidden>
+                                <div class="sq-label mt-2">Requests</div>
+                                <ul class="sq-list" id="friend-received-list"></ul>
                             </div>
-                        </div>
-                    </div>
+                            <ul class="sq-list" id="friends-list"></ul>
+                            <details id="friend-sent-wrap" class="sq-sent" hidden>
+                                <summary>Pending sent <span class="sq-count" id="friend-sent-count"></span></summary>
+                                <ul class="sq-list" id="friend-sent-list"></ul>
+                            </details>
+                        </section>
+                    </aside>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════ -->
+    <!-- PANE: SQUAD (one squad)                     -->
+    <!-- ═══════════════════════════════════════════ -->
+    <div class="pane" id="pane-squad" style="display:none;">
+        <div class="container-fluid">
+            <div class="misc-pane-layout sq-pane" id="squad-page"></div>
         </div>
     </div>
 
@@ -712,6 +781,20 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                     </div>
                     <!-- Notifications -->
                     <div class="tab-pane fade" id="sp-notifications">
+                        <div class="settings-card mb-3" id="sq-notify-settings">
+                            <h6 class="settings-card-title"><i class="fas fa-people-group me-2"></i>Squad notifications</h6>
+                            <p class="text-brown small">Nudges, at-risk alerts, focus sessions and your weekly recap. Mute a single squad from its Settings tab.</p>
+                            <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+                                <button class="btn btn-paper btn-sm" id="sq-push-btn" onclick="Squads.togglePush()">Turn on push on this device</button>
+                                <span class="small text-brown" id="sq-push-state"></span>
+                            </div>
+                            <div class="sq-sentence">
+                                Keep quiet from <input type="time" class="form-control form-control-sm" id="sq-quiet-start">
+                                to <input type="time" class="form-control form-control-sm" id="sq-quiet-end">,
+                                and send me at most <input type="number" min="1" max="30" class="form-control form-control-sm" id="sq-daily-cap" style="width:80px"> pushes a day.
+                                <button class="btn btn-paper btn-sm btn-primary ms-1" onclick="Squads.savePrefs()">Save</button>
+                            </div>
+                        </div>
                         <div class="settings-card mb-3">
                             <h6 class="settings-card-title"><i class="fas fa-bell me-2"></i>Notifications</h6>
                             <div class="mb-3">
@@ -753,6 +836,12 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                     </div>
                     <!-- Data -->
                     <div class="tab-pane fade" id="sp-data">
+                        <div class="settings-card mb-3">
+                            <h6 class="settings-card-title"><i class="fas fa-file-export me-2"></i>Squad history</h6>
+                            <p class="text-brown small mb-3">Download everything you contributed to squads and challenges.</p>
+                            <a class="btn btn-paper btn-sm" href="/squads/api/export/?format=csv">CSV</a>
+                            <a class="btn btn-paper btn-sm" href="/squads/api/export/">JSON</a>
+                        </div>
                         <div class="settings-card">
                             <h6 class="settings-card-title"><i class="fas fa-trash-alt me-2"></i>Delete Account</h6>
                             <p class="text-brown small mb-3">This will permanently delete your account and all data including habits, tasks, journals, routines, and settings. This cannot be undone.</p>
@@ -1483,13 +1572,9 @@ Write freely here, like you're writing in your personal journal..." id="journal-
             <i class="fas fa-book"></i>
             <span>Journal</span>
         </a>
-        <a class="mobile-bottom-nav-item" data-pane="achievements">
-            <i class="fas fa-trophy"></i>
-            <span>Progress</span>
-        </a>
-        <a class="mobile-bottom-nav-item" id="mobile-bottom-more-btn">
-            <i class="fas fa-ellipsis-h"></i>
-            <span>More</span>
+        <a class="mobile-bottom-nav-item" data-pane="fitness">
+            <i class="fas fa-dumbbell"></i>
+            <span>Fitness</span>
         </a>
     </nav>
 
@@ -1534,6 +1619,9 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <script src="{% static 'board/js/dashboard.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/resilient.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/trackers.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/fitness.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'js/exercise3d.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/focus-player.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/setup.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/timeline.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/default-pane.js' %}?v={{ ASSET_VERSION }}"></script>
@@ -1546,6 +1634,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <script src="{% static 'board/js/share-poster.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/gamification.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/greeting.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'squads/squads.js' %}?v={{ ASSET_VERSION }}"></script>
     <script>
         (function () {
             const params = new URLSearchParams(window.location.search);

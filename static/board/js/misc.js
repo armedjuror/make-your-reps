@@ -26,28 +26,25 @@ const MiscPane = {
     async loadFriends() {
         const el = document.getElementById('friends-list');
         const res = await apiClient.get('board/api/friends/');
-        if (res.status !== 'success') { el.innerHTML = '<p class="text-brown small">Could not load friends.</p>'; return; }
+        if (res.status !== 'success') { el.innerHTML = '<li class="sq-none">Could not load friends.</li>'; return; }
         this.renderFriends(res.data);
     },
 
     renderFriends(friends) {
         const el = document.getElementById('friends-list');
+        const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const count = document.getElementById('friends-count');
+        if (count) count.textContent = friends.length || '';
         if (friends.length === 0) {
-            el.innerHTML = '<p class="text-brown small">No friends yet. Send a request to get started.</p>';
+            el.innerHTML = '<li class="sq-none">No friends yet. Add someone by email.</li>';
             return;
         }
         el.innerHTML = friends.map(f => `
-            <div class="misc-friend-item">
-                <div class="misc-friend-avatar">${(f.friend_name || f.friend_username || '?')[0].toUpperCase()}</div>
-                <div class="misc-friend-info">
-                    <div class="misc-friend-name">${f.friend_name}</div>
-                    <div class="misc-friend-email">${f.friend_email}</div>
-                </div>
-                <button class="btn btn-paper btn-sm ms-auto" onclick="MiscPane.removeFriend(${f.id})" title="Remove friend">
-                    <i class="fas fa-user-minus"></i>
-                </button>
-            </div>
-        `).join('');
+            <li>
+                <span class="sq-ring">${e((f.friend_name || f.friend_username || '?')[0].toUpperCase())}</span>
+                <span class="grow"><span class="title">${e(f.friend_name)}</span><small class="sub">${e(f.friend_email)}</small></span>
+                <button class="sq-act" onclick="MiscPane.removeFriend(${f.id})" title="Remove friend" aria-label="Remove friend"><i class="fas fa-user-minus"></i></button>
+            </li>`).join('');
     },
 
     async loadRequests() {
@@ -55,7 +52,7 @@ const MiscPane = {
         const sentEl = document.getElementById('friend-sent-list');
         const res = await apiClient.get('board/api/friends/requests/');
         if (res.status !== 'success') {
-            receivedEl.innerHTML = '<p class="text-brown small">Could not load requests.</p>';
+            receivedEl.innerHTML = '';
             sentEl.innerHTML = '';
             return;
         }
@@ -65,60 +62,32 @@ const MiscPane = {
 
     renderReceived(requests) {
         const el = document.getElementById('friend-received-list');
-        if (requests.length === 0) {
-            el.innerHTML = '<p class="text-brown small">No pending requests.</p>';
-            return;
-        }
+        const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const wrap = document.getElementById('friend-received-wrap');
+        if (wrap) wrap.hidden = requests.length === 0;
         el.innerHTML = requests.map(r => `
-            <div class="misc-request-item">
-                <div class="misc-request-info">
-                    <div class="misc-friend-name">${r.from_user_name}</div>
-                    <small class="text-brown">wants to be friends</small>
-                </div>
-                <div class="misc-request-actions">
-                    <button class="btn btn-paper btn-sm me-1" onclick="MiscPane.acceptRequest(${r.id})">
-                        <i class="fas fa-check"></i>
-                    </button>
-                    <button class="btn btn-paper btn-sm" onclick="MiscPane.declineRequest(${r.id})">
-                        <i class="fas fa-times"></i>
-                    </button>
-                </div>
-            </div>
-        `).join('');
+            <li class="sq-request">
+                <span class="sq-ring">${e((r.from_user_name || '?')[0].toUpperCase())}</span>
+                <span class="grow"><span class="title">${e(r.from_user_name)}</span><small class="sub">wants to be friends</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="MiscPane.acceptRequest(${r.id})">Accept</button>
+                <button class="sq-act" onclick="MiscPane.declineRequest(${r.id})" title="Decline" aria-label="Decline"><i class="fas fa-xmark"></i></button>
+            </li>`).join('');
     },
 
     renderSent(requests) {
+        // Accepted requests already show under friends; list only the ones still waiting
         const el = document.getElementById('friend-sent-list');
-        if (requests.length === 0) {
-            el.innerHTML = '<p class="text-brown small">No sent requests.</p>';
-            return;
-        }
-        el.innerHTML = requests.map(r => {
-            if (r.status === 'accepted'){
-                return `
-                    <div class="misc-request-item">
-                        <div class="misc-request-info">
-                            <div class="misc-friend-name">${r.to_user_name}</div>
-                            <small class="text-brown misc-status-${r.status} text-capitalize">${r.status}</small>
-                        </div>
-                    </div>
-                `;
-            }
-
-            return `
-            <div class="misc-request-item">
-                <div class="misc-request-info">
-                    <div class="misc-friend-name">${r.to_user_name}</div>
-                    <small class="text-brown misc-status-${r.status} text-capitalize">${r.status}</small>
-                </div>
-                <div class="misc-request-actions">
-                    <button class="btn btn-paper btn-sm" onclick="MiscPane.withdrawRequest(${r.id})" title="Withdraw request">
-                        <i class="fas fa-close"></i>
-                    </button>
-                </div>
-            </div>
-        `;
-        }).join('');
+        const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const pending = requests.filter(r => r.status !== 'accepted');
+        const wrap = document.getElementById('friend-sent-wrap');
+        if (wrap) wrap.hidden = pending.length === 0;
+        const count = document.getElementById('friend-sent-count');
+        if (count) count.textContent = pending.length || '';
+        el.innerHTML = pending.map(r => `
+            <li>
+                <span class="grow"><span class="title">${e(r.to_user_name)}</span><small class="sub text-capitalize">${e(r.status)}</small></span>
+                <button class="sq-act" onclick="MiscPane.withdrawRequest(${r.id})" title="Withdraw request" aria-label="Withdraw request"><i class="fas fa-xmark"></i></button>
+            </li>`).join('');
     },
 
     async sendRequest() {
