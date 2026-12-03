@@ -8,6 +8,7 @@ from datetime import date
 from urllib.parse import quote
 
 from django.conf import settings
+from django.db.models import Count, Q
 from django.contrib.auth.models import User
 from django.core import signing
 from django.http import Http404, HttpResponse, HttpResponseNotAllowed, JsonResponse
@@ -20,7 +21,8 @@ from main.utils import get_client_ip
 from squads import challenges as ch_mod, core, flags, focus as focus_mod, items, share
 from squads.events import track
 from squads.limits import LimitBlocked
-from squads.models import Board, Challenge, ChallengeParticipant, FocusSession, Invite, ParticipantStatus
+from squads.models import (Board, Challenge, ChallengeParticipant, ChallengeVisibility, FocusSession, Invite,
+                           ParticipantStatus)
 
 
 def _user_id(request):
@@ -83,6 +85,54 @@ def _png_response(data):
 # Challenges (F2, F5, F7)
 # ──────────────────────────────────────
 
+# ──────────────────────────────────────
+# Public challenges: SEO helpers
+# ──────────────────────────────────────
+
+KIND_LABELS = {'streak': 'Streak', 'target': 'Daily target', 'ladder': 'Ladder', 'versus': 'Squad vs squad'}
+PHASE_LABELS = {'upcoming': 'Starting soon', 'active': 'Running now', 'ended': 'Ended'}
+
+
+def _daily_task(info):
+    """'30 push-ups every day' style line built from the challenge rules."""
+    rules = info.get('rules') or {}
+    item = (rules.get('item_template') or {})
+    name, unit = item.get('name') or 'the habit', item.get('unit') or ''
+    target = rules.get('daily_target')
+    if target and info['kind'] != 'streak':
+        t = f'{float(target):g}'
+        if not unit or unit.lower() in name.lower():
+            return f'{t} {name}'
+        return f'{t} {unit} of {name}'
+    return name
+
+
+def _card(ch, user_id=None):
+    info = ch_mod.serialize(ch, user_id)
+    info.update({
+        'kind_label': KIND_LABELS.get(info['kind'], info['kind'].title()),
+        'phase_label': PHASE_LABELS.get(info['phase'], ''),
+        'start': ch.start_date, 'end': ch.end_date, 'task': _daily_task(info),
+    })
+    return info
+
+
+def _seo_description(info):
+    step = (info.get('rules') or {}).get('ladder_step')
+    climb = f", climbing by {float(step):g} each day" if info['kind'] == 'ladder' and step else ''
+    joined = f" {info['participant_count']} joined." if info['participant_count'] else ''
+    d = (f"{info['days']}-day {info['kind_label'].lower()} challenge: {info['task']} every day{climb}. "
+         f"Runs {info['start']:%-d %b} to {info['end']:%-d %b %Y}.{joined} Free to join on Make Your Reps.")
+    return d[:300]
+
+
+def _public_qs(today=None):
+    today = today or timezone.localdate()
+    return (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC, ended=False, end_date__gte=today)
+            .select_related('board', 'host')
+            .annotate(n=Count('participants', filter=~Q(participants__status=ParticipantStatus.REMOVED))))
+
+
 @never_cache
 def challenge_page(request, slug):
     _need_flag('challenges')
@@ -107,8 +157,28 @@ def challenge_page(request, slug):
             error = str(e)
     board = ch_mod.leaderboard(ch, user_id)
     me = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first() if user_id else None
+    info = _card(ch, user_id)
+    is_public = ch.visibility == ChallengeVisibility.PUBLIC
+    related = []
+    if is_public:
+        related = [_card(c, user_id) for c in _public_qs().exclude(pk=ch.pk).order_by('-n', 'start_date')[:4]]
+    jsonld = {
+        '@context': 'https://schema.org', '@type': 'Event', 'name': ch.title,
+        'description': _seo_description(info), 'startDate': ch.start_date.isoformat(), 'endDate': ch.end_date.isoformat(),
+        'eventAttendanceMode': 'https://schema.org/OnlineEventAttendanceMode',
+        'eventStatus': 'https://schema.org/EventScheduled',
+        'location': {'@type': 'VirtualLocation', 'url': share.absolute(request.path)},
+        'image': [share.absolute(f'/c/{slug}/og.png')],
+        'organizer': {'@type': 'Person', 'name': info['host']},
+        'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'USD', 'availability': 'https://schema.org/InStock'
+                   if info['join_open'] else 'https://schema.org/SoldOut', 'url': share.absolute(request.path)},
+    }
+    crumbs = {'@context': 'https://schema.org', '@type': 'BreadcrumbList', 'itemListElement': [
+        {'@type': 'ListItem', 'position': 1, 'name': 'Challenges', 'item': share.absolute('/discover/')},
+        {'@type': 'ListItem', 'position': 2, 'name': ch.title, 'item': share.absolute(request.path)}]}
     return render(request, 'squads/challenge.html', {
-        'ch': ch, 'info': ch_mod.serialize(ch, user_id), 'board': board, 'me': me,
+        'ch': ch, 'info': info, 'board': board, 'me': me, 'related': related, 'indexable': is_public,
+        'seo_description': _seo_description(info), 'jsonld': json.dumps([jsonld, crumbs]),
         'progress': ch_mod.progress(ch, me) if me else None, 'logged_in': bool(user_id), 'error': error,
         'login_url': _login_url(request.path), 'og_image': share.absolute(f'/c/{slug}/og.png'),
         'page_url': share.absolute(request.path),
@@ -141,12 +211,57 @@ def completion_png(request, slug, participant_id):
 
 def discover_page(request):
     _need_flag('challenges')
-    soon, popular = ch_mod.discover()
     user_id = _user_id(request)
-    return render(request, 'squads/discover.html', {
-        'starting_soon': [ch_mod.serialize(c, user_id) for c in soon],
-        'most_joined': [ch_mod.serialize(c, user_id) for c in popular], 'logged_in': bool(user_id),
+    today = timezone.localdate()
+    kind = request.GET.get('kind', '')
+    phase = request.GET.get('when', '')
+    q = (request.GET.get('q') or '').strip()[:80]
+    qs = _public_qs(today)
+    if kind in KIND_LABELS:
+        qs = qs.filter(kind=kind)
+    if phase == 'upcoming':
+        qs = qs.filter(start_date__gt=today)
+    elif phase == 'active':
+        qs = qs.filter(start_date__lte=today)
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(rules__item_template__name__icontains=q))
+    filtered = bool(kind in KIND_LABELS or phase in ('upcoming', 'active') or q)
+    ctx = {'logged_in': bool(user_id), 'kinds': KIND_LABELS.items(), 'kind': kind, 'when': phase, 'q': q,
+           'filtered': filtered, 'page_url': share.absolute('/discover/')}
+    if filtered:
+        ctx['results'] = [_card(c, user_id) for c in qs.order_by('-n', 'start_date')[:60]]
+        listed = ctx['results']
+    else:
+        ctx['starting_soon'] = [_card(c, user_id) for c in qs.filter(start_date__gt=today).order_by('start_date', '-n')[:12]]
+        ctx['running'] = [_card(c, user_id) for c in qs.filter(start_date__lte=today).order_by('-n', 'start_date')[:12]]
+        listed = ctx['starting_soon'] + ctx['running']
+    ctx['jsonld'] = json.dumps({
+        '@context': 'https://schema.org', '@type': 'ItemList', 'name': 'Habit challenges on Make Your Reps',
+        'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'url': share.absolute(c['url']), 'name': c['title']}
+                            for i, c in enumerate(listed)],
     })
+    return render(request, 'squads/discover.html', ctx)
+
+
+def robots_txt(request):
+    lines = ['User-agent: *', 'Allow: /', 'Disallow: /board/', 'Disallow: /squads/', 'Disallow: /admin/',
+             'Disallow: /internal/', 'Disallow: /j/', 'Disallow: /s/', 'Disallow: /auth/', 'Disallow: /login/',
+             'Disallow: /accounts/', '', f'Sitemap: {share.absolute("/sitemap.xml")}', '']
+    return HttpResponse('\n'.join(lines), content_type='text/plain; charset=utf-8')
+
+
+def sitemap_xml(request):
+    urls = [(share.absolute('/'), None, '1.0'), (share.absolute('/discover/'), None, '0.9'),
+            (share.absolute('/release-log'), None, '0.4'), (share.absolute('/privacy-policy'), None, '0.2')]
+    if flags.enabled('challenges'):
+        for slug, created, end in (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC)
+                                   .order_by('-start_date').values_list('slug', 'created_at', 'end_date')[:5000]):
+            urls.append((share.absolute(f'/c/{slug}/'), created.date().isoformat(), '0.7'))
+    body = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, lastmod, prio in urls:
+        body.append(f'<url><loc>{loc}</loc>{f"<lastmod>{lastmod}</lastmod>" if lastmod else ""}<priority>{prio}</priority></url>')
+    body.append('</urlset>')
+    return HttpResponse('\n'.join(body), content_type='application/xml; charset=utf-8')
 
 
 # ──────────────────────────────────────

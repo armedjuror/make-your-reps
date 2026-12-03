@@ -456,50 +456,49 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <!-- ═══════════════════════════════════════════ -->
     <div class="pane" id="pane-squads" style="display:none;">
         <div class="container-fluid">
-            <div class="misc-pane-layout sq-pane">
+            <div class="misc-pane-layout sq-pane sq-home">
                 <div id="squads-notices"></div>
-                <div class="sq-section"><h4 class="section-title m-0">My squads</h4></div>
-                <div class="sq-grid" id="squads-grid"></div>
-                <div class="sq-section">
-                    <h4 class="section-title m-0">Challenges</h4>
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-paper btn-sm" onclick="Squads.openChallenge()"><i class="fas fa-flag-checkered me-1"></i>New challenge</button>
-                        <button class="btn btn-paper btn-sm" onclick="Squads.toggleDiscover()"><i class="fas fa-compass me-1"></i>Discover</button>
+                <div class="sq-home-grid">
+                    <div class="sq-home-main">
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Squads <span class="sq-count" id="squads-count"></span></h3>
+                                <span class="sq-sec-aside">habits you keep together</span>
+                                <button class="sq-add-btn" onclick="Squads.openCreate()"><i class="fas fa-plus"></i> New squad</button>
+                            </header>
+                            <ul class="sq-list sq-home-list" id="squads-grid"></ul>
+                        </section>
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Challenges <span class="sq-count" id="challenges-count"></span></h3>
+                                <span class="sq-sec-aside"></span>
+                                <a class="sq-add-btn text-decoration-none" href="/discover/" target="_blank" rel="noopener"><i class="fas fa-compass"></i> Discover</a>
+                                <button class="sq-add-btn" onclick="Squads.openChallenge()"><i class="fas fa-plus"></i> New challenge</button>
+                            </header>
+                            <ul class="sq-list sq-home-list" id="challenges-grid"></ul>
+                        </section>
                     </div>
-                </div>
-                <div class="sq-grid" id="challenges-grid"></div>
-                <div id="discover-box" class="mt-3" hidden></div>
-                <h4 class="section-title mt-5 mb-4">Friends</h4>
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="section mb-4">
-                            <h3 class="section-title-sm">Add Friend</h3>
-                            <div class="input-group">
-                                <input type="email" class="form-control" id="friend-request-email" placeholder="Enter email address">
-                                <button class="btn btn-paper btn-sm" id="send-friend-request-btn">
-                                    <i class="fas fa-paper-plane me-1"></i>Send Request
-                                </button>
+                    <aside class="sq-home-side">
+                        <section class="sq-sec">
+                            <header class="sq-sec-head">
+                                <h3>Friends <span class="sq-count" id="friends-count"></span></h3>
+                            </header>
+                            <div class="sq-friend-add">
+                                <input type="email" class="form-control" id="friend-request-email" placeholder="Add by email">
+                                <button class="btn btn-paper btn-sm btn-primary" id="send-friend-request-btn" title="Send request"><i class="fas fa-paper-plane"></i></button>
                             </div>
-                            <div id="friend-request-msg" class="mt-2"></div>
-                        </div>
-                        <div class="section">
-                            <h3 class="section-title-sm">My Friends</h3>
-                            <div id="friends-list">
+                            <div id="friend-request-msg"></div>
+                            <div id="friend-received-wrap" hidden>
+                                <div class="sq-label mt-2">Requests</div>
+                                <ul class="sq-list" id="friend-received-list"></ul>
                             </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="section mb-4">
-                            <h3 class="section-title-sm">Received Requests</h3>
-                            <div id="friend-received-list">
-                            </div>
-                        </div>
-                        <div class="section">
-                            <h3 class="section-title-sm">Sent Requests</h3>
-                            <div id="friend-sent-list">
-                            </div>
-                        </div>
-                    </div>
+                            <ul class="sq-list" id="friends-list"></ul>
+                            <details id="friend-sent-wrap" class="sq-sent" hidden>
+                                <summary>Pending sent <span class="sq-count" id="friend-sent-count"></span></summary>
+                                <ul class="sq-list" id="friend-sent-list"></ul>
+                            </details>
+                        </section>
+                    </aside>
                 </div>
             </div>
         </div>

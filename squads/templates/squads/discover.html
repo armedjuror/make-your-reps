@@ -1,11 +1,67 @@
 {% extends 'squads/base.html' %}
-{% block title %}Discover challenges · makeyourreps{% endblock %}
+{% block title %}{% if q %}“{{ q }}” challenges{% else %}Free habit challenges to join{% endif %} · Make Your Reps{% endblock %}
+{% block seo %}
+<meta name="description" content="Join free 7, 21 and 30-day habit challenges with people around the world. Workouts, reading, coding, meditation and more: track your streak daily and climb the leaderboard.">
+<link rel="canonical" href="{{ page_url }}">
+{% if filtered %}<meta name="robots" content="noindex, follow">{% endif %}
+<meta property="og:title" content="Free habit challenges · Make Your Reps">
+<meta property="og:description" content="Pick a challenge, do it every day, climb the leaderboard. Free to join.">
+<meta property="og:url" content="{{ page_url }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Make Your Reps">
+<script type="application/ld+json">{{ jsonld|safe }}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+ {"@type":"Question","name":"Are the challenges free?","acceptedAnswer":{"@type":"Answer","text":"Yes. Every public challenge on Make Your Reps is free to join with Google or your email."}},
+ {"@type":"Question","name":"What happens if I miss a day?","acceptedAnswer":{"@type":"Answer","text":"Most challenges include skip tokens. A missed day uses one automatically, so one bad day does not end your run."}},
+ {"@type":"Question","name":"Can I start my own challenge?","acceptedAnswer":{"@type":"Answer","text":"Yes. Create a squad on your board, open the Challenges tab and make it public to list it here."}}]}</script>
+{% endblock %}
+{% block main_class %}sq-wide{% endblock %}
+{% block head_actions %}{% if logged_in %}<a class="btn btn-paper btn-sm" href="/board/">Open board</a>{% else %}<a class="btn btn-paper btn-sm btn-primary" href="/">Sign in</a>{% endif %}{% endblock %}
 {% block content %}
-<h1 class="sq-h1">Discover challenges</h1>
-<section class="sq-card"><h2 class="sq-h2">Starting soon</h2>
-    {% for c in starting_soon %}{% include 'squads/_challenge_row.html' %}{% empty %}<p class="sq-muted">Nothing starting soon.</p>{% endfor %}
+<header class="sq-disc-hero">
+    <h1 class="sq-h1">Habit challenges you can join today</h1>
+    <p class="sq-muted">Pick one, do it every day, and see how you stack up. Free, with skip days built in.</p>
+    <form class="sq-disc-search" method="get" action="/discover/" role="search">
+        <i class="fas fa-magnifying-glass"></i>
+        <input type="search" name="q" value="{{ q }}" placeholder="Search: push-ups, reading, LeetCode…" aria-label="Search challenges">
+        {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+        {% if when %}<input type="hidden" name="when" value="{{ when }}">{% endif %}
+    </form>
+    <nav class="sq-filters" aria-label="Filter challenges">
+        <a href="?{% if q %}q={{ q|urlencode }}{% endif %}" class="{% if not kind and not when %}on{% endif %}">All</a>
+        <a href="?when=upcoming{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if when == 'upcoming' %}on{% endif %}">Starting soon</a>
+        <a href="?when=active{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if when == 'active' %}on{% endif %}">Running now</a>
+        <span class="sep"></span>
+        {% for k, label in kinds %}<a href="?kind={{ k }}{% if when %}&when={{ when }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if kind == k %}on{% endif %}">{{ label }}</a>{% endfor %}
+    </nav>
+</header>
+
+{% if filtered %}
+    <section class="sq-disc-sec">
+        <div class="sq-disc-head"><h2 class="sq-h2">{{ results|length }} challenge{{ results|length|pluralize }}</h2><a href="/discover/">Clear filters</a></div>
+        <div class="sq-ch-grid">{% for c in results %}{% include 'squads/_challenge_card.html' %}{% empty %}<p class="sq-muted">Nothing matches. Try another search, or start your own.</p>{% endfor %}</div>
+    </section>
+{% else %}
+    <section class="sq-disc-sec">
+        <div class="sq-disc-head"><h2 class="sq-h2">Starting soon</h2>{% if starting_soon %}<a href="?when=upcoming">See all</a>{% endif %}</div>
+        <div class="sq-ch-grid">{% for c in starting_soon %}{% include 'squads/_challenge_card.html' %}{% empty %}<p class="sq-muted">Nothing starting soon.</p>{% endfor %}</div>
+    </section>
+    <section class="sq-disc-sec">
+        <div class="sq-disc-head"><h2 class="sq-h2">Running now</h2>{% if running %}<a href="?when=active">See all</a>{% endif %}</div>
+        <div class="sq-ch-grid">{% for c in running %}{% include 'squads/_challenge_card.html' %}{% empty %}<p class="sq-muted">No public challenges running yet.</p>{% endfor %}</div>
+    </section>
+{% endif %}
+
+<section class="sq-card sq-disc-cta">
+    <div><h2 class="sq-h2">Run your own challenge</h2>
+        <p class="sq-muted mb-0">Start a squad, set the daily rule and make it public. It shows up here for anyone to join.</p></div>
+    <a class="btn btn-paper btn-primary" href="{% if logged_in %}/board/{% else %}/{% endif %}">Start one</a>
 </section>
-<section class="sq-card"><h2 class="sq-h2">Most joined</h2>
-    {% for c in most_joined %}{% include 'squads/_challenge_row.html' %}{% empty %}<p class="sq-muted">No public challenges yet.</p>{% endfor %}
+
+<section class="sq-disc-faq">
+    <h2 class="sq-h2">Questions</h2>
+    <details><summary>Are the challenges free?</summary><p>Yes. Every public challenge on Make Your Reps is free to join with Google or your email.</p></details>
+    <details><summary>What happens if I miss a day?</summary><p>Most challenges include skip tokens. A missed day uses one automatically, so one bad day does not end your run.</p></details>
+    <details><summary>Can I start my own challenge?</summary><p>Yes. Create a squad on your board, open the Challenges tab and make it public to list it here.</p></details>
 </section>
 {% endblock %}

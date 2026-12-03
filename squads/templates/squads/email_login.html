@@ -1,7 +1,7 @@
 {% extends 'squads/base.html' %}
-{% block title %}Continue with email · makeyourreps{% endblock %}
+{% block title %}Continue with email · Make Your Reps{% endblock %}
 {% block content %}
-<section class="sq-card sq-join" id="otp-box">
+<section class="sq-card sq-join sq-auth-card" id="otp-box">
     <h1>Continue with email</h1>
     <p class="sq-muted">We'll email you a 6-digit code. No password.</p>
     <form id="otp-email-form" class="sq-otp-form">
@@ -16,7 +16,7 @@
     <div class="sq-error" id="otp-error" hidden></div>
     {% load socialaccount %}
     <div class="sq-or">or</div>
-    <form action="{% provider_login_url 'google' %}?client_type=web&next={{ google_next }}" method="POST">{% csrf_token %}
+    <form class="sq-google" action="{% provider_login_url 'google' %}?client_type=web&next={{ google_next }}" method="POST">{% csrf_token %}
         <button class="btn btn-paper w-100" type="submit"><i class="fa-brands fa-google me-2"></i>Continue with Google</button>
     </form>
 </section>
