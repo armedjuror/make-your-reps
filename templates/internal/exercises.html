@@ -71,6 +71,40 @@
     .toast { position:fixed; right:20px; bottom:20px; z-index:5; background:var(--bg-raised); border:1px solid var(--border-mid);
       border-radius:10px; padding:12px 16px; font-size:13px; opacity:0; transform:translateY(8px); transition:all .2s; }
     .toast.show { opacity:1; transform:none; }
+    /* ── Library ── */
+    .lib-tools { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+    .lib-tools input, .lib-tools select { background:#24211b; border:1px solid var(--border-mid); color:var(--text);
+      border-radius:8px; padding:9px 12px; font-size:13px; }
+    .lib-tools input { flex:1; min-width:200px; }
+    .lib-count { font-size:12px; color:var(--text-mute); margin-bottom:12px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:12px; }
+    .ex { background:#24211b; border:1px solid var(--border); border-radius:10px; overflow:hidden; cursor:pointer;
+      text-align:left; color:inherit; font:inherit; padding:0; transition:border-color .15s, transform .12s; }
+    .ex:hover { border-color:var(--amber); transform:translateY(-2px); }
+    .ex .img { aspect-ratio:1; background:#1f1c17; display:flex; align-items:center; justify-content:center;
+      color:var(--text-mute); font-size:11px; }
+    .ex .img img { width:100%; height:100%; object-fit:contain; display:block; }
+    .ex .meta { padding:8px 10px 10px; }
+    .ex .n { font-size:12px; font-weight:600; line-height:1.3; }
+    .ex .s { font-size:11px; color:var(--text-mute); margin-top:2px; }
+    .tag { display:inline-block; font-size:10px; border:1px solid var(--border-mid); border-radius:999px;
+      padding:1px 7px; margin:4px 4px 0 0; color:var(--text-dim); }
+    .tag.bad { border-color:var(--red); color:var(--red); }
+    .ex.retired { opacity:.5; }
+    .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:10; display:none;
+      align-items:center; justify-content:center; padding:20px; }
+    .modal-bg.show { display:flex; }
+    .modal { background:var(--bg-card); border:1px solid var(--border-mid); border-radius:14px; width:min(920px, 100%);
+      max-height:90vh; overflow:auto; padding:22px; position:relative; }
+    .modal .close { position:absolute; top:12px; right:12px; }
+    .modal-body { display:grid; grid-template-columns:340px 1fr; gap:22px; }
+    @media (max-width:760px) { .modal-body { grid-template-columns:1fr; } }
+    .player { width:100%; aspect-ratio:1; background:#1f1c17; border-radius:12px; position:relative; overflow:hidden; }
+    .player img { width:100%; height:100%; object-fit:contain; }
+    .kv { font-size:12px; line-height:1.7; color:var(--text-mid); }
+    .kv b { color:var(--text-dim); font-weight:600; display:inline-block; min-width:110px; }
+    .modal h4 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-mute); margin:14px 0 6px; }
+    .modal ol, .modal ul { padding-left:18px; font-size:13px; line-height:1.6; color:var(--text-mid); }
   </style>
 </head>
 <body>
@@ -123,6 +157,22 @@
   </div>
 
   <div class="card">
+    <h3>Library</h3>
+    <p class="hint">Every exercise in the database, retired ones included. Click one for the 3D clip and its details.</p>
+    <div class="lib-tools">
+      <input type="search" id="q" placeholder="Search name, id, muscle, equipment">
+      <select id="fPattern"><option value="">All patterns</option></select>
+      <select id="fSetting"><option value="">Home and gym</option><option value="home">Home</option><option value="gym">Gym</option></select>
+      <select id="fState">
+        <option value="active">Active</option><option value="retired">Retired</option>
+        <option value="issues">Missing clip or still</option><option value="">All</option>
+      </select>
+    </div>
+    <div class="lib-count" id="libCount"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="card">
     <h3>Recent imports</h3>
     <p class="hint">Library file: <code>{{ status.library_file }}</code></p>
     <table class="t" id="logTable">
@@ -141,6 +191,34 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+
+<div class="modal-bg" id="modalBg">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+    <button type="button" class="btn close" id="mClose">Close</button>
+    <h3 id="mTitle" style="font-size:18px;margin-bottom:2px;"></h3>
+    <div class="s" id="mSub" style="font-size:12px;color:var(--text-mute);margin-bottom:16px;"></div>
+    <div class="modal-body">
+      <div>
+        <div class="player" id="player"></div>
+        <div class="row" style="margin-top:10px;" id="sideRow">
+          <button type="button" class="btn" data-side="right">Right side</button>
+          <button type="button" class="btn" data-side="left">Left side</button>
+        </div>
+      </div>
+      <div>
+        <div class="kv" id="mKv"></div>
+        <h4>Steps</h4><ol id="mSteps"></ol>
+        <h4>Avoid</h4><ul id="mAvoid"></ul>
+        <h4>Breathing</h4><p class="kv" id="mBreath"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+{{ library|json_script:"library-data" }}
+<script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+{% load static %}<script src="{% static 'js/exercise3d.js' %}"></script>
 
 <script>
 (() => {
@@ -212,6 +290,85 @@
     }
   });
 
+  // ── Library grid + detail modal ──
+  const LIB = JSON.parse(document.getElementById('library-data').textContent);
+  const byId = Object.fromEntries(LIB.map((e) => [e.id, e]));
+  const label = (s) => (s || '').replace(/_/g, ' ');
+  const patterns = [...new Set(LIB.map((e) => e.pattern))].sort();
+  $('fPattern').insertAdjacentHTML('beforeend', patterns.map((p) => `<option value="${p}">${label(p)}</option>`).join(''));
+
+  function render() {
+    const q = $('q').value.trim().toLowerCase(), pat = $('fPattern').value, set = $('fSetting').value, st = $('fState').value;
+    const rows = LIB.filter((e) => {
+      if (pat && e.pattern !== pat) return false;
+      if (set && !(e.settings || []).includes(set)) return false;
+      if (st === 'active' && e.retired) return false;
+      if (st === 'retired' && !e.retired) return false;
+      if (st === 'issues' && !e.flags.length) return false;
+      if (!q) return true;
+      return [e.id, e.name, ...(e.aliases || []), ...e.primary_muscles, ...e.secondary_muscles, ...(e.equipment || [])]
+        .join(' ').toLowerCase().includes(q);
+    });
+    $('libCount').textContent = `${rows.length} of ${LIB.length}`;
+    $('grid').innerHTML = rows.map((e) => `
+      <button type="button" class="ex${e.retired ? ' retired' : ''}" data-id="${e.id}">
+        <div class="img">${e.still ? `<img loading="lazy" src="${e.still}" alt="">` : 'no still'}</div>
+        <div class="meta"><div class="n">${esc(e.name)}</div>
+          <div class="s">${label(e.pattern)} · L${e.level}${e.unilateral ? ' · one side' : ''}</div>
+          ${e.retired ? '<span class="tag bad">retired</span>' : ''}${e.flags.map((f) => `<span class="tag bad">${f}</span>`).join('')}
+        </div>
+      </button>`).join('') || '<div class="lib-count">No exercises match.</div>';
+  }
+  ['q', 'fPattern', 'fSetting', 'fState'].forEach((id) => $(id).addEventListener('input', render));
+  render();
+
+  let current = null;
+  function mountPlayer(side) {
+    const p = $('player');
+    if ((typeof Exercise3D !== 'undefined')) Exercise3D.unmount(p);
+    p.innerHTML = current.still ? `<img src="${current.still}" alt="">` : '';
+    if ((typeof Exercise3D !== 'undefined') && current.animation && current.animation.clip_url) {
+      Exercise3D.mount(p, current, {side, autoplay: true}).catch(() => {});
+    }
+    document.querySelectorAll('#sideRow [data-side]').forEach((b) =>
+      b.classList.toggle('primary', b.dataset.side === side));
+  }
+  function openEx(id) {
+    const e = current = byId[id];
+    $('mTitle').textContent = e.name;
+    $('mSub').textContent = `${e.id} · ${label(e.pattern)} · level ${e.level} · ${e.intensity}`;
+    const a = e.animation || {};
+    const rows = [
+      ['Muscles', `<b style="min-width:0;color:var(--amber)">${e.primary_muscles.map(label).join(', ')}</b>` +
+        (e.secondary_muscles.length ? ` + ${e.secondary_muscles.map(label).join(', ')}` : '')],
+      ['Equipment', (e.equipment || []).map(label).join(', ')],
+      ['Setting', (e.settings || []).join(', ')],
+      ['Dose', e.measure === 'time' ? `${e.default_seconds} s` : `${(e.default_reps || []).join('–')} reps`],
+      ['Pace', `${e.sec_per_rep} s / rep · MET ${e.met}`],
+      ['Clip', `${a.loop_ms} ms · camera ${typeof a.camera === 'string' ? a.camera : 'custom'} · peak ${a.peak} · side ${a.side}`],
+      ['Avoid with', (e.contraindications || []).map(label).join(', ') || '—'],
+      ['Easier / harder', [e.regression, e.progression].map((x) => x && byId[x] ? byId[x].name : '—').join(' / ')],
+      ['Flags', [...(e.retired ? ['retired'] : []), ...e.flags].join(', ') || '—'],
+    ];
+    $('mKv').innerHTML = rows.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('');
+    $('mSteps').innerHTML = (e.steps || []).map((s) => `<li>${esc(s)}</li>`).join('');
+    $('mAvoid').innerHTML = (e.avoid || []).map((s) => `<li>${esc(s)}</li>`).join('');
+    $('mBreath').textContent = e.breathing || '—';
+    $('sideRow').style.display = e.unilateral && a.side !== 'both' ? '' : 'none';
+    $('modalBg').classList.add('show');
+    mountPlayer('right');
+  }
+  function closeEx() {
+    if ((typeof Exercise3D !== 'undefined')) Exercise3D.unmount($('player'));
+    $('modalBg').classList.remove('show');
+    current = null;
+  }
+  $('grid').addEventListener('click', (ev) => { const b = ev.target.closest('.ex'); if (b) openEx(b.dataset.id); });
+  $('mClose').addEventListener('click', closeEx);
+  $('modalBg').addEventListener('click', (ev) => { if (ev.target === $('modalBg')) closeEx(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && current) closeEx(); });
+  document.querySelectorAll('#sideRow [data-side]').forEach((b) => b.addEventListener('click', () => mountPlayer(b.dataset.side)));
+
   applyBtn.addEventListener('click', async () => {
     if (!token) return;
     busy(applyBtn, true); checkBtn.disabled = true;
@@ -225,8 +382,9 @@
         if (k === 'mannequin') { el.textContent = v ? 'present' : 'missing'; el.className = v ? 'ok' : 'no'; }
         else el.textContent = k === 'version' ? `v${v}` : v;
       });
-      toast(data.ok ? 'Library imported' : 'Import failed');
+      toast(data.ok ? 'Library imported, refreshing the list' : 'Import failed');
       token = null;
+      if (data.ok) setTimeout(() => location.reload(), 1500);
     } catch (e) {
       show({lines: ['ERROR ' + e.message]}, 'Import failed', 'The request did not complete.');
     } finally {

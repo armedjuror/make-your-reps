@@ -172,6 +172,15 @@ class DashboardImportTest(TestCase):
         res = self.client.get('/internal/exercises/')
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, 'Upload a bundle')
+        self.assertContains(res, 'id="library-data"')
+
+    def test_library_lists_every_exercise_with_flags(self):
+        from fitness.internal_views import library_rows
+        from fitness.library import import_items
+        import_items(copy_items := json.loads(FIXTURE.read_text()))
+        rows = library_rows()
+        self.assertEqual(len(rows), len(copy_items))
+        self.assertTrue(all('no clip' in r['flags'] for r in rows))      # the seed ships stills only
 
     def test_check_then_apply(self):
         self.client.force_login(self.admin)

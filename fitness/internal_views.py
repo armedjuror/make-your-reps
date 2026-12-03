@@ -103,7 +103,20 @@ def exercise_import_page(request):
     return render(request, 'internal/exercises.html', {
         'status': library_status(),
         'log': read_import_log(asset_root())[:10],
+        'library': library_rows(),
     })
+
+
+def library_rows():
+    """Every exercise (retired too) as the app's full exercise JSON, plus admin-only flags."""
+    from fitness.views import exercise_json
+    rows = []
+    for ex in Exercise.objects.order_by('name'):
+        row = exercise_json(ex, full=True)
+        row['flags'] = [f for f, missing in (('no clip', not row['animation'].get('clip_url')),
+                                             ('no still', not row['still'])) if missing]
+        rows.append(row)
+    return rows
 
 
 @require_POST
