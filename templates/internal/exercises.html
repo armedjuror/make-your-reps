@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exercise Library Import &mdash; Make Your Reps</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg:#2a2620; --bg-card:#2e2a20; --bg-raised:#32302a; --border:#3d3830; --border-mid:#534f48;
+      --gold:#d4af37; --amber:#BA8238; --text:#e8e3d3; --text-mid:#c4bfb0; --text-dim:#918c73;
+      --text-mute:#706857; --dot:#706857; --green:#8fb3a3; --red:#d4a574;
+    }
+    html, body { min-height:100vh; background-color:var(--bg);
+      background-image: radial-gradient(circle at center, #534f48 0%, #2a2620 100%);
+      color:var(--text); font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+    body::before { content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
+      background-image: radial-gradient(circle at center, var(--dot) 0.8px, transparent 0.8px); background-size:20px 20px; }
+    .page { position:relative; z-index:1; max-width:1000px; margin:0 auto; padding:48px 24px 80px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:36px; gap:12px; }
+    .back { color:var(--text-dim); text-decoration:none; font-size:13px; }
+    .back:hover { color:var(--amber); }
+    h1 { font-size:20px; font-weight:800; letter-spacing:-0.01em; }
+    .badge { background:var(--bg-raised); border:1px solid var(--border-mid); border-radius:4px; padding:3px 10px;
+      font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold); }
+    .section-label { font-size:10px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase;
+      color:var(--text-mute); margin-bottom:14px; }
+    .stats { display:grid; grid-template-columns:repeat(5, 1fr); gap:12px; margin-bottom:36px; }
+    @media (max-width:760px) { .stats { grid-template-columns:repeat(2, 1fr); } }
+    .stat { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px 16px; }
+    .stat .v { font-size:26px; font-weight:800; line-height:1; margin-bottom:6px; font-variant-numeric:tabular-nums; }
+    .stat .l { font-size:12px; color:var(--text-mute); }
+    .card { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:22px; margin-bottom:28px; }
+    .card h3 { font-size:14px; font-weight:700; margin-bottom:6px; }
+    .hint { font-size:12px; color:var(--text-mute); line-height:1.6; margin-bottom:16px; }
+    code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; color:var(--text-mid); }
+    .drop { border:1.5px dashed var(--border-mid); border-radius:12px; padding:30px 20px; text-align:center;
+      cursor:pointer; transition:border-color .15s, background .15s; }
+    .drop:hover, .drop.over { border-color:var(--amber); background:rgba(186,130,56,0.06); }
+    .drop .t { font-size:14px; font-weight:600; margin-bottom:4px; }
+    .drop .s { font-size:12px; color:var(--text-mute); }
+    .drop input { display:none; }
+    .row { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-top:16px; }
+    label.chk { font-size:13px; color:var(--text-mid); display:flex; align-items:center; gap:8px; cursor:pointer; }
+    .btn { appearance:none; border:1px solid var(--border-mid); background:var(--bg-raised); color:var(--text);
+      font-size:13px; font-weight:600; border-radius:8px; padding:10px 16px; cursor:pointer;
+      display:inline-flex; align-items:center; gap:8px; }
+    .btn:hover:not(:disabled) { border-color:var(--amber); }
+    .btn.primary { background:var(--amber); border-color:var(--amber); color:#1f1b14; }
+    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    .spin { width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%;
+      animation:spin .7s linear infinite; display:none; }
+    .busy .spin { display:inline-block; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .result { display:none; }
+    .result.show { display:block; }
+    .pills { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+    .pill { font-size:12px; border:1px solid var(--border-mid); border-radius:999px; padding:4px 10px; color:var(--text-mid); }
+    .pill b { color:var(--text); }
+    .pill.bad { border-color:var(--red); color:var(--red); }
+    .pill.good { border-color:var(--green); color:var(--green); }
+    pre.lines { background:#24211b; border:1px solid var(--border); border-radius:8px; padding:14px; max-height:420px;
+      overflow:auto; font-size:12px; line-height:1.7; white-space:pre-wrap; word-break:break-word; }
+    pre.lines .e { color:#e48a6a; } pre.lines .w { color:var(--gold); } pre.lines .a { color:var(--green); }
+    table.t { width:100%; border-collapse:collapse; font-size:13px; }
+    table.t th { padding:9px 10px; text-align:left; font-size:10px; font-weight:700; letter-spacing:.1em;
+      text-transform:uppercase; color:var(--text-mute); border-bottom:1px solid var(--border); }
+    table.t td { padding:9px 10px; border-bottom:1px solid var(--border); color:var(--text-mid); }
+    table.t .num { text-align:right; font-variant-numeric:tabular-nums; }
+    .ok { color:var(--green); } .no { color:var(--red); }
+    .toast { position:fixed; right:20px; bottom:20px; z-index:5; background:var(--bg-raised); border:1px solid var(--border-mid);
+      border-radius:10px; padding:12px 16px; font-size:13px; opacity:0; transform:translateY(8px); transition:all .2s; }
+    .toast.show { opacity:1; transform:none; }
+  </style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div>
+      <a class="back" href="/internal/">&larr; Internal dashboard</a>
+      <h1 style="margin-top:8px;">Exercise library import</h1>
+    </div>
+    <span class="badge">Internal</span>
+  </div>
+
+  <div class="section-label">Library now</div>
+  <div class="stats" id="stats">
+    <div class="stat"><div class="v" data-k="active">{{ status.active }}</div><div class="l">Active exercises</div></div>
+    <div class="stat"><div class="v" data-k="retired">{{ status.retired }}</div><div class="l">Retired</div></div>
+    <div class="stat"><div class="v" data-k="clips">{{ status.clips }}</div><div class="l">Clips</div></div>
+    <div class="stat"><div class="v" data-k="stills">{{ status.stills }}</div><div class="l">Stills</div></div>
+    <div class="stat"><div class="v" data-k="version">v{{ status.version }}</div><div class="l">Library version &middot; mannequin
+      <span data-k="mannequin" class="{% if status.mannequin %}ok{% else %}no{% endif %}">{% if status.mannequin %}present{% else %}missing{% endif %}</span></div></div>
+  </div>
+
+  <div class="card">
+    <h3>Upload a bundle</h3>
+    <p class="hint">One <code>.zip</code> holding <code>exercises_batch_*.json</code>, a zip of clips (<code>&lt;id&gt;.glb</code>),
+      a zip of stills (<code>&lt;id&gt;.png</code>) and optionally <code>mannequin.glb</code>. The bundle is checked first
+      in a throwaway copy; nothing changes until you press Import.</p>
+    <form id="form">
+      {% csrf_token %}
+      <label class="drop" id="drop">
+        <input type="file" name="bundle" id="file" accept=".zip,application/zip">
+        <div class="t" id="fileName">Drop the bundle here or click to choose</div>
+        <div class="s">.zip, up to 1 GB uncompressed</div>
+      </label>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="keepMissing" checked> Keep exercises that are not in this bundle</label>
+      </div>
+      <div class="row">
+        <button type="submit" class="btn" id="checkBtn" disabled><span class="spin"></span><span>Check bundle</span></button>
+        <button type="button" class="btn primary" id="applyBtn" disabled><span class="spin"></span><span>Import</span></button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card result" id="result">
+    <h3 id="resultTitle">Check result</h3>
+    <p class="hint" id="resultHint"></p>
+    <div class="pills" id="pills"></div>
+    <pre class="lines" id="lines"></pre>
+  </div>
+
+  <div class="card">
+    <h3>Recent imports</h3>
+    <p class="hint">Library file: <code>{{ status.library_file }}</code></p>
+    <table class="t" id="logTable">
+      <thead><tr><th>When</th><th>By</th><th>File</th><th class="num">New</th><th class="num">Changed</th>
+        <th class="num">Retired</th><th class="num">Version</th><th>Result</th></tr></thead>
+      <tbody>
+      {% for r in log %}
+        <tr><td>{{ r.at|slice:":16" }}</td><td>{{ r.by }}</td><td>{{ r.file }}</td><td class="num">{{ r.created }}</td>
+          <td class="num">{{ r.changed }}</td><td class="num">{{ r.retired }}</td><td class="num">{{ r.version }}</td>
+          <td class="{% if r.ok %}ok{% else %}no{% endif %}">{% if r.ok %}Imported{% else %}Failed{% endif %}</td></tr>
+      {% empty %}
+        <tr><td colspan="8" style="color:var(--text-mute);">No imports from the dashboard yet.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const file = $('file'), drop = $('drop'), checkBtn = $('checkBtn'), applyBtn = $('applyBtn');
+  let token = null;
+
+  const busy = (btn, on) => { btn.classList.toggle('busy', on); btn.disabled = on; };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3200); };
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+  function pickFile(f) {
+    if (!f) return;
+    const dt = new DataTransfer(); dt.items.add(f); file.files = dt.files;
+    $('fileName').textContent = f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB';
+    checkBtn.disabled = false; applyBtn.disabled = true; token = null;
+  }
+  file.addEventListener('change', () => pickFile(file.files[0]));
+  ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (ev) => pickFile(ev.dataTransfer.files[0]));
+
+  function show(data, title, hint) {
+    $('result').classList.add('show');
+    $('resultTitle').textContent = title;
+    $('resultHint').textContent = hint;
+    const s = data.summary || {};
+    const pill = (label, n, cls) => `<span class="pill ${cls || ''}">${label} <b>${n}</b></span>`;
+    $('pills').innerHTML = data.summary ? [
+      pill('New', s.created, s.created ? 'good' : ''), pill('Changed', s.changed), pill('Retired', s.retired),
+      pill('Un-retired', s.revived), pill('Unchanged', s.unchanged),
+      pill('Warnings', s.warnings), pill('Errors', s.errors, s.errors ? 'bad' : ''),
+    ].join('') : '';
+    $('lines').innerHTML = (data.lines || []).map((l) => {
+      const cls = l.startsWith('ERROR') ? 'e' : l.startsWith('WARNING') ? 'w' : l.startsWith('+') ? 'a' : '';
+      return `<span class="${cls}">${esc(l)}</span>`;
+    }).join('\n');
+    $('result').scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
+
+  async function post(url, body) {
+    const res = await fetch(url, {method: 'POST', headers: {'X-CSRFToken': csrf}, body, credentials: 'same-origin'});
+    let data;
+    try { data = await res.json(); } catch (e) { data = {ok: false, lines: [`ERROR server returned ${res.status}`]}; }
+    if (res.status === 413) data = {ok: false, lines: ['ERROR upload too large for the server (raise client_max_body_size in nginx)']};
+    return data;
+  }
+
+  $('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (!file.files[0]) return;
+    busy(checkBtn, true); applyBtn.disabled = true; token = null;
+    const fd = new FormData();
+    fd.append('bundle', file.files[0]);
+    fd.append('keep_missing', $('keepMissing').checked ? '1' : '0');
+    try {
+      const data = await post('/internal/exercises/check/', fd);
+      token = data.ok ? data.token : null;
+      show(data, data.ok ? 'Check passed' : 'Check failed',
+        data.ok ? 'Review the changes below, then press Import.' : 'Fix the errors in the export and upload it again. Nothing was changed.');
+      applyBtn.disabled = !token;
+      toast(data.ok ? 'Bundle checked: ready to import' : 'Bundle has errors');
+    } catch (e) {
+      show({lines: ['ERROR ' + e.message]}, 'Check failed', 'The request did not complete.');
+    } finally {
+      checkBtn.classList.remove('busy'); checkBtn.disabled = !file.files[0];
+    }
+  });
+
+  applyBtn.addEventListener('click', async () => {
+    if (!token) return;
+    busy(applyBtn, true); checkBtn.disabled = true;
+    try {
+      const data = await post(`/internal/exercises/apply/${token}/`, new FormData());
+      show(data, data.ok ? 'Imported' : 'Import failed',
+        data.ok ? `Library is now v${data.summary.version || ''}.` : 'Nothing was changed.');
+      if (data.status) Object.entries(data.status).forEach(([k, v]) => {
+        const el = document.querySelector(`#stats [data-k="${k}"]`);
+        if (!el) return;
+        if (k === 'mannequin') { el.textContent = v ? 'present' : 'missing'; el.className = v ? 'ok' : 'no'; }
+        else el.textContent = k === 'version' ? `v${v}` : v;
+      });
+      toast(data.ok ? 'Library imported' : 'Import failed');
+      token = null;
+    } catch (e) {
+      show({lines: ['ERROR ' + e.message]}, 'Import failed', 'The request did not complete.');
+    } finally {
+      applyBtn.classList.remove('busy'); applyBtn.disabled = true; checkBtn.disabled = !file.files[0];
+    }
+  });
+})();
+</script>
+</body>
+</html>

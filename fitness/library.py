@@ -23,8 +23,37 @@ LINK_FIELDS = ['regression', 'progression']
 MESH_ALIASES = {'core': 'abs'}
 
 
-def asset_root():
+REPO_FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'exercises.json'
+
+
+def static_asset_root():
+    """Assets shipped in the repo (the seed library)."""
     return Path(settings.BASE_DIR) / 'static' / 'fitness'
+
+
+def asset_root():
+    """Where imports write assets: MEDIA_ROOT/fitness, so they survive deploys and stay out of git."""
+    return Path(settings.MEDIA_ROOT) / 'fitness'
+
+
+def asset_roots():
+    """Lookup order for an asset: imported (media) first, then the repo seed (static)."""
+    return [asset_root(), static_asset_root()]
+
+
+def find_asset(rel, roots=None):
+    """Path of the first existing copy of ``rel`` (e.g. 'clips/squat.glb'), or None."""
+    for root in roots or asset_roots():
+        path = Path(root) / rel
+        if path.exists():
+            return path
+    return None
+
+
+def library_fixture():
+    """The library file imports merge into: the server copy once one exists, else the repo seed."""
+    server = asset_root() / 'exercises.json'
+    return server if server.exists() else REPO_FIXTURE
 
 
 @dataclass
@@ -78,11 +107,13 @@ def mesh_has_muscle(names, muscle):
     return any(n in names for n in (m, f'{m}_l', f'{m}_r', f'{m}_L', f'{m}_R', f'muscle_{m}'))
 
 
-def validate(items, root=None, existing_ids=()):
-    """Return a Report with errors/warnings for ``items`` (the parsed JSON array)."""
+def validate(items, root=None, existing_ids=(), extra_roots=()):
+    """Return a Report with errors/warnings for ``items`` (the parsed JSON array).
+
+    Assets are looked up in ``root`` (default: media, then static) and then ``extra_roots``."""
     import jsonschema
     report = Report()
-    root = Path(root) if root else asset_root()
+    roots = ([Path(root)] if root else asset_roots()) + [Path(r) for r in extra_roots]
     if not isinstance(items, list):
         report.errors.append('exercises.json must be a JSON array')
         return report
@@ -118,24 +149,24 @@ def validate(items, root=None, existing_ids=()):
             report.errors.append(f'{i["id"]}: unilateral exercise with side "both"')
 
     # Assets: every exercise needs its still; a missing clip falls back to the still
-    mannequin = root / 'mannequin.glb'
+    mannequin = find_asset('mannequin.glb', roots)
     names = None
-    if mannequin.exists():
+    if mannequin:
         try:
             names = glb_names(mannequin)
         except (ValueError, struct.error) as e:
             report.errors.append(str(e))
     else:
-        report.warnings.append('static/fitness/mannequin.glb missing: muscle and prop names not checked')
+        report.warnings.append('mannequin.glb missing: muscle and prop names not checked')
     for i in by_id.values():
         anim = i['animation']
-        if not (root / anim['still']).exists():
+        if not find_asset(anim['still'], roots):
             report.errors.append(f'{i["id"]}: still {anim["still"]} missing')
         if anim['clip'] != f'clips/{i["id"]}.glb':
             report.errors.append(f'{i["id"]}: clip must be clips/{i["id"]}.glb')
         if anim['still'] != f'stills/{i["id"]}.png':
             report.errors.append(f'{i["id"]}: still must be stills/{i["id"]}.png')
-        if not (root / anim['clip']).exists():
+        if not find_asset(anim['clip'], roots):
             report.warnings.append(f'{i["id"]}: clip {anim["clip"]} missing (still shown instead)')
         if names is not None:
             for m in i['primary_muscles'] + i['secondary_muscles']:
@@ -149,10 +180,11 @@ def validate(items, root=None, existing_ids=()):
 
 # ── Import ─────────────────────────────────────────────────
 
-def import_items(items, dry_run=False, retire_missing=True, root=None):
+def import_items(items, dry_run=False, retire_missing=True, root=None, extra_roots=()):
     from fitness.models import Exercise
     existing = {e.id: e for e in Exercise.objects.all()}
-    report = validate(items, root=root, existing_ids=[i for i, e in existing.items() if not e.retired])
+    report = validate(items, root=root, existing_ids=[i for i, e in existing.items() if not e.retired],
+                      extra_roots=extra_roots)
     if not report.ok:
         return report
 
