@@ -31,8 +31,9 @@ const Timeline = {
         const el = document.getElementById('timeline-date-label');
         if (!el) return;
         const today = Resilient.logicalToday();
-        const yesterday = getDate(new Date(Date.now() - 86400000));
-        const tomorrow = getDate(new Date(Date.now() + 86400000));
+        const base = new Date(today + 'T12:00:00');
+        const yesterday = getDate(new Date(base.getTime() - 86400000));
+        const tomorrow = getDate(new Date(base.getTime() + 86400000));
         if (this.currentDate === today) el.textContent = 'Today';
         else if (this.currentDate === yesterday) el.textContent = 'Yesterday';
         else if (this.currentDate === tomorrow) el.textContent = 'Tomorrow';
@@ -238,7 +239,8 @@ const Timeline = {
         }
 
         const now = new Date();
-        const todayStr = getDate(now);
+        // The logical day: before day_start (default 04:00) it is still yesterday
+        const todayStr = Resilient.logicalToday();
         const sorted = [...events].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
         // Other days: a plain chronological list
