@@ -102,6 +102,13 @@ class OTPTests(SquadTestCase):
         r = self.post('/auth/otp/verify/', {'email': 'app@example.com', 'code': self.code(), 'client_type': 'app'})
         self.assertIn('refresh_token', r.json()['data'])
 
+    def test_extension_client_gets_the_myrt_cookie_and_token(self):
+        self.post('/auth/otp/request/', {'email': 'ext@example.com'})
+        r = self.post('/auth/otp/verify/', {'email': 'ext@example.com', 'code': self.code(), 'client_type': 'extension'})
+        token = r.json()['data']['refresh_token']
+        self.assertTrue(token)
+        self.assertEqual(r.cookies['myrt'].value, token)                          # same token both ways
+
 
 @override_settings(HOSTED=True)
 class LimitTests(SquadTestCase):
