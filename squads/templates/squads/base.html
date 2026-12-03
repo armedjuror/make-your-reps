@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}makeyourreps{% endblock %}</title>
+    <title>{% block title %}Make Your Reps{% endblock %}</title>
     <script>
         (function () {
             var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' }, ok = ['ink', 'terminal', 'tech', 'aurora', 'sensei', 'coach', 'garden', 'orbit', 'quest'], t = null;
@@ -22,7 +22,7 @@
 </head>
 <body class="sq-page">
     <header class="sq-page-head">
-        <a href="{% if logged_in %}/board/{% else %}/{% endif %}" class="sq-brand"><img src="{% static 'images/logo.png' %}" alt=""> makeyourreps</a>
+        <a href="{% if logged_in %}/board/{% else %}/{% endif %}" class="sq-brand"><img src="{% static 'images/logo.png' %}" alt=""> Make Your Reps</a>
         {% block head_actions %}{% endblock %}
     </header>
     <main class="sq-page-main">{% block content %}{% endblock %}</main>

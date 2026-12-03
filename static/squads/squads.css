@@ -209,3 +209,44 @@
     .sq-member-row .state { font-size: .65rem; }
     .sq-list > li { flex-wrap: wrap; }
 }
+
+/* ── Squad Today: section cards ── */
+.sq-today { display: grid; gap: 14px; }
+.sq-sec { background: var(--shell-bg-soft); border: 1px solid rgba(var(--accent-rgb), .2); border-radius: var(--radius-lg); padding: 12px 16px 6px; }
+.sq-sec-head { display: flex; align-items: center; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid rgba(var(--accent-rgb), .15); }
+.sq-sec-head h3 { margin: 0; font-family: Montserrat, sans-serif; font-size: .95rem; font-weight: 600; color: var(--ink-black); display: flex; align-items: center; gap: 8px; }
+.sq-count { font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: var(--radius-pill); background: rgba(var(--accent-rgb), .14); color: var(--ink-brown); }
+.sq-sec-aside { flex: 1; text-align: right; font-size: .78rem; color: var(--ink-gray); }
+.sq-sec-aside strong { color: var(--ink-black); }
+.sq-sec-head h3 + .sq-add-btn { margin-left: auto; }
+.sq-add-btn { background: none; border: 0; padding: 2px 6px; font-size: .78rem; font-weight: 600; color: var(--ink-brown); border-radius: var(--radius-sm, 6px); white-space: nowrap; }
+.sq-add-btn:hover { background: rgba(var(--accent-rgb), .12); }
+.sq-sec .sq-list > li { padding: 10px 0; }
+.sq-sec .sq-list > li:last-child { border-bottom: 0; }
+.sq-sec .sq-list .title { font-weight: 600; color: var(--ink-black); margin-right: 6px; }
+.sq-sec .sq-list .sub { display: block; font-size: .76rem; margin-top: 2px; }
+.sq-sec .sq-list > li.dim .title { color: var(--ink-gray); }
+.sq-sec .sq-list > li.done .title { color: var(--ink-gray); text-decoration: line-through; }
+.sq-sec .sq-none { color: var(--ink-gray); font-size: .85rem; justify-content: center; }
+.sq-sec-add { border-top: 1px dashed rgba(var(--accent-rgb), .25); padding-top: 4px; }
+.sq-sec-add[hidden] { display: none; }
+.sq-sec-add .sq-inline-form { margin: 6px 0 8px; font-size: .9rem; }
+.sq-acts { display: inline-flex; gap: 2px; }
+.sq-act { width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: var(--ink-gray); display: inline-flex; align-items: center; justify-content: center; font-size: .85rem; }
+.sq-act:hover { background: rgba(var(--accent-rgb), .14); color: var(--ink-black); }
+.sq-act.on { color: var(--gold, var(--ink-brown)); }
+.sq-invite-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-lg); border: 1px dashed rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .06); }
+.sq-invite-bar .wave { font-size: 1.5rem; }
+.sq-invite-bar .grow { flex: 1; min-width: 0; }
+.sq-invite-bar small { display: block; color: var(--ink-gray); font-size: .78rem; }
+@media (max-width: 600px) {
+    .sq-sec-aside { display: none; }
+    .sq-sec .sq-list > li { flex-wrap: nowrap; }
+    .sq-invite-bar { flex-wrap: wrap; }
+}
+
+/* ── Email login page ── */
+.sq-auth-card { max-width: 400px; margin: 24px auto 0; padding: 28px 28px 24px; }
+.sq-auth-card h1 { font-size: 1.35rem; }
+.sq-auth-card .sq-otp-form, .sq-auth-card .sq-google { max-width: 300px; margin-left: auto; margin-right: auto; }
+.sq-auth-card .btn { padding: 8px 14px; font-size: .9rem; }

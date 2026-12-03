@@ -487,66 +487,116 @@ const Squads = {
         try { await this[fn](joining); } catch (e) { this.body().innerHTML = `<div class="sq-empty">${this.esc(e.message)}</div>`; }
     },
 
-    // Today tab
+    // Today tab: one card per section, add-forms tucked behind "+ Add".
+    section(id, title, count, aside, body, addForm) {
+        return `<section class="sq-sec" id="sq-sec-${id}">
+            <header class="sq-sec-head">
+                <h3>${title}${count != null ? ` <span class="sq-count">${count}</span>` : ''}</h3>
+                ${aside ? `<span class="sq-sec-aside">${aside}</span>` : ''}
+                ${addForm ? `<button class="sq-add-btn" onclick="Squads.toggleAdd('${id}')"><i class="fas fa-plus"></i> Add</button>` : ''}
+            </header>
+            ${body}
+            ${addForm ? `<div class="sq-sec-add" id="sq-add-${id}" hidden>${addForm}</div>` : ''}
+        </section>`;
+    },
+
+    toggleAdd(id) {
+        const el = document.getElementById(`sq-add-${id}`);
+        if (!el) return;
+        el.hidden = !el.hidden;
+        if (!el.hidden) el.querySelector('input')?.focus();
+    },
+
+    act(icon, title, onclick, on) {
+        return `<button class="sq-act${on ? ' on' : ''}" title="${title}" aria-label="${title}" onclick="${onclick}"><i class="${icon}"></i></button>`;
+    },
+
     async tabToday(joining) {
         const b = this.current;
         const [today, overlaps] = await Promise.all([this.get(`boards/${b.id}/today/`), this.get(`boards/${b.id}/overlaps/`)]);
         const t = today.data;
         if (this.ok(today)) t.members.forEach(m => document.querySelector(`[data-ring="${m.user_id}"]`)?.classList.add(m.state));
         let html = '';
-        if (this.ok(overlaps) && overlaps.data.length) {
-            html += `<div class="sq-card mb-3"><div class="sq-label mb-2">You already track something similar</div>
-                ${overlaps.data.map(o => `<div class="sq-inline-form"><span class="grow">Squad: <strong>${this.esc(o.squad_name)}</strong> · yours: <strong>${this.esc(o.personal_name)}</strong></span>
-                    <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'link')" title="One log counts for both">Link</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'adopt')" title="Your item takes the squad's setup">Adopt squad's</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'separate')">Keep separate</button></div>`).join('')}</div>`;
-        }
+
         if (this.ok(today) && !t.started) {
-            html += `<div class="sq-invite-cta mb-3"><div class="sq-join-emoji">👋</div><p class="mb-2"><strong>${this.esc(t.invite_prompt)}</strong></p>
-                <p class="small text-brown">Streak, leaderboard and heatmap start once there are 2 of you.</p>
-                <button class="btn btn-paper btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Share invite link</button></div>`;
+            html += `<div class="sq-invite-bar"><span class="wave">👋</span>
+                <span class="grow"><strong>${this.esc(t.invite_prompt)}</strong><small>Streak, leaderboard and heatmap start once there are 2 of you.</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Invite</button></div>`;
         }
+
+        if (this.ok(overlaps) && overlaps.data.length) {
+            html += this.section('overlaps', 'Already tracking this?', null, '', `<ul class="sq-list">${overlaps.data.map(o => `<li>
+                <span class="grow">${this.esc(o.squad_name)} <small>↔ yours: ${this.esc(o.personal_name)}</small></span>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'link')" title="One log counts for both">Link</button>
+                <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'adopt')" title="Your item takes the squad's setup">Adopt</button>
+                <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'separate')">Keep separate</button></li>`).join('')}</ul>`);
+        }
+
         if (this.ok(today)) {
-            html += `<h3 class="section-title-sm">Who's in today ${t.started ? `<small class="text-brown">· ${t.in}/${t.counted} · needs ${t.threshold}%</small>` : ''}</h3>${this.membersToday(b.id, t)}`;
+            html += this.section('members', 'Who\'s in', null,
+                t.started ? `<strong>${t.in}/${t.counted}</strong> in · needs ${t.threshold}%` : '', this.membersToday(b.id, t));
         }
-        const mine = b.habits.filter(h => h.assigned_to_me);
-        html += `<h3 class="section-title-sm mt-4">Habits <small class="text-brown">· log them in your Today; one log counts everywhere</small></h3>
-            <ul class="sq-list">${b.habits.map(h => `<li>
-                <span class="grow"><strong>${this.esc(h.habit)}</strong> ${h.is_core ? '<span class="sq-chip">core</span>' : '<span class="sq-chip sq-chip-quiet">optional</span>'}
-                    ${h.pending_rule ? `<small> · becomes ${h.pending_rule.is_core ? 'core' : 'optional'} from ${this.esc(h.pending_rule.from)}</small>` : ''}
-                    ${h.steps.length ? `<br><small>${h.steps.map(s => this.esc(s.name + (s.target ? ' ' + s.target : ''))).join(' · ')}</small>` : ''}
-                    ${!h.assigned_to_me ? '<br><small>not assigned to you</small>' : ''}</span>
-                ${h.my_copy ? `<small>${h.my_reminder ? `remind ${this.esc(h.my_reminder.slice(0, 5))}` : 'in your Today'}</small>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.myTiming(${h.id})" title="Your own reminder time and slot">My timing</button>` : ''}
-                ${!h.is_core && h.assigned_to_me ? (h.opted_out ? `<button class="btn btn-paper btn-sm" onclick="Squads.opt(${h.id}, true)">Opt in</button>`
-                    : `<button class="btn btn-paper btn-sm" onclick="Squads.opt(${h.id}, false)">Opt out</button>`) : ''}
-                ${this.isAdmin() ? `<button class="btn btn-paper btn-sm" onclick="Squads.toggleCore(${h.id}, ${!h.is_core})" title="Applies from tomorrow">${h.is_core ? 'Make optional' : 'Make core'}</button>` : ''}
-            </li>`).join('') || '<li class="text-brown small">No habits yet.</li>'}</ul>
-            ${this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
-                <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems">
-                every day, and it <select class="form-select form-select-sm" id="sq-new-habit-core"><option value="1">decides the streak</option><option value="0">is optional</option></select>.
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : ''}`;
-        html += `<h3 class="section-title-sm mt-4">Todos</h3>
-            <ul class="sq-list">${b.todos.map(td => `<li>
-                <input type="checkbox" class="form-check-input" ${td.is_done ? 'checked' : ''} ${td.completion_mode === 'assigned' && td.assignee !== AppConfig.userDetail?.user ? 'disabled title="Only the assignee can close this"' : ''}
+
+        const habitRows = b.habits.map(h => {
+            const meta = [];
+            if (h.steps.length) meta.push(h.steps.map(s => this.esc(s.name + (s.target ? ' ' + s.target : ''))).join(' · '));
+            if (h.pending_rule) meta.push(`${h.pending_rule.is_core ? 'core' : 'optional'} from ${this.esc(h.pending_rule.from)}`);
+            if (!h.assigned_to_me) meta.push('not assigned to you');
+            else if (h.opted_out) meta.push('you opted out');
+            if (h.my_reminder) meta.push(`<i class="far fa-bell"></i> ${this.esc(h.my_reminder.slice(0, 5))}`);
+            const acts = [];
+            if (h.my_copy) acts.push(this.act('far fa-clock', 'My timing', `Squads.myTiming(${h.id})`));
+            if (!h.is_core && h.assigned_to_me) acts.push(h.opted_out
+                ? this.act('fas fa-user-plus', 'Opt in', `Squads.opt(${h.id}, true)`)
+                : this.act('fas fa-user-minus', 'Opt out', `Squads.opt(${h.id}, false)`));
+            if (this.isAdmin()) acts.push(this.act(h.is_core ? 'fas fa-star' : 'far fa-star',
+                h.is_core ? 'Core: decides the streak. Click to make optional (from tomorrow)' : 'Optional. Click to make core (from tomorrow)',
+                `Squads.toggleCore(${h.id}, ${!h.is_core})`, h.is_core));
+            return `<li class="${h.opted_out || !h.assigned_to_me ? 'dim' : ''}">
+                <span class="grow"><span class="title">${this.esc(h.habit)}</span>
+                    <span class="sq-chip ${h.is_core ? '' : 'sq-chip-quiet'}">${h.is_core ? 'core' : 'optional'}</span>
+                    ${meta.length ? `<small class="sub">${meta.join(' · ')}</small>` : ''}</span>
+                <span class="sq-acts">${acts.join('')}</span></li>`;
+        }).join('');
+        html += this.section('habits', 'Habits', b.habits.length, 'log in your Today · counts everywhere',
+            `<ul class="sq-list">${habitRows || '<li class="sq-none">No habits yet.</li>'}</ul>`,
+            this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
+                <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems" onkeydown="if(event.key==='Enter')Squads.addHabit()">
+                every day, and it <select class="form-select form-select-sm" id="sq-new-habit-core"><option value="1">decides the streak</option><option value="0">is optional</option></select>
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addHabit()">Add</button></div>` : '');
+
+        const me = AppConfig.userDetail?.user;
+        const open = b.todos.filter(td => !td.is_done).length;
+        const todoRows = b.todos.map(td => {
+            const meta = [td.completion_mode === 'assigned' ? this.esc(td.assignee_name) : 'anyone'];
+            if (td.deadline) meta.push(`due ${this.esc(this.when(td.deadline))}`);
+            if (td.completed_by) meta.push(`done by ${this.esc(td.completed_by)}`);
+            return `<li class="${td.is_done ? 'done' : ''}">
+                <input type="checkbox" class="form-check-input" ${td.is_done ? 'checked' : ''} ${td.completion_mode === 'assigned' && td.assignee !== me ? 'disabled title="Only the assignee can close this"' : ''}
                     onchange="Squads.closeTodo(${td.id}, this.checked, this)">
-                <span class="grow ${td.is_done ? 'text-decoration-line-through' : ''}">${this.esc(td.task_name)}
-                    <br><small>${td.completion_mode === 'assigned' ? `assigned to ${this.esc(td.assignee_name)}` : 'anyone can close it'}${td.completed_by ? ` · done by ${this.esc(td.completed_by)}` : ''}${td.deadline ? ` · due ${this.esc(this.when(td.deadline))}` : ''}</small></span>
-            </li>`).join('') || '<li class="text-brown small">No squad todos.</li>'}</ul>
-            <div class="sq-inline-form sq-sentence">Someone needs to
-                <input class="form-control form-control-sm" id="sq-new-todo" placeholder="book the court">
+                <span class="grow"><span class="title">${this.esc(td.task_name)}</span><small class="sub">${meta.join(' · ')}</small></span></li>`;
+        }).join('');
+        html += this.section('todos', 'Todos', b.todos.length ? `${open} open` : null, '',
+            `<ul class="sq-list">${todoRows || '<li class="sq-none">No squad todos.</li>'}</ul>`,
+            `<div class="sq-inline-form sq-sentence">Someone needs to
+                <input class="form-control form-control-sm" id="sq-new-todo" placeholder="book the court" onkeydown="if(event.key==='Enter')Squads.addTodo()">
                 and <select class="form-select form-select-sm" id="sq-new-todo-who"><option value="">anyone can close it</option>
                     ${b.member_list.map(m => `<option value="${m.user_id}">${this.esc(m.name)} closes it</option>`).join('')}</select>
-                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTodo()">Add</button></div>`;
-        if (b.trackers.length) {
-            html += `<h3 class="section-title-sm mt-4">Trackers</h3><ul class="sq-list">${b.trackers.map(m => `<li><span class="grow">${this.esc(m.name)} <small>${this.esc(m.unit)}</small></span>
-                <small>${m.my_copy ? 'logs from your tracker count' : 'not linked'}</small></li>`).join('')}</ul>`;
+                <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTodo()">Add</button></div>`);
+
+        if (b.trackers.length || this.isAdmin()) {
+            const trackerRows = b.trackers.map(m => `<li>
+                <span class="grow"><span class="title">${this.esc(m.name)}</span>${m.unit ? ` <small>${this.esc(m.unit)}</small>` : ''}</span>
+                <span class="sq-chip ${m.my_copy ? '' : 'sq-chip-quiet'}" title="${m.my_copy ? 'Logs from your tracker count' : 'Not linked to your trackers'}">${m.my_copy ? 'linked' : 'not linked'}</span></li>`).join('');
+            html += this.section('trackers', 'Trackers', b.trackers.length || null, '',
+                `<ul class="sq-list">${trackerRows || '<li class="sq-none">No trackers yet.</li>'}</ul>`,
+                this.isAdmin() ? `<div class="sq-inline-form sq-sentence">Track
+                    <input class="form-control form-control-sm" id="sq-new-tracker" placeholder="problems solved" onkeydown="if(event.key==='Enter')Squads.addTracker()"> in
+                    <input class="form-control form-control-sm" id="sq-new-tracker-unit" placeholder="problems" style="width:110px">
+                    <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTracker()">Add</button></div>` : '');
         }
-        if (this.isAdmin()) html += `<div class="sq-inline-form sq-sentence mt-2">Track
-            <input class="form-control form-control-sm" id="sq-new-tracker" placeholder="problems solved"> in
-            <input class="form-control form-control-sm" id="sq-new-tracker-unit" placeholder="problems" style="width:110px">
-            <button class="btn btn-paper btn-sm" onclick="Squads.addTracker()">Add tracker</button></div>`;
-        this.body().innerHTML = html;
+
+        this.body().innerHTML = `<div class="sq-today">${html}</div>`;
         if (joining) window.scrollTo({ top: 0 });
     },
 
