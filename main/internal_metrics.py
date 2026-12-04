@@ -30,6 +30,9 @@ from board.models import (
     Habit, HabitLog, HabitStepLog, JournalEntry, MetricEntry, ReadingListItem, RoutineEntry,
     Task, TaskGroup, UserDetail,
 )
+from fitness.models import FitnessProfile, WorkoutSession
+from focus.models import FocusSession
+from squads.models import BoardMembership, ChallengeParticipant, Contribution, Nudge
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +64,13 @@ FEATURES = [
     ('Trackers', 'Logged a custom tracker', lambda: MetricEntry.objects.filter(metric__is_system=False), 'metric__user_id', 'at'),
     ('Sleep tracker', 'Logged sleep', lambda: MetricEntry.objects.filter(metric__system_key='sleep'), 'metric__user_id', 'at'),
     ('Journals', 'Wrote a journal entry', lambda: JournalEntry.objects.all(), 'journal__user_id', 'at'),
-    ('Pomodoro', 'Logged focus minutes', lambda: DailyData.objects.filter(focus_minutes__gt=0), 'user_id', 'date'),
+    ('Focus mode', 'Finished a focus session', lambda: FocusSession.objects.filter(focus_minutes__gt=0), 'user_id', 'started_at'),
+    ('Workout mode', 'Completed or saved a workout', lambda: WorkoutSession.objects.filter(status__in=('completed', 'partial')), 'user_id', 'started_at'),
+    ('Fitness setup', 'Answered the fitness questionnaire', lambda: FitnessProfile.objects.all(), 'user_id', 'updated_at'),
+    ('Squads', 'Joined a squad', lambda: BoardMembership.objects.filter(board__type='squad'), 'user_id', 'joined_at'),
+    ('Squad activity', 'Scored for a squad', lambda: Contribution.objects.filter(board__type='squad', user__isnull=False), 'user_id', 'created_at'),
+    ('Nudges', 'Nudged a squadmate', lambda: Nudge.objects.all(), 'from_user_id', 'created_at'),
+    ('Challenges', 'Joined a challenge', lambda: ChallengeParticipant.objects.exclude(user=None), 'user_id', 'joined_at'),
     ('Bookmarks', 'Saved a bookmark', lambda: ReadingListItem.objects.all(), 'user_id', 'created_at'),
     ('Accountability partners', 'Invited a partner', lambda: AccountabilityPartner.objects.all(), 'habit__user_id', 'created_at'),
     ('Friends', 'Added a friend', lambda: Friend.objects.all(), 'user_id', 'created_at'),
@@ -71,9 +80,22 @@ FEATURES = [
 ]
 
 # Everything that counts as "did something" for doer DAU and retention
-ACTIVITY = [f for f in FEATURES if f[0] not in ('Privacy mode', 'Feedback', 'Google Calendar')] + [
+NOT_ACTIVITY = ('Privacy mode', 'Feedback', 'Google Calendar', 'Fitness setup', 'Squads')
+ACTIVITY = [f for f in FEATURES if f[0] not in NOT_ACTIVITY] + [
     ('Habit created', '', lambda: Habit.objects.filter(is_system=False), 'user_id', 'created_at'),
+    # The old Pomodoro widget wrote focus minutes straight to DailyData; keeps pre-Focus-mode history
+    ('Pomodoro (legacy)', '', lambda: DailyData.objects.filter(focus_minutes__gt=0), 'user_id', 'date'),
 ]
+
+
+def feature_last_used(user_id):
+    """[{label, what, last_used}] for one user, for the console's user page."""
+    out = []
+    for label, what, qs, user_path, ts in FEATURES:
+        last = qs().filter(**{user_path: user_id}).aggregate(last=Max(ts))['last']
+        out.append({'label': label, 'what': what, 'last_used': _to_date(last) if last else None})
+    out.sort(key=lambda f: (f['last_used'] is None, -(f['last_used'].toordinal() if f['last_used'] else 0)))
+    return out
 
 
 def _to_date(value):
@@ -199,6 +221,7 @@ def db_metrics(days, include_staff=False):
         'signups_7d': sum(1 for d in joined.values() if d >= today - timedelta(days=6)),
         'signups_30d': sum(1 for d in joined.values() if d >= today - timedelta(days=29)),
         'signups_google': google,
+        'signups_email': len(joined) - google,
         'dau': dau, 'wau': wau, 'mau': mau,
         'stickiness': round(100 * dau / mau) if mau else 0,
         'labels': [d.isoformat() for d in labels],

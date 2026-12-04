@@ -1,0 +1,36 @@
+{% extends "internal/base.html" %}
+{% block title %}Uninstall feedback{% endblock %}
+{% block heading %}Extension uninstall feedback{% endblock %}
+{% block tools %}<a class="chip" href="/admin/main/extensionuninstallfeedback/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<div class="side-col">
+  <div class="card flush">
+    <div class="card-head" style="padding:12px 16px;margin:0;border-bottom:1px solid var(--border);">
+      <h3>Submissions</h3>
+      <div><a class="chip {% if not comments_only %}on{% endif %}" href="?">All</a> <a class="chip {% if comments_only %}on{% endif %}" href="?comments=1">With comments</a></div>
+    </div>
+    {% for fb in page %}
+      <div class="list-item">
+        <div style="display:flex;gap:8px;align-items:center;">
+          {% if fb.reason %}<span class="tag gold">{{ fb.get_reason_display }}</span>{% else %}<span class="tag thin">no reason</span>{% endif %}
+          {% if fb.extension_version %}<span class="dim">v{{ fb.extension_version }}</span>{% endif %}
+          <span class="dim" style="margin-left:auto;">{{ fb.submitted_at|date:"M j, Y" }}</span>
+        </div>
+        {% if fb.comment %}<p style="font-size:13px;color:var(--text-mid);line-height:1.5;margin-top:6px;white-space:pre-wrap;">{{ fb.comment }}</p>{% endif %}
+      </div>
+    {% empty %}<div class="list-item dim">No submissions yet.</div>{% endfor %}
+    {% include "internal/_pager.html" %}
+  </div>
+  <div>
+    <div class="stats-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px;">
+      <div class="stat-card {% if total %}warn{% endif %}"><div class="stat-value">{{ total }}</div><div class="stat-label">All time</div></div>
+      <div class="stat-card"><div class="stat-value">{{ last30 }}</div><div class="stat-label">Last 30 days</div></div>
+    </div>
+    <div class="card">
+      <h3>Reasons</h3>
+      {% for r in breakdown %}<div style="display:flex;justify-content:space-between;margin-top:10px;font-size:13px;"><span class="dim">{{ r.label }}</span><b style="color:var(--amber);">{{ r.count }}</b></div>
+      {% empty %}<p class="dim" style="margin-top:8px;">None yet.</p>{% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

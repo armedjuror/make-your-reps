@@ -1,30 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Exercise Library Import &mdash; Make Your Reps</title>
-  <style>
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-    :root {
-      --bg:#2a2620; --bg-card:#2e2a20; --bg-raised:#32302a; --border:#3d3830; --border-mid:#534f48;
-      --gold:#d4af37; --amber:#BA8238; --text:#e8e3d3; --text-mid:#c4bfb0; --text-dim:#918c73;
-      --text-mute:#706857; --dot:#706857; --green:#8fb3a3; --red:#d4a574;
-    }
-    html, body { min-height:100vh; background-color:var(--bg);
-      background-image: radial-gradient(circle at center, #534f48 0%, #2a2620 100%);
-      color:var(--text); font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
-    body::before { content:''; position:fixed; inset:0; pointer-events:none; z-index:0;
-      background-image: radial-gradient(circle at center, var(--dot) 0.8px, transparent 0.8px); background-size:20px 20px; }
-    .page { position:relative; z-index:1; max-width:1000px; margin:0 auto; padding:48px 24px 80px; }
-    .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:36px; gap:12px; }
-    .back { color:var(--text-dim); text-decoration:none; font-size:13px; }
-    .back:hover { color:var(--amber); }
-    h1 { font-size:20px; font-weight:800; letter-spacing:-0.01em; }
-    .badge { background:var(--bg-raised); border:1px solid var(--border-mid); border-radius:4px; padding:3px 10px;
-      font-size:10px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:var(--gold); }
-    .section-label { font-size:10px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase;
-      color:var(--text-mute); margin-bottom:14px; }
+{% extends "internal/base.html" %}
+{% load static %}
+{% block title %}Exercise library{% endblock %}
+{% block heading %}Exercise library{% endblock %}
+{% block subheading %}<p class="sub">Upload an animation-pipeline bundle, check it, then import it.</p>{% endblock %}
+{% block extra_css %}
     .stats { display:grid; grid-template-columns:repeat(5, 1fr); gap:12px; margin-bottom:36px; }
     @media (max-width:760px) { .stats { grid-template-columns:repeat(2, 1fr); } }
     .stat { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px 16px; }
@@ -34,7 +13,7 @@
     .card h3 { font-size:14px; font-weight:700; margin-bottom:6px; }
     .hint { font-size:12px; color:var(--text-mute); line-height:1.6; margin-bottom:16px; }
     code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px; color:var(--text-mid); }
-    .drop { border:1.5px dashed var(--border-mid); border-radius:12px; padding:30px 20px; text-align:center;
+    .drop { display:block; border:1.5px dashed var(--border-mid); border-radius:12px; padding:30px 20px; text-align:center;
       cursor:pointer; transition:border-color .15s, background .15s; }
     .drop:hover, .drop.over { border-color:var(--amber); background:rgba(186,130,56,0.06); }
     .drop .t { font-size:14px; font-weight:600; margin-bottom:4px; }
@@ -105,18 +84,9 @@
     .kv b { color:var(--text-dim); font-weight:600; display:inline-block; min-width:110px; }
     .modal h4 { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-mute); margin:14px 0 6px; }
     .modal ol, .modal ul { padding-left:18px; font-size:13px; line-height:1.6; color:var(--text-mid); }
-  </style>
-</head>
-<body>
-<div class="page">
-  <div class="topbar">
-    <div>
-      <a class="back" href="/internal/">&larr; Internal dashboard</a>
-      <h1 style="margin-top:8px;">Exercise library import</h1>
-    </div>
-    <span class="badge">Internal</span>
-  </div>
-
+    .kv { display:block; }
+{% endblock %}
+{% block content %}
   <div class="section-label">Library now</div>
   <div class="stats" id="stats">
     <div class="stat"><div class="v" data-k="active">{{ status.active }}</div><div class="l">Active exercises</div></div>
@@ -189,7 +159,6 @@
       </tbody>
     </table>
   </div>
-</div>
 <div class="toast" id="toast"></div>
 
 <div class="modal-bg" id="modalBg">
@@ -215,10 +184,12 @@
   </div>
 </div>
 
+{% endblock %}
+{% block scripts %}
 {{ library|json_script:"library-data" }}
 <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-{% load static %}<script src="{% static 'js/exercise3d.js' %}"></script>
+<script src="{% static 'js/exercise3d.js' %}"></script>
 
 <script>
 (() => {
@@ -393,5 +364,4 @@
   });
 })();
 </script>
-</body>
-</html>
+{% endblock %}

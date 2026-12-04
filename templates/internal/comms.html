@@ -1,0 +1,54 @@
+{% extends "internal/base.html" %}
+{% block title %}Email & releases{% endblock %}
+{% block heading %}Email &amp; releases{% endblock %}
+{% block subheading %}<p class="sub">Sending still runs through the Django admin forms; this page is the launchpad and the log.</p>{% endblock %}
+{% block content %}
+<div class="stats-grid">
+  <div class="stat-card"><div class="stat-value">{{ total_users }}</div><div class="stat-label">Active users with email</div></div>
+  <div class="stat-card {% if opted_out_marketing %}warn{% endif %}"><div class="stat-value">{{ opted_out_marketing }}</div><div class="stat-label">Opted out of habit reminders</div></div>
+  <div class="stat-card {% if opted_out_announcements %}warn{% endif %}"><div class="stat-value">{{ opted_out_announcements }}</div><div class="stat-label">Opted out of announcements</div></div>
+  <div class="stat-card ok"><div class="stat-value">{{ prefs_created }}</div><div class="stat-label">Preference records</div></div>
+</div>
+
+<div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+  {% if latest_release %}
+    <div style="display:flex;gap:14px;align-items:center;">
+      <span class="tag gold" style="font-size:12px;padding:5px 10px;">v{{ latest_release.version }}</span>
+      <div><div class="strong">{{ latest_release.title }}</div><div class="dim">{{ latest_release.get_release_type_display }} &middot; {{ latest_release.released_at }}</div></div>
+    </div>
+    <a class="btn primary" href="/admin/main/releaselog/{{ latest_release.id }}/send-announcement/">Announce this release &rarr;</a>
+  {% else %}
+    <span class="dim">No releases logged yet.</span><a class="btn primary" href="/admin/main/releaselog/add/">Create one &rarr;</a>
+  {% endif %}
+</div>
+
+<div class="action-grid">
+  <a class="action-card primary" href="/admin/main/emailpreference/test-reengagement/"><div class="t">Test re-engagement email</div><div class="d">Send a preview to any address using a real user or manual values.</div></a>
+  <a class="action-card" href="/admin/main/releaselog/add/"><div class="t">Create release log</div><div class="d">Add a version entry before announcing it.</div></a>
+  <a class="action-card" href="/admin/main/releaselog/"><div class="t">All releases</div><div class="d">Edit entries, toggle public, or send an announcement.</div></a>
+  <a class="action-card" href="/admin/main/emailpreference/"><div class="t">Email preferences</div><div class="d">Per-user opt-in and opt-out for every email type.</div></a>
+  <a class="action-card" href="/internal/jobs/"><div class="t">Email schedule</div><div class="d">The daily re-engagement job and the rest of the Celery schedule.</div></a>
+  <a class="action-card" href="/admin/main/announcementlog/"><div class="t">Announcement logs</div><div class="d">Every send with its audience and count.</div></a>
+</div>
+
+<div class="card flush">
+  <div style="padding:16px 16px 0;"><h3>Recent announcements</h3></div>
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Subject</th><th>Release</th><th>Audience</th><th class="num">Sent</th><th>By</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for log in recent_announcements %}
+      <tr>
+        <td class="strong">{{ log.subject|truncatechars:60 }}</td>
+        <td class="dim">{% if log.release %}v{{ log.release.version }}{% endif %}</td>
+        <td>{% if log.audience == 'test' %}<span class="tag">test</span>{% else %}<span class="tag gold">{{ log.audience }}</span>{% endif %}</td>
+        <td class="num">{% if log.sent_count == 0 and log.audience == 'all' %}<span class="dim">sending&hellip;</span>{% else %}{{ log.sent_count }}{% endif %}</td>
+        <td class="dim">{{ log.sent_by.username|default:"—" }}</td>
+        <td class="dim">{{ log.sent_at|date:"M j, Y H:i" }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="empty" style="padding-left:12px;">No announcements sent yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

@@ -508,10 +508,18 @@ class Feedback(models.Model):
         ('bug', 'Bug Report'),
         ('feature', 'Feature Request'),
     ]
+    STATUSES = [
+        ('new', 'New'),
+        ('planned', 'Planned'),
+        ('done', 'Done'),
+        ('closed', 'Closed'),
+    ]
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     type = models.CharField(max_length=20, choices=TYPES, default='general')
     subject = models.CharField(max_length=200)
     message = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUSES, default='new', db_index=True)
+    note = models.TextField(blank=True, default='')   # internal triage note, never shown to the user
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

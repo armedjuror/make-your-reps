@@ -1,0 +1,51 @@
+{% extends "internal/base.html" %}
+{% block title %}Growth & retention{% endblock %}
+{% block heading %}Growth &amp; retention{% endblock %}
+{% block content %}
+{% include "internal/_analytics_controls.html" %}
+{% include "internal/_posthog_notice.html" %}
+{% include "internal/_kpis.html" %}
+
+<div class="card">
+  <h3>Active users and signups per day</h3>
+  <p class="hint">"Did something" comes from Postgres and goes back to launch. "Opened" comes from PostHog and starts
+    when analytics.js ships. The gap between them is people who glance at the board and leave.</p>
+  <div class="chart-box"><canvas id="activityChart"></canvas></div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <h3>Activation &mdash; signups in the last {{ a.days }} days</h3>
+    <p class="hint">Where new people drop off on their way to a habit.</p>
+    {% for f in db.funnel %}
+    <div class="funnel-row">
+      <span class="lbl">{{ f.label }}</span>
+      <span class="track"><span class="fill" style="width:{{ f.pct }}%;"></span></span>
+      <span class="val">{{ f.count }} <span style="color:var(--text-mute);font-weight:400;">{{ f.pct }}%</span></span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <h3>Retention by signup week</h3>
+    <p class="hint">% of each weekly cohort who did something in their week N (W0 = first 7 days). Blank = not over yet.</p>
+    <div class="table-wrap">
+    <table class="t cohort">
+      <thead><tr><th>Week of</th><th class="num">Users</th>{% for c in db.cohorts.0.cells %}<th class="num">W{{ forloop.counter0 }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in db.cohorts %}
+        <tr>
+          <td>{{ row.week|date:"M j" }}</td>
+          <td class="num">{{ row.size }}</td>
+          {% for cell in row.cells %}
+            {% if cell is None or not row.size %}<td></td>
+            {% else %}<td class="cell" style="background:rgba(212,175,55,{{ cell|add:12 }}e-2);color:{% if cell > 45 %}#1a1510{% else %}var(--text){% endif %};">{{ cell }}%</td>{% endif %}
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% include "internal/_charts.html" %}{% endblock %}

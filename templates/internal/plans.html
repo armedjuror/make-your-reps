@@ -1,0 +1,64 @@
+{% extends "internal/base.html" %}
+{% block title %}Plans{% endblock %}
+{% block heading %}Plans{% endblock %}
+{% block subheading %}<p class="sub">Who is on what, who is about to lapse, and which limits push people to upgrade. No payment provider is wired yet, so paid plans are set by hand from a user's page.</p>{% endblock %}
+{% block tools %}<a class="chip" href="/admin/squads/userplan/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+{% if not hosted %}<div class="notice">This install has <code>HOSTED=0</code>, so plan limits are <b>not enforced</b> (self-hosted installs are unlimited). Plans still show here.</div>
+{% elif not enforced %}<div class="notice">The <code>plan_limits</code> flag is off, so limits are <b>not enforced</b>. <a href="/internal/flags/">Feature flags &rarr;</a></div>{% endif %}
+
+<div class="stats-grid five">
+  <div class="stat-card"><div class="stat-value">{{ total_users }}</div><div class="stat-label">Active users</div></div>
+  <div class="stat-card ok"><div class="stat-value">{{ paying }}</div><div class="stat-label">Paid, current</div></div>
+  <div class="stat-card"><div class="stat-value">{{ comp }}</div><div class="stat-label">Complimentary</div><div class="stat-sub">paid plan, no end date</div></div>
+  <div class="stat-card {% if grace %}warn{% endif %}"><div class="stat-value">{{ grace }}</div><div class="stat-label">In {{ grace_days }}-day grace</div></div>
+  <div class="stat-card"><div class="stat-value">{{ lapsed }}</div><div class="stat-label">Lapsed</div><div class="stat-sub">stored paid, treated as free</div></div>
+</div>
+
+<div class="two-col">
+  <div class="card flush">
+    <div style="padding:16px 16px 0;"><h3>Plan mix</h3><p class="hint">Effective = what limits apply today, after expiry and grace.</p></div>
+    <table class="t">
+      <thead><tr><th>Plan</th><th class="num">Stored</th><th class="num">Effective</th><th></th></tr></thead>
+      <tbody>{% for r in plan_rows %}<tr><td class="strong">{{ r.plan }}</td><td class="num">{{ r.stored }}</td><td class="num">{{ r.effective }}</td>
+        <td><a class="dim" href="/internal/users/?plan={{ r.plan }}">users &rarr;</a></td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="card flush">
+    <div style="padding:16px 16px 0;"><h3>Upgrade triggers</h3><p class="hint">Limit hits in the last 30 days (<code>limit_blocked</code> events) and the last limit each user is stuck on. This is the pricing signal: which wall people actually walk into.</p></div>
+    <table class="t">
+      <thead><tr><th>Limit</th><th class="num">Hits 30d</th><th class="num">Users 30d</th><th class="num">Standing</th></tr></thead>
+      <tbody>{% for t in triggers %}<tr><td class="mono">{{ t.trigger }}</td><td class="num">{{ t.hits }}</td><td class="num">{{ t.users }}</td><td class="num">{{ t.standing }}</td></tr>
+      {% empty %}<tr><td colspan="4" class="dim">Nobody has hit a limit yet.</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card flush">
+    <div style="padding:16px 16px 0;"><h3>Ending within 14 days</h3></div>
+    <table class="t"><tbody>
+    {% for s in buckets.expiring %}<tr><td><a class="strong" href="/internal/users/{{ s.user_id }}/">{{ s.user.email|default:s.user.username }}</a></td><td><span class="tag gold">{{ s.plan }}</span></td><td class="num dim">{{ s.paid_until|date:"M j" }} ({{ s.paid_until|timeuntil }})</td></tr>
+    {% empty %}<tr><td class="dim">None.</td></tr>{% endfor %}
+    {% for s in buckets.grace %}<tr><td><a class="strong" href="/internal/users/{{ s.user_id }}/">{{ s.user.email|default:s.user.username }}</a></td><td><span class="tag warn">grace</span></td><td class="num dim">ended {{ s.paid_until|date:"M j" }}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  <div class="card flush">
+    <div style="padding:16px 16px 0;"><h3>Complimentary plans</h3></div>
+    <table class="t"><tbody>
+    {% for s in buckets.comp %}<tr><td><a class="strong" href="/internal/users/{{ s.user_id }}/">{{ s.user.email|default:s.user.username }}</a></td><td><span class="tag gold">{{ s.plan }}</span></td><td class="num dim">since {{ s.updated_at|date:"M j" }}</td></tr>
+    {% empty %}<tr><td class="dim">None.</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+</div>
+
+<div class="card flush">
+  <div style="padding:16px 16px 0;"><h3>Limits per plan</h3><p class="hint">From <code>settings.PLAN_LIMITS</code>. &infin; = unlimited. Change them in settings; they're code, not data.</p></div>
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Limit</th>{% for p in plan_names %}<th class="num">{{ p }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in limit_rows %}<tr><td class="mono">{{ r.key }}</td>{% for v in r.values %}<td class="num">{% if v is None %}&infin;{% else %}{{ v }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

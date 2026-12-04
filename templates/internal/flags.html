@@ -1,0 +1,39 @@
+{% extends "internal/base.html" %}
+{% block title %}Feature flags{% endblock %}
+{% block heading %}Feature flags{% endblock %}
+{% block subheading %}<p class="sub">Each build track ships behind a flag. The default comes from the <code>FLAG_&lt;NAME&gt;</code> env var; an override here wins until you reset it. Changes reach every worker within a minute.</p>{% endblock %}
+{% block content %}
+<div class="card flush">
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Flag</th><th>Live</th><th>Env default</th><th>Override</th><th></th></tr></thead>
+    <tbody>
+    {% for f in rows %}
+      <tr>
+        <td><span class="strong mono">{{ f.name }}</span><div class="dim">{{ f.help }}</div></td>
+        <td>{% if f.enabled %}<span class="tag ok">on</span>{% else %}<span class="tag bad">off</span>{% endif %}</td>
+        <td class="dim">{% if f.default %}on{% else %}off{% endif %}</td>
+        <td>{% if f.override is None %}<span class="dim">—</span>{% elif f.override %}<span class="tag gold">forced on</span>{% else %}<span class="tag gold">forced off</span>{% endif %}</td>
+        <td class="num">
+          <form method="post" action="/internal/flags/action/" class="inline">{% csrf_token %}<input type="hidden" name="name" value="{{ f.name }}">
+            {% if f.override is not True %}<button class="btn sm" name="value" value="on" data-confirm="Turn {{ f.name }} ON for everyone?">Force on</button>{% endif %}
+            {% if f.override is not False %}<button class="btn sm danger" name="value" value="off" data-confirm="Turn {{ f.name }} OFF for everyone? Its endpoints start returning 404.">Force off</button>{% endif %}
+            {% if f.override is not None %}<button class="btn sm" name="value" value="default">Reset to default</button>{% endif %}
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<p class="hint">Plan limits only apply on hosted installs (<code>HOSTED</code> is {% if hosted %}on{% else %}<b>off</b>{% endif %} here).</p>
+
+<div class="card flush">
+  <div style="padding:16px 16px 0;"><h3>Recent changes</h3></div>
+  <table class="t"><tbody>
+  {% for x in history %}<tr><td class="mono">{{ x.target|cut:"flag:" }}</td><td>{{ x.action|cut:"flag." }}</td><td class="dim">{% if x.detail.before %}on{% else %}off{% endif %} &rarr; {% if x.detail.after %}on{% else %}off{% endif %}</td><td class="dim">{{ x.actor.username|default:"—" }}</td><td class="num dim">{{ x.at|date:"M j, H:i" }}</td></tr>
+  {% empty %}<tr><td class="dim">No changes from the console yet.</td></tr>{% endfor %}
+  </tbody></table>
+</div>
+{% endblock %}

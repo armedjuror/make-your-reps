@@ -1,0 +1,45 @@
+{% extends "internal/base.html" %}
+{% block title %}Reports{% endblock %}
+{% block heading %}Reports{% endblock %}
+{% block subheading %}<p class="sub">Users, squads and public challenges people reported. Act on the target first, then close the report.</p>{% endblock %}
+{% block tools %}<a class="chip" href="/admin/squads/report/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<div class="controls">
+  {% for key, n in status_rows %}<a class="chip {% if status == key %}on{% endif %}" href="?status={{ key }}">{{ key|capfirst }} <span class="n">{{ n }}</span></a>{% endfor %}
+  <a class="chip {% if status == 'all' %}on{% endif %}" href="?status=all">All</a>
+</div>
+<div class="card flush">
+  {% for r, t, repeat in rows %}
+    <div class="list-item">
+      <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;">
+        <div style="flex:1;min-width:260px;">
+          <div><span class="tag {% if r.status == 'open' %}bad{% elif r.status == 'actioned' %}ok{% endif %}">{{ r.status }}</span>
+            <span class="tag">{{ r.target_type }}</span>
+            {% if t.url %}<a class="strong" href="{{ t.url }}">{{ t.label }}</a>{% else %}<span class="strong">{{ t.label }}</span> <span class="dim">(gone)</span>{% endif %}
+            {% if repeat > 1 %}<span class="tag warn">{{ repeat }} open reports</span>{% endif %}</div>
+          <p style="font-size:13px;color:var(--text-mid);line-height:1.55;margin:8px 0;white-space:pre-wrap;">{{ r.reason }}</p>
+          <div class="dim">#{{ r.id }} &middot; by {% if r.reporter %}<a href="/internal/users/{{ r.reporter_id }}/">{{ r.reporter.email|default:r.reporter.username }}</a>{% else %}deleted user{% endif %} &middot; {{ r.created_at|date:"M j, Y H:i" }}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          {% if t.user %}
+            <a class="btn sm" href="/internal/users/{{ t.user.id }}/">Open user</a>
+          {% elif t.board and t.board.status == 'active' %}
+            <form method="post" action="/internal/squads/action/">{% csrf_token %}<input type="hidden" name="board_id" value="{{ t.board.id }}">
+              <button class="btn sm danger" name="op" value="archive" data-confirm="Archive this squad? It becomes read-only for every member.">Archive squad</button></form>
+          {% elif t.challenge and not t.challenge.ended %}
+            <form method="post" action="/internal/squads/action/" class="inline">{% csrf_token %}<input type="hidden" name="challenge_id" value="{{ t.challenge.id }}">
+              {% if t.challenge.visibility != 'squad' %}<button class="btn sm" name="op" value="unlist_challenge" data-confirm="Unlist this challenge?">Unlist</button>{% endif %}
+              <button class="btn sm danger" name="op" value="end_challenge" data-confirm="End this challenge now?">End</button></form>
+          {% endif %}
+          <form method="post" action="/internal/inbox/reports/{{ r.id }}/action/" class="inline">{% csrf_token %}
+            {% if r.status != 'actioned' %}<button class="btn sm primary" name="status" value="actioned">Actioned</button>{% endif %}
+            {% if r.status != 'dismissed' %}<button class="btn sm" name="status" value="dismissed">Dismiss</button>{% endif %}
+            {% if r.status != 'open' %}<button class="btn sm" name="status" value="open">Reopen</button>{% endif %}
+          </form>
+        </div>
+      </div>
+    </div>
+  {% empty %}<div class="list-item dim">No {{ status }} reports.</div>{% endfor %}
+  {% include "internal/_pager.html" %}
+</div>
+{% endblock %}

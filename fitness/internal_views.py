@@ -12,6 +12,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from console.access import superuser_required
 from fitness.inbox import BundleError, import_inbox, log_import, read_import_log, unpack_bundle
 from fitness.library import asset_root, library_fixture, static_asset_root
 from fitness.models import Exercise
@@ -97,13 +98,14 @@ def _run(inbox, dry_run, keep_missing):
 
 
 @require_GET
+@superuser_required
 def exercise_import_page(request):
-    if not _superuser(request):
-        return HttpResponseForbidden()
+    from console.nav import context as nav_context
     return render(request, 'internal/exercises.html', {
         'status': library_status(),
         'log': read_import_log(asset_root())[:10],
         'library': library_rows(),
+        **nav_context(request, 'exercises'),
     })
 
 

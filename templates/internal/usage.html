@@ -1,0 +1,87 @@
+{% extends "internal/base.html" %}
+{% block title %}Usage{% endblock %}
+{% block heading %}Usage{% endblock %}
+{% block subheading %}<p class="sub">Where time goes and what gets clicked. From PostHog, last {{ a.days }} days.</p>{% endblock %}
+{% block content %}
+{% include "internal/_analytics_controls.html" %}
+{% include "internal/_posthog_notice.html" %}
+{% if ph %}
+<div class="two-col">
+  <div class="card">
+    <h3>Time per pane and modal</h3>
+    <p class="hint">Visible, non-idle time only (stops after 2 min without input). {{ ph.minutes_30d }} min total in the last 30 days.</p>
+    <div class="chart-box" style="height:{% if chart.views|length > 8 %}360{% else %}260{% endif %}px;"><canvas id="viewsChart"></canvas></div>
+  </div>
+  <div class="card">
+    <h3>Clients</h3>
+    <p class="hint">Who opens the app where (from app_opened, one per 30-min session).</p>
+    <table class="t">
+      <thead><tr><th>Client</th><th class="num">Users</th><th class="num">Sessions</th></tr></thead>
+      <tbody>
+      {% for c in ph.clients %}<tr><td>{{ c.client }}</td><td class="num">{{ c.users }}</td><td class="num">{{ c.opens }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="dim">No opens recorded yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <h3 style="margin-top:20px;">Feature events</h3>
+    <p class="hint">Server-side events, counted the same from every client.</p>
+    <div class="scroll" style="max-height:220px;">
+    <table class="t">
+      <thead><tr><th>Event</th><th class="num">Users</th><th class="num">Count</th></tr></thead>
+      <tbody>
+      {% for e in ph.feature_events %}<tr><td>{{ e.event }}</td><td class="num">{{ e.users }}</td><td class="num">{{ e.count }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="dim">None yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+
+<div class="card flush">
+  <div style="padding:16px 16px 0;"><h3>Pane and modal detail</h3></div>
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>View</th><th></th><th class="num">Users</th><th class="num">Visits</th><th class="num">Minutes</th><th class="num">Share</th><th class="num">Min / user</th><th class="num">Median visit</th></tr></thead>
+    <tbody>
+    {% for v in ph.views %}
+      <tr><td class="strong">{{ v.view }}</td><td><span class="tag">{{ v.kind }}</span></td>
+        <td class="num">{{ v.users }}</td><td class="num">{{ v.visits }}</td><td class="num">{{ v.minutes }}</td>
+        <td class="num">{{ v.share }}%</td><td class="num">{{ v.per_user_min }}</td><td class="num">{{ v.median_s }}s</td></tr>
+    {% empty %}<tr><td colspan="8" class="dim">No view time recorded yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<p class="section-label">Controls &mdash; what gets clicked</p>
+<div class="two-col">
+  <div class="card">
+    <h3>Most used</h3>
+    <div class="scroll">
+    <table class="t">
+      <thead><tr><th>Control</th><th class="num">Clicks</th><th class="num">Users</th></tr></thead>
+      <tbody>
+      {% for c in ph.top_clicks %}<tr><td><code>{{ c.action }}</code> <span class="dim">{{ c.seen_on }}</span></td><td class="num">{{ c.count }}</td><td class="num">{{ c.users }}</td></tr>
+      {% empty %}<tr><td colspan="3" class="dim">No clicks recorded yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Barely or never used</h3>
+    <p class="hint">Clicked 3 times or fewer, then handlers in the board template nobody has clicked in this window.</p>
+    <div class="scroll">
+    <table class="t">
+      <tbody>
+      {% for c in ph.rare_clicks %}<tr><td><code>{{ c.action }}</code></td><td class="num">{{ c.count }}</td><td class="num">{{ c.users }} users</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if ph.never_clicked %}
+    <h3 style="margin:16px 0 8px;">Never clicked ({{ ph.never_clicked|length }})</h3>
+    <div class="pill-list">{% for h in ph.never_clicked %}<span>{{ h }}</span>{% endfor %}</div>
+    {% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% if ph %}{% include "internal/_charts.html" %}{% endif %}{% endblock %}

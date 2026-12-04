@@ -1,0 +1,29 @@
+<div class="stats-grid six">
+  <div class="stat-card">
+    <div class="stat-value">{{ db.total_users }}</div>
+    <div class="stat-label">Users</div>
+    <div class="stat-sub">{{ db.signups_google }} Google &middot; {{ db.signups_email }} email</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ db.signups_7d }}</div>
+    <div class="stat-label">New in 7 days</div>
+    <div class="stat-sub">{{ db.signups_today }} today &middot; {{ db.signups_30d }} in 30d</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ db.dau }}{% if ph %}<small> / {{ ph.dau }}</small>{% endif %}</div>
+    <div class="stat-label">DAU &mdash; did{% if ph %} / opened{% endif %}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ db.wau }}{% if ph %}<small> / {{ ph.wau }}</small>{% endif %}</div>
+    <div class="stat-label">WAU &mdash; did{% if ph %} / opened{% endif %}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ db.mau }}{% if ph %}<small> / {{ ph.mau }}</small>{% endif %}</div>
+    <div class="stat-label">MAU &mdash; did{% if ph %} / opened{% endif %}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ db.stickiness }}%</div>
+    <div class="stat-label">Stickiness (DAU/MAU)</div>
+    {% if ph %}<div class="stat-sub">{{ ph.minutes_per_user }} min / user / 30d</div>{% endif %}
+  </div>
+</div>

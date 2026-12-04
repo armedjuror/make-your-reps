@@ -38,6 +38,7 @@ def sw_view(request):
 urlpatterns = [
     path('sw.js', sw_view, name='sw'),
     path('admin/', admin.site.urls),
+    path('internal/', include('console.urls')),
     path('accounts/', include('allauth.urls')),
     path('board/', include('board.urls')),
     path('squads/api/', include(squads_api)),

@@ -156,22 +156,37 @@ class DashboardViewTests(TestCase):
         return [['habit_logged', 3, 40]]
 
     def test_requires_superuser(self):
+        res = self.client.get('/internal/')
+        self.assertEqual(res.status_code, 302)
+        self.assertTrue(res['Location'].startswith('/admin/login/?next='))
+        self.client.force_login(_user('plain', 1))
         self.assertEqual(self.client.get('/internal/').status_code, 403)
 
     def test_renders_with_posthog(self):
         self.client.force_login(self.admin)
         with mock.patch.object(internal_metrics, '_hogql', side_effect=self.fake_hogql) as q:
-            res = self.client.get('/internal/?days=90')
+            res = self.client.get('/internal/analytics/usage/?days=90')
+            adoption = self.client.get('/internal/analytics/adoption/?days=90')
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(q.call_count, 6)
+        self.assertEqual(q.call_count, 6)   # second page is served from cache
         html = res.content.decode()
-        for text in ('Feature adoption', 'pane:home', 'Habits.showHabitModal', 'Never clicked', 'extension'):
+        for text in ('pane:home', 'Habits.showHabitModal', 'Never clicked', 'extension'):
             self.assertIn(text, html)
+        self.assertContains(adoption, 'Feature adoption')
+        self.assertContains(adoption, 'Focus mode')
         self.assertIn("NOT IN ('", q.call_args_list[0].args[0])   # staff excluded in HogQL too
 
     def test_posthog_failure_degrades(self):
         self.client.force_login(self.admin)
         with mock.patch.object(internal_metrics, '_hogql', side_effect=RuntimeError('boom')):
-            res = self.client.get('/internal/')
+            res = self.client.get('/internal/analytics/usage/')
+            adoption = self.client.get('/internal/analytics/adoption/')
         self.assertContains(res, 'PostHog query failed')
-        self.assertContains(res, 'Feature adoption')
+        self.assertContains(adoption, 'Feature adoption')
+
+
+class ManifestTests(TestCase):
+    def test_manifest_is_the_real_app(self):
+        data = self.client.get('/manifest.json').json()
+        self.assertEqual(data['name'], 'Make Your Reps')
+        self.assertEqual(data['start_url'], '/board/')

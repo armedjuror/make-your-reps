@@ -1,0 +1,7 @@
+{% if page.paginator.num_pages > 1 %}
+<div class="pager">
+  <span>{{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span>
+  {% if page.has_previous %}<a class="btn sm" href="?{% if query %}{{ query }}&{% endif %}page={{ page.previous_page_number }}">&larr; Prev</a>{% endif %}
+  {% if page.has_next %}<a class="btn sm" href="?{% if query %}{{ query }}&{% endif %}page={{ page.next_page_number }}">Next &rarr;</a>{% endif %}
+</div>
+{% endif %}

@@ -1,0 +1,9 @@
+{% if not a.posthog_configured %}
+<div class="notice">
+  PostHog isn't connected, so only the Postgres numbers show (what people <em>did</em>). To add opens, time per pane
+  and control usage, set <code>POSTHOG_API_KEY</code> + <code>POSTHOG_HOST</code> (to send) and
+  <code>POSTHOG_PERSONAL_API_KEY</code> + <code>POSTHOG_PROJECT_ID</code> + <code>POSTHOG_APP_HOST</code> (to read here).
+</div>
+{% elif a.posthog_error %}
+<div class="notice err">PostHog query failed, so the PostHog sections are hidden: <code>{{ a.posthog_error }}</code></div>
+{% endif %}

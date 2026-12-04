@@ -1,0 +1,35 @@
+{% extends "internal/base.html" %}
+{% block title %}Jobs{% endblock %}
+{% block heading %}Jobs{% endblock %}
+{% block subheading %}<p class="sub">Celery beat schedule plus what the workers reported back. <b>Overdue</b> = beat should have dispatched it by now (beat is down). <b>No report</b> = no worker has reported a success since this page shipped.</p>{% endblock %}
+{% block tools %}<a class="chip" href="/admin/django_celery_beat/periodictask/">Django admin &nearr;</a>{% endblock %}
+{% block content %}
+<div class="controls">
+  {% for state, n in states %}<span class="chip">{{ state }} <span class="n">{{ n }}</span></span>{% endfor %}
+</div>
+<div class="card flush">
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Job</th><th>State</th><th>Schedule</th><th>Last dispatched</th><th>Last success</th><th>Last failure</th><th class="num">Runs</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><span class="strong">{{ r.name }}</span>{% if r.name != r.task %}<div class="dim mono">{{ r.task }}</div>{% endif %}</td>
+        <td>{% if r.state == 'ok' %}<span class="tag ok">ok</span>{% elif r.state == 'failing' %}<span class="tag bad">failing</span>{% elif r.state == 'overdue' %}<span class="tag bad">overdue</span>{% elif r.state == 'never' %}<span class="tag warn">no report</span>{% else %}<span class="tag thin">{{ r.state }}</span>{% endif %}</td>
+        <td class="dim">{{ r.schedule }}</td>
+        <td class="dim">{% if r.dispatched_at %}{{ r.dispatched_at|timesince }} ago{% else %}—{% endif %}</td>
+        <td class="dim">{% if r.last_success_at %}{{ r.last_success_at|timesince }} ago{% if r.runtime_ms is not None %} <span>({{ r.runtime_ms }} ms)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td>{% if r.last_failure_at %}<details><summary class="dim">{{ r.last_failure_at|timesince }} ago</summary><pre class="block">{{ r.last_error }}</pre></details>{% else %}<span class="dim">—</span>{% endif %}</td>
+        <td class="num">{{ r.runs }}{% if r.failures %}<span class="dim"> / {{ r.failures }} failed</span>{% endif %}</td>
+        <td class="num">{% if r.pt_id %}
+          <form method="post" action="/internal/jobs/action/" class="inline">{% csrf_token %}<input type="hidden" name="pt_id" value="{{ r.pt_id }}">
+            <button class="btn sm" name="op" value="run" data-confirm="Queue {{ r.task }} now?">Run now</button>
+            {% if r.enabled %}<button class="btn sm danger" name="op" value="disable" data-confirm="Disable this schedule?">Disable</button>{% else %}<button class="btn sm" name="op" value="enable">Enable</button>{% endif %}
+          </form>{% endif %}</td>
+      </tr>
+    {% empty %}<tr><td colspan="8" class="empty" style="padding-left:12px;">No schedule found. Is django_celery_beat migrated and beat running?</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

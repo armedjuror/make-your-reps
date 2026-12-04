@@ -1,0 +1,80 @@
+{% extends "internal/base.html" %}
+{% block title %}Squads & challenges{% endblock %}
+{% block heading %}Squads &amp; challenges{% endblock %}
+{% block tools %}<a class="chip" href="/admin/squads/board/">Boards &nearr;</a><a class="chip" href="/admin/squads/challenge/">Challenges &nearr;</a>{% endblock %}
+{% block content %}
+<div class="stats-grid six">
+  <div class="stat-card"><div class="stat-value">{{ stats.squads }}</div><div class="stat-label">Active squads</div><div class="stat-sub">{{ stats.squads_archived }} archived / read-only</div></div>
+  <div class="stat-card"><div class="stat-value">{{ stats.members }}</div><div class="stat-label">People in a squad</div></div>
+  <div class="stat-card"><div class="stat-value">{{ stats.avg_size }}</div><div class="stat-label">Avg squad size</div></div>
+  <div class="stat-card {% if stats.solo %}warn{% endif %}"><div class="stat-value">{{ stats.solo }}</div><div class="stat-label">Solo squads</div><div class="stat-sub">nobody joined yet</div></div>
+  <div class="stat-card"><div class="stat-value">{{ stats.challenges_live }}</div><div class="stat-label">Live challenges</div><div class="stat-sub">{{ stats.challenges_public }} public</div></div>
+  <div class="stat-card"><div class="stat-value">{{ stats.participants }}</div><div class="stat-label">Challenge participants</div></div>
+</div>
+
+<p class="section-label">Squads</p>
+<form class="filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Name, owner email or id">
+  <select name="status"><option value="">Any status</option>
+    <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+    <option value="archived" {% if status == 'archived' %}selected{% endif %}>Archived</option>
+    <option value="read_only" {% if status == 'read_only' %}selected{% endif %}>Read-only (downgrade)</option>
+  </select>
+  <button class="btn primary" type="submit">Filter</button>
+</form>
+<div class="card flush">
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Squad</th><th>Owner</th><th class="num">Members</th><th>Template</th><th>Status</th><th>Created</th><th></th></tr></thead>
+    <tbody>
+    {% for b in boards %}
+      <tr>
+        <td class="strong">{{ b.emoji }} {{ b.name|default:"(unnamed)" }} <span class="dim">#{{ b.id }}</span></td>
+        <td><a href="/internal/users/{{ b.owner_id }}/">{{ b.owner.email|default:b.owner.username }}</a></td>
+        <td class="num">{{ b.members }}</td>
+        <td class="dim">{{ b.template }}</td>
+        <td>{% if b.status == 'active' %}<span class="tag ok">active</span>{% else %}<span class="tag warn">{{ b.status }}</span>{% endif %}</td>
+        <td class="dim">{{ b.created_at|date:"M j, Y" }}</td>
+        <td class="num">
+          <form method="post" action="/internal/squads/action/" class="inline">{% csrf_token %}<input type="hidden" name="board_id" value="{{ b.id }}">
+            {% if b.status == 'active' %}<button class="btn sm danger" name="op" value="archive" data-confirm="Archive this squad? It becomes read-only for every member.">Archive</button>
+            {% else %}<button class="btn sm" name="op" value="activate">Reactivate</button>{% endif %}
+          </form>
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="empty" style="padding-left:12px;">No squads.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% with page=boards %}{% include "internal/_pager.html" %}{% endwith %}
+</div>
+
+<p class="section-label">Challenges</p>
+<div class="card flush">
+  <div class="table-wrap">
+  <table class="t">
+    <thead><tr><th>Challenge</th><th>Host</th><th>Visibility</th><th class="num">People</th><th>Dates</th><th>State</th><th></th></tr></thead>
+    <tbody>
+    {% for c in challenges %}
+      <tr id="challenge-{{ c.id }}">
+        <td class="strong">{{ c.title }} <span class="dim">{{ c.kind }}</span></td>
+        <td>{% if c.host %}<a href="/internal/users/{{ c.host_id }}/">{{ c.host.email|default:c.host.username }}</a>{% else %}<span class="dim">—</span>{% endif %}</td>
+        <td><span class="tag {% if c.visibility == 'public' %}gold{% endif %}">{{ c.visibility }}</span></td>
+        <td class="num">{{ c.people }}{% if c.participant_cap %}<span class="dim"> / {{ c.participant_cap }}</span>{% endif %}</td>
+        <td class="dim">{{ c.start_date|date:"M j" }} – {{ c.end_date|date:"M j, Y" }}</td>
+        <td>{% if c.ended %}<span class="tag thin">ended</span>{% elif c.start_date > today %}<span class="tag">upcoming</span>{% elif c.end_date < today %}<span class="tag warn">past end</span>{% else %}<span class="tag ok">live</span>{% endif %}</td>
+        <td class="num">
+          {% if not c.ended %}
+          <form method="post" action="/internal/squads/action/" class="inline">{% csrf_token %}<input type="hidden" name="challenge_id" value="{{ c.id }}">
+            {% if c.visibility != 'squad' %}<button class="btn sm" name="op" value="unlist_challenge" data-confirm="Make this challenge squad-only? Its link and Discover listing stop working.">Unlist</button>{% endif %}
+            <button class="btn sm danger" name="op" value="end_challenge" data-confirm="End this challenge now?">End</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}<tr><td colspan="7" class="empty" style="padding-left:12px;">No challenges.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'squads',
     'fitness',
     'focus',
+    'console',
 ]
 
 MIDDLEWARE = [
