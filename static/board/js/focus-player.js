@@ -815,10 +815,43 @@ const FocusPlayer = {
             </div>
             ${(sm.prs || []).length ? `<div class="fp-end-sec"><h6><i class="fas fa-trophy"></i> Personal records</h6><ul>${sm.prs.map(p => `<li>${this.esc(p)}</li>`).join('')}</ul></div>` : ''}
             ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}
+            ${this.stickersNewHtml(sm.stickers_new)}
+            <div class="fp-end-share">${this.stravaButton(s)}
+                <button type="button" class="btn btn-paper" data-fp="poster-workout"><i class="fas fa-image me-1"></i>Make poster</button></div>
             <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
         </div>`;
         if (!partial) { this.cue('chime'); this.speak('Workout done. Great work.'); }
+        this._ended = s;
         this.data = null;
+    },
+
+    stickersNewHtml(keys) {
+        if (!keys || !keys.length || typeof ActivityPoster === 'undefined') return '';
+        return `<div class="fp-stickers-new">${keys.map(k => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(ActivityPoster.art[k] || '')}"><span>New sticker: <b>${this.esc(ActivityPoster.stickerName(k))}</b></span>`).join('')}</div>`;
+    },
+
+    stravaButton(s) {
+        const st = s.strava || {};
+        if (!st.connected) return '';
+        if (st.activity_id) return `<a class="btn btn-paper" href="https://www.strava.com/activities/${encodeURIComponent(st.activity_id)}" target="_blank" rel="noopener"><i class="fab fa-strava me-1"></i>View on Strava</a>`;
+        if (st.always && s.status === 'completed') return `<span class="fp-muted small"><i class="fab fa-strava me-1"></i>Saving to Strava…</span>`;
+        return `<button type="button" class="btn btn-paper" data-fp="strava" data-id="${s.id}"><i class="fab fa-strava me-1"></i>Save to Strava</button>`;
+    },
+
+    async saveToStrava(btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fab fa-strava me-1"></i>Saving…';
+        const res = await apiClient.post(`board/api/integrations/strava/workouts/${btn.dataset.id}/`, {});
+        if (res.status === 'success') {
+            const a = document.createElement('a');
+            a.className = 'btn btn-paper'; a.target = '_blank'; a.rel = 'noopener'; a.href = res.data.url;
+            a.innerHTML = '<i class="fab fa-strava me-1"></i>View on Strava';
+            btn.replaceWith(a);
+        } else {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fab fa-strava me-1"></i>Save to Strava';
+            this.toast(res.error || 'Could not save to Strava');
+        }
     },
 
     focusEnd(s) {
@@ -834,6 +867,8 @@ const FocusPlayer = {
                 ${s.parked ? `<div><b>${s.parked}</b><span>parked</span></div>` : ''}
                 ${s.xp ? `<div><b>+${s.xp}</b><span>XP</span></div>` : ''}
             </div>
+            ${this.stickersNewHtml(s.stickers_new)}
+            ${s.focus_minutes ? `<div class="fp-end-share"><button type="button" class="btn btn-paper" data-fp="poster-focus"><i class="fas fa-image me-1"></i>Make poster</button></div>` : ''}
             ${linked ? `<div class="form-check fp-tick"><input class="form-check-input" type="checkbox" id="fp-tick" checked><label class="form-check-label" for="fp-tick">Mark &ldquo;${this.esc(s.title)}&rdquo; done</label></div>` : ''}
             <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-focus" data-id="${s.id}">Done</button></div>
         </div>`;
@@ -1068,6 +1103,9 @@ const FocusPlayer = {
                 return this.hide();
             case 'end': return this.finish('end');
             case 'done-close': return this.hide();
+            case 'strava': return this.saveToStrava(b);
+            case 'poster-workout': return this._ended && typeof ActivityPoster !== 'undefined' && ActivityPoster.openWorkout(this._ended);
+            case 'poster-focus': return this._focusEnded && typeof ActivityPoster !== 'undefined' && ActivityPoster.openFocus(this._focusEnded);
             case 'park': return this.sheet(`<h5>Park a thought</h5><p class="fp-muted">It goes to your todos. Back to focus.</p>
                 <input type="text" class="form-control" data-fp-f="thought" maxlength="200" placeholder="Call the bank about the card">
                 <div class="fp-sheet-actions"><button type="button" class="btn btn-paper" data-fp="close-sheet">Cancel</button>

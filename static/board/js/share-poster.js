@@ -582,5 +582,10 @@ const SharePoster = (() => {
         return () => { alive = false; cancelAnimationFrame(raf); };
     }
 
-    return { open, celebrate, themes: THEMES, buildUrl };
+    // Drawing helpers shared with activity-poster.js (workout and focus posters)
+    const internal = { rr, wrap, ellipsize, fitBlock, drawBackground, drawFrame, drawBadge, resolveIcon, loadFonts,
+                       rgba, el, shareText, SITE, BRAND, TAGLINE, FORMATS, isOpen: () => sheetOpen,
+                       setOpen: (v) => { sheetOpen = v; if (!v) setTimeout(pump, 300); } };
+
+    return { open, celebrate, themes: THEMES, buildUrl, internal };
 })();

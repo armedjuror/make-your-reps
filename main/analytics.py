@@ -95,6 +95,8 @@ def detect_client(request):
     explicit = (request.META.get('HTTP_X_MYR_CLIENT') or '').lower()
     if explicit in CLIENTS:
         return explicit
+    if request.path.rstrip('/') == '/mcp':
+        return 'mcp'
     origin = request.META.get('HTTP_ORIGIN', '')
     if origin.startswith('chrome-extension://'):
         return 'extension'

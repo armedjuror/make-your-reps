@@ -252,6 +252,24 @@ function createHabitElement(habitEl){
     const habitName = document.createElement('div');
     habitName.className = 'habit-name';
     habitName.innerHTML = `I will<h5>${habitEl.habit}</h5><h6>${habitEl.detail}</h6>so that I can become<h6>${habitEl.identity}</h6>`;
+    if (habitEl.status === 'paused') {
+        // Paused (e.g. by an AI change you approved): off the timeline and streaks until resumed
+        habitRow.classList.add('habit-paused');
+        const tag = document.createElement('div');
+        tag.className = 'habit-paused-tag';
+        tag.innerHTML = '<i class="fas fa-pause"></i> Paused ';
+        const resume = document.createElement('button');
+        resume.type = 'button';
+        resume.className = 'btn btn-link btn-sm p-0';
+        resume.textContent = 'Resume';
+        resume.addEventListener('click', async () => {
+            const res = await apiClient.patch(`board/api/habits/${habitEl.id}/`, { status: 'active' });
+            if (res.status === 'success') { habitRow.classList.remove('habit-paused'); tag.remove(); }
+            else showError(res.error || 'Could not resume');
+        });
+        tag.appendChild(resume);
+        habitName.appendChild(tag);
+    }
 
     // Create habit days container
     const habitDays = document.createElement('div');

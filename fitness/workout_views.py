@@ -43,7 +43,15 @@ def session_json(s):
             'started_at': s.started_at.isoformat(), 'ended_at': s.ended_at.isoformat() if s.ended_at else None,
             'paused': bool(s.paused_at), 'paused_at': s.paused_at.isoformat() if s.paused_at else None,
             'now': timezone.now().isoformat(), 'state': s.state, 'est_seconds': s.est_seconds,
-            'est_kcal': s.est_kcal, 'xp': s.xp, 'summary': s.summary}
+            'est_kcal': s.est_kcal, 'xp': s.xp, 'summary': s.summary, 'strava': strava_state(s)}
+
+
+def strava_state(s):
+    """What the end screen needs for "Save to Strava"."""
+    from integrations.models import StravaConnection
+    conn = StravaConnection.objects.filter(user_id=s.user_id).first()
+    return {'connected': bool(conn), 'always': bool(conn and conn.always_upload),
+            'activity_id': s.strava_activity_id}
 
 
 def _own(user_id, pk):

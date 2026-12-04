@@ -297,6 +297,15 @@ def check_and_award_achievements(user_id):
     if focus_streak_days >= 7:
         unlock('focus_streak_7')
 
+    # ── Fitness: personal records from the workout player become achievements ──
+    from fitness.models import WorkoutSession
+    pr_count = sum(len((summary or {}).get('prs') or []) for summary in
+                   WorkoutSession.objects.filter(user_id=user_id).exclude(summary={}).values_list('summary', flat=True))
+    if pr_count >= 1:
+        unlock('first_pr')
+    if pr_count >= 10:
+        unlock('prs_10')
+
     # ── Social ──
     if Friend.objects.filter(user_id=user_id).exists():
         unlock('first_friend')

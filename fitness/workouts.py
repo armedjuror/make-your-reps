@@ -466,7 +466,14 @@ def finish_session(session, mode='finish', now=None, duration_seconds=None):
         award_points(session.user_id, 'xp', multiplier=session.xp)
         _tick_finish(session, True)
         _notify_partners(session)
+        from integrations.hooks import after_workout
+        transaction.on_commit(lambda: after_workout(session))
     session.summary['streak'] = session.habit.current_streak if session.habit_id else 0
+    from fitness.stickers import evaluate as evaluate_stickers
+    session.summary['stickers_new'] = evaluate_stickers(session.user_id)
+    if session.summary.get('prs') and completed:
+        from board.gamification import check_and_award_achievements
+        check_and_award_achievements(session.user_id)
     session.save(update_fields=['summary'])
     return session
 

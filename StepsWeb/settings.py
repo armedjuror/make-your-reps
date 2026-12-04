@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     'squads',
     'fitness',
     'focus',
+    'integrations',
 ]
 
 MIDDLEWARE = [
@@ -326,3 +327,14 @@ CELERY_BEAT_SCHEDULE.update({
     # 20:00 at-risk alerts, weekly recap, focus reminders, queued pushes after quiet hours
     'squads-periodic': {'task': 'squads.tasks.periodic', 'schedule': crontab(minute='*/5')},
 })
+
+# ── Strava (PRD "Strava integration") ──
+STRAVA_CLIENT_ID = os.environ.get('STRAVA_CLIENT_ID', '')
+STRAVA_CLIENT_SECRET = os.environ.get('STRAVA_CLIENT_SECRET', '')
+STRAVA_REDIRECT_URI = os.environ.get('STRAVA_REDIRECT_URI', 'https://makeyourreps.com/integrations/strava/callback/')
+STRAVA_VERIFY_TOKEN = os.environ.get('STRAVA_VERIFY_TOKEN', '')        # webhook subscription handshake
+STRAVA_SUBSCRIPTION_ID = os.environ.get('STRAVA_SUBSCRIPTION_ID', '')  # set after `manage.py strava_webhook create`
+# Strava apps start in single-player mode (1), self-upgrade to 10, then need Strava's capacity review
+STRAVA_ATHLETE_CAP = int(os.environ.get('STRAVA_ATHLETE_CAP', '1'))
+# Fernet key for third-party tokens at rest; derived from SECRET_KEY when unset
+INTEGRATIONS_TOKEN_KEY = os.environ.get('INTEGRATIONS_TOKEN_KEY', '')

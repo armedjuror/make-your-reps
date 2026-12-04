@@ -21,6 +21,7 @@ from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import path, include
 
+from integrations.urls import public as integrations_public
 from squads.urls import api as squads_api, public as squads_public
 
 
@@ -42,6 +43,7 @@ urlpatterns = [
     path('board/', include('board.urls')),
     path('squads/api/', include(squads_api)),
     *squads_public,
+    *integrations_public,
     path('', include('main.urls')),
     path('login/', include('main.urls')),
 ]

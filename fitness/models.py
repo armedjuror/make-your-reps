@@ -259,3 +259,14 @@ class FitnessTick(models.Model):
 
     class Meta:
         unique_together = ('user', 'date', 'key')
+
+
+class StickerUnlock(models.Model):
+    """A poster sticker the user has unlocked (PRD "Stickers": unlocked, not bought)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='stickers')
+    key = models.CharField(max_length=24)          # first_rep / week_one / band_upgrade / deep_work / early_bird / phase_cleared
+    unlocked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'key')
+        ordering = ['unlocked_at']
