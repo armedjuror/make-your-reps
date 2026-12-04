@@ -77,7 +77,9 @@ class FocusActionView(APIView):
                 fs.distracted(s)
             elif action == 'finish':
                 fs.finish(s, tick=bool(request.data.get('tick')))
-                return ok({**focus_json(s), 'gamification': getattr(s, 'gamification', None)})
+                from fitness.stickers import evaluate as evaluate_stickers
+                return ok({**focus_json(s), 'gamification': getattr(s, 'gamification', None),
+                           'stickers_new': evaluate_stickers(user_id)})
             elif action == 'tick':
                 fs.tick_linked(s)
             else:

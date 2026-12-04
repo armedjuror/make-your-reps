@@ -322,3 +322,12 @@ class OnboardingView(APIView):
         except AnswerError as e:
             return fail(str(e))
         return ok(out)
+
+
+class StickersView(APIView):
+    """GET: the six poster stickers with their unlock state (rules re-checked on read)."""
+
+    @auth
+    def get(self, request, user_id):
+        from fitness.stickers import listing
+        return ok(listing(user_id))

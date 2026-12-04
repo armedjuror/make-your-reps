@@ -1,0 +1,32 @@
+{% extends 'squads/base.html' %}
+{% block title %}Connect {{ client.name }} · Make Your Reps{% endblock %}
+{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="sq-card mcp-consent" style="max-width:520px;margin:24px auto;">
+    <h1 class="h4 mb-2"><i class="fas fa-plug me-2"></i>Connect {{ client.name }}</h1>
+    <p class="text-brown mb-3">
+        <strong>{{ client.name }}</strong> wants to use your Make Your Reps account
+        {% if email %}(<span>{{ email }}</span>){% endif %}.
+    </p>
+    <h2 class="h6">It will be able to</h2>
+    <ul class="mb-3">
+        <li>Read your habits, todos, routine, trackers, workouts and focus sessions (private items stay hidden; journals are never shared)</li>
+        <li>Read your fitness profile and plan</li>
+        <li>Propose changes to todos, habits, routine blocks and your fitness plan</li>
+    </ul>
+    <h2 class="h6">It will not be able to</h2>
+    <ul class="mb-3">
+        <li>Change anything without you saying yes to a summary in the chat</li>
+        <li>Log habits, trackers or workouts for you</li>
+        <li>See your Strava data</li>
+    </ul>
+    <p class="small text-brown">Every change it applies is listed in Settings → Integrations → AI changes, with Undo for 7 days.
+        You can disconnect it there at any time. After approving you go back to <strong>{{ redirect_host }}</strong>.</p>
+    <form method="post" action="/oauth/authorize" class="d-flex gap-2 mt-3">
+        {% csrf_token %}
+        {% for k, v in params.items %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+        <button class="btn btn-paper btn-primary" type="submit" name="decision" value="allow">Allow</button>
+        <button class="btn btn-paper" type="submit" name="decision" value="deny">Cancel</button>
+    </form>
+</section>
+{% endblock %}

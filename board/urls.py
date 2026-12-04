@@ -85,5 +85,6 @@ urlpatterns = [
     path('api/private/reset/confirm/', PrivateResetConfirmView.as_view(), name='private-reset-confirm'),
     path('api/fitness/', include('fitness.urls')),
     path('api/focus/', include('focus.urls')),
+    path('api/integrations/', include('integrations.urls')),
     path('api/', include(api_router.urls)),
 ]

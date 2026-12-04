@@ -1,0 +1,18 @@
+/* integrations.css — Settings → Integrations (Strava, AI apps, AI changes). Identical in web and extension. */
+.btn-strava { background: #fc4c02; border-color: #fc4c02; color: #fff; }
+.btn-strava:hover, .btn-strava:focus { background: #e34402; border-color: #e34402; color: #fff; }
+.strava-mark { color: #fc4c02; }
+.strava-map { display: grid; gap: 6px; }
+.strava-map-row { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 10px; align-items: center; font-size: 0.85rem; }
+.strava-map-row select { max-width: 340px; }
+.ai-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.ai-card { border: 1px solid rgba(152, 117, 63, 0.25); border-radius: var(--radius-md, 10px); padding: 12px; }
+.ai-card-head { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; font-size: 0.9rem; color: var(--ink-brown); }
+.ai-change { border-bottom: 1px solid rgba(152, 117, 63, 0.15); padding: 8px 0; }
+.ai-change:last-child { border-bottom: 0; }
+.ai-change.undone .ai-change-summary { text-decoration: line-through; opacity: 0.6; }
+.ai-change-summary { white-space: pre-line; font-size: 0.85rem; margin-top: 2px; }
+.habit-paused-tag { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; margin-top: 4px;
+    padding: 2px 8px; border-radius: var(--radius-pill, 999px); border: 1px solid rgba(152, 117, 63, 0.4); }
+.habit-row.habit-paused .habit-days { opacity: 0.45; }
+.habit-paused-tag .btn-link, .strava-more { color: var(--ink-brown); text-decoration: underline; text-underline-offset: 2px; }

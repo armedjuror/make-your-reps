@@ -67,3 +67,8 @@ the seed copies in `static/fitness/`. Production needs `/media/` served (nginx `
 | Rule engine / builder | `fitness/rules.py`, `fitness/builder.py`, `fitness/templates_data.py` |
 | Timeline items | `fitness/timeline.py` (computed, never stored) |
 | Pomodoro focus mode | `focus` app |
+| Strava (inbound + outbound) | `integrations/strava.py`, see `integrations/README.md` |
+| Share poster (workout / focus) | `static/board/js/activity-poster.js` (drawing helpers from `share-poster.js`) |
+| Stickers | `fitness/stickers.py` (rules), `GET /board/api/fitness/stickers/`; artwork in `activity-poster.js` |
+| PRs become achievements | `first_pr`, `prs_10` in `board/fixtures/achievements.json` (`python manage.py loaddata achievements`) |
+| MCP server (tools, proposals, prompts) | `integrations/` (`/mcp`, `/oauth/*`), see `integrations/README.md` |

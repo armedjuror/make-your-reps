@@ -227,6 +227,7 @@ class HabitStatus(models.TextChoices):
     ACTIVE = 'active'
     DELETED = 'deleted'
     COMPLETED = 'completed'
+    PAUSED = 'paused'         # off the timeline and streaks until resumed (AI "habit.pause")
 
 
 class Habit(BoardScoped):
