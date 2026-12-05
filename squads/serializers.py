@@ -234,7 +234,7 @@ def challenge_summary_for_user(user_id):
         ch = p.challenge
         if ch.ended and ch.end_date < timezone.localdate() - timedelta(days=7):
             continue
-        from squads.challenges import progress
+        from squads.challenges import item_missing, progress
         pr = progress(ch, p)
         out.append({'id': ch.board_id, 'type': BoardType.CHALLENGE, 'name': ch.title, 'emoji': ch.board.emoji,
                     'slug': ch.slug, 'status': p.status, 'day': pr['day'], 'days': ch.days,
@@ -247,5 +247,6 @@ def challenge_summary_for_user(user_id):
                     'value_today': pr['value_today'], 'target_today': pr['target_today'],
                     'unit': (ch.rule('item_template', {}) or {}).get('unit') or '',
                     'can_log': p.status in ('active', 'unofficial') and ch.start_date <= p.local_today() <= ch.end_date,
+                    'item_missing': p.status in ('active', 'unofficial') and item_missing(ch, p),
                     'can_leave': p.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended'})
     return out

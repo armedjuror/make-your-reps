@@ -636,6 +636,18 @@ def challenge_log(request, user_id, data, slug):
     return ok(ch_mod.log_today(ch, user_id, value))
 
 
+@api(('GET', 'POST'), flag='challenges')
+def challenge_relink(request, user_id, data, slug):
+    """GET: own habits/trackers that can be linked. POST {item_id} links one; POST {} creates a fresh copy."""
+    ch = _challenge(slug, user_id)
+    if request.method == 'GET':
+        p = ch.participants.filter(user_id=user_id).first()
+        return ok({'options': ch_mod.link_options(ch, user_id), 'missing': bool(p and ch_mod.item_missing(ch, p)),
+                   'item': 'tracker' if ch.kind in ('target', 'ladder') else 'habit'})
+    ch_mod.relink(ch, user_id, int(data['item_id']) if data.get('item_id') else None)
+    return ok(ch_mod.serialize(ch, user_id))
+
+
 @api(('POST',), flag='challenges')
 def challenge_continue(request, user_id, data, slug):
     ch = _challenge(slug, user_id)

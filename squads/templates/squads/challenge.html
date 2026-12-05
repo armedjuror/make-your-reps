@@ -32,6 +32,25 @@
         <div class="sq-progress">
             <div><strong>Day {{ progress.day }}/{{ progress.days }}</strong></div>
             <div>{{ progress.days_done }} done · {{ progress.skips_left }} skip{{ progress.skips_left|pluralize }} left · ahead of {{ progress.percentile }}%</div>
+            {% if missing %}
+                <div class="sq-ch-missing">
+                    <p class="mb-2"><i class="fas fa-link-slash"></i> Your {% if measured %}tracker{% else %}habit{% endif %} for this challenge was deleted. Logging below makes a new one, or pick one of yours.</p>
+                    <div class="sq-ch-logform mt-0">
+                        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="relink">
+                            <button class="btn btn-paper btn-sm">Create it again</button></form>
+                        {% if link_options %}
+                            <span class="sq-muted small">or</span>
+                            <form method="post" class="sq-ch-logform mt-0">{% csrf_token %}<input type="hidden" name="action" value="relink">
+                                <label class="visually-hidden" for="sq-ch-link">One of your {% if measured %}trackers{% else %}habits{% endif %}</label>
+                                <select class="form-select form-select-sm sq-ch-link" id="sq-ch-link" name="item_id">
+                                    {% for o in link_options %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+                                </select>
+                                <button class="btn btn-paper btn-sm">Link</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endif %}
             {% if can_log %}
                 <form method="post" class="sq-ch-logform">{% csrf_token %}<input type="hidden" name="action" value="log">
                 {% if measured %}

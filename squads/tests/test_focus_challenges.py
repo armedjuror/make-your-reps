@@ -165,6 +165,48 @@ class ChallengeTests(SquadTestCase):
         with self.assertRaises(ch_mod.ChallengeError):
             ch_mod.log_today(ch, self.meera.id, 0)
 
+    def test_deleted_habit_falls_back_or_links_another(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Walk', visibility='link', start_date=MON, days=5)
+        p = ch_mod.join(ch, self.meera)
+        self.travel(at(MON, 12))
+        old = p.habit
+        Habit.objects.filter(pk=old.pk).update(status='deleted')       # deleted from the board
+        p.refresh_from_db()
+        self.assertTrue(ch_mod.item_missing(ch, p))
+        # Logging makes a fresh habit instead of writing to the deleted one
+        ch_mod.log_today(ch, self.meera.id)
+        p.refresh_from_db()
+        self.assertNotEqual(p.habit_id, old.id)
+        self.assertEqual(p.habit.status, 'active')
+        self.assertTrue(HabitLog.objects.get(habit=p.habit, date=MON).is_done)
+        self.assertFalse(ch_mod.item_missing(ch, p))
+        # Or link one of their own habits; one tied to a squad is not offered
+        mine = Habit.objects.create(user=self.meera, board=p.habit.board, habit='Evening walk')
+        self.assertIn(mine.id, [o['id'] for o in ch_mod.link_options(ch, self.meera.id)])
+        self.assertNotIn(p.habit_id, [o['id'] for o in ch_mod.link_options(ch, self.meera.id)])
+        ch_mod.relink(ch, self.meera.id, mine.id)
+        p.refresh_from_db()
+        self.assertEqual(p.habit_id, mine.id)
+        with self.assertRaises(ch_mod.ChallengeError):
+            ch_mod.relink(ch, self.kabir.id)                         # not in it
+
+    def test_deleted_tracker_is_recreated_through_the_api(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Pushups', kind='target', visibility='link', start_date=MON,
+                                     days=3, item_name='Pushups', unit='reps', daily_target=10)
+        p = ch_mod.join(ch, self.meera)
+        self.travel(at(MON, 12))
+        p.metric.delete()
+        self.client.force_login(self.meera)
+        url = f'/squads/api/challenges/{ch.slug}/relink/'
+        row = next(b for b in self.client.get('/squads/api/boards/').json()['data'] if b['type'] == 'challenge')
+        self.assertTrue(row['item_missing'])
+        got = self.client.get(url).json()['data']
+        self.assertEqual((got['missing'], got['item']), (True, 'tracker'))
+        self.client.post(url, {}, content_type='application/json')
+        p.refresh_from_db()
+        self.assertIsNotNone(p.metric_id)
+        self.assertEqual(ch_mod.log_today(ch, self.meera.id, 10)['done_today'], True)
+
     def test_challenge_page_log_and_leave(self):
         ch = ch_mod.create_challenge(self.arjun, title='Read', visibility='link', start_date=MON, days=5)
         ch_mod.join(ch, self.meera)

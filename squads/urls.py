@@ -44,6 +44,7 @@ api = [
     path('challenges/<str:slug>/continue/', v.challenge_continue),
     path('challenges/<str:slug>/leave/', v.challenge_leave),
     path('challenges/<str:slug>/log/', v.challenge_log),
+    path('challenges/<str:slug>/relink/', v.challenge_relink),
     path('challenges/<str:slug>/participants/<int:member_id>/', v.challenge_participant),
     path('shared/', v.shared),
     path('block/', v.block),

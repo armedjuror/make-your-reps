@@ -262,6 +262,11 @@ const Squads = {
                 title="${c.done_today ? 'Done today · tap to undo' : 'Mark today done'}" aria-label="${this.esc(c.name)}: ${c.done_today ? 'done today, undo' : 'mark today done'}"
                 onclick="event.stopPropagation(); Squads.logChallenge('${slug}', this)"><i class="fas fa-check"></i></button>`;
         }
+        if (c.item_missing) {
+            html += `<button class="sq-ch-more sq-ch-fix" title="Your ${c.kind === 'target' || c.kind === 'ladder' ? 'tracker' : 'habit'} for this was deleted: create or link one"
+                aria-label="Fix ${this.esc(c.name)}: its ${c.kind === 'target' || c.kind === 'ladder' ? 'tracker' : 'habit'} was deleted"
+                onclick="event.stopPropagation(); Squads.fixChallenge('${slug}')"><i class="fas fa-link-slash"></i></button>`;
+        }
         if (withLeave && c.can_leave) {
             html += `<button class="sq-ch-more" title="Leave challenge" aria-label="Leave ${this.esc(c.name)}"
                 onclick="event.stopPropagation(); Squads.leaveChallenge('${slug}')"><i class="fas fa-right-from-bracket"></i></button>`;
@@ -288,6 +293,27 @@ const Squads = {
         Object.assign(c, { done_today: res.data.done_today, value_today: res.data.value_today, target_today: res.data.target_today });
         this.renderPulse();
         this.renderPage();
+    },
+
+    /** The linked habit or tracker was deleted: make a fresh one or link one of the user's own. */
+    async fixChallenge(slug) {
+        const c = this.boards.find(b => b.type === 'challenge' && b.slug === slug);
+        if (!c) return;
+        const res = await this.get(`challenges/${slug}/relink/`);
+        if (!this.ok(res)) return this.fail(res);
+        const what = res.data.item;
+        const opts = res.data.options.map(o => `<option value="${o.id}">use my ${what} “${this.esc(o.name)}”</option>`).join('');
+        const body = `<div class="sq-sentence">Your ${what} for <strong>${this.esc(c.emoji || '🏁')} ${this.esc(c.name)}</strong> was deleted.
+            For this challenge, I'll <select class="form-select d-inline-block w-auto" id="sqr-choice">
+                <option value="">create it again</option>${opts}</select>.</div>
+            <p class="small text-brown mt-2 mb-0">Days already done stay counted. From now on the challenge reads this ${what}.</p>`;
+        this.modal('sq-relink-modal', 'Fix the challenge', body, 'Fix it', async (el) => {
+            const id = el.querySelector('#sqr-choice').value;
+            const r = await this.send('POST', `challenges/${slug}/relink/`, id ? { item_id: parseInt(id, 10) } : {});
+            if (!this.ok(r)) { this.fail(r); return false; }
+            await this.refresh();
+            return true;
+        });
     },
 
     async leaveChallenge(slug) {

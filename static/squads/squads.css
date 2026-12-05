@@ -462,3 +462,11 @@ button.sq-ch-leave { background: none; border: 0; padding: 0; margin-top: 0; }
 .sq-pulse-ch .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; font-weight: 600; }
 .sq-pulse-ch .title:hover { text-decoration: underline; }
 .sq-pulse-ch .sub { color: var(--ink-gray); font-size: .76rem; }
+
+/* Linked habit or tracker deleted: the fix button and the challenge-page notice */
+.sq-ch-fix { color: #e0524a; }
+.sq-ch-fix:hover { color: #e0524a; background: rgba(224, 82, 74, .1); }
+.sq-ch-missing { margin-top: 10px; padding: 10px 12px; border: 1px dashed rgba(224, 82, 74, .5); border-radius: var(--radius-sm); font-size: .85rem; }
+.sq-ch-missing .sq-ch-logform form { display: inline-flex; gap: 8px; align-items: center; }
+.sq-ch-link { width: auto; max-width: 220px; background-color: transparent; color: inherit; border-color: var(--ink-brown-light); }
+.sq-ch-link option { color: #222; }

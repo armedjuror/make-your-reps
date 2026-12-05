@@ -20,7 +20,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
-from board.models import Habit, HabitLog, Metric, MetricEntry
+from board.models import Habit, HabitLog, HabitStatus, Metric, MetricEntry
 from squads import items, limits
 from squads.events import track
 from squads.models import (
@@ -246,6 +246,75 @@ def leave(ch, user_id):
     return p
 
 
+# ──────────────────────────────────────
+# The participant's own habit / tracker
+# ──────────────────────────────────────
+
+def _measured(ch):
+    return ch.kind in (ChallengeKind.TARGET, ChallengeKind.LADDER)
+
+
+def item_missing(ch, p):
+    """The linked habit was deleted (soft) or the linked tracker removed: nothing left to log on."""
+    if _measured(ch):
+        return not p.metric_id
+    return not p.habit_id or p.habit.status == HabitStatus.DELETED
+
+
+def link_options(ch, user_id):
+    """The user's own habits (or trackers) that could stand in for the challenge's: active, personal, not tied to a squad."""
+    from squads.models import BoardType
+    if _measured(ch):
+        qs = Metric.objects.filter(user_id=user_id, board__type=BoardType.PERSONAL, linked_squad_tracker__isnull=True,
+                                   is_system=False).order_by('name')
+        return [{'id': m.id, 'name': m.name + (f' ({m.unit})' if m.unit else '')} for m in qs]
+    qs = Habit.objects.filter(user_id=user_id, board__type=BoardType.PERSONAL, linked_squad_habit__isnull=True,
+                              status=HabitStatus.ACTIVE).order_by('habit')
+    return [{'id': h.id, 'name': h.habit} for h in qs]
+
+
+def relink(ch, user_id, item_id=None):
+    """
+    Give a participant something to log on again: link one of their own habits
+    (or trackers) by ``item_id``, or with no id create a fresh copy of the
+    challenge's. The old link is dropped either way.
+    """
+    p = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first()
+    if not p or p.status in GONE_STATUSES:
+        raise ChallengeError("You're not in this challenge")
+    item = challenge_item(ch)
+    if item is None:
+        raise ChallengeError('This challenge has nothing to log')
+    if _measured(ch):
+        if p.metric_id and p.metric.linked_squad_tracker_id == item.id:
+            Metric.objects.filter(pk=p.metric_id).update(linked_squad_tracker=None)
+        if item_id:
+            m = Metric.objects.filter(pk=item_id, user_id=user_id).first()
+            if not m or m.id not in {o['id'] for o in link_options(ch, user_id)}:
+                raise ChallengeError('Pick one of your own trackers')
+            m.linked_squad_tracker = item
+            m.save(update_fields=['linked_squad_tracker'])
+            p.metric = m
+        else:
+            p.metric = items.materialize_tracker(item, user_id)
+        p.save(update_fields=['metric'])
+    else:
+        if p.habit_id and p.habit.linked_squad_habit_id == item.id:
+            Habit.objects.filter(pk=p.habit_id).update(linked_squad_habit=None)
+        if item_id:
+            h = Habit.objects.filter(pk=item_id, user_id=user_id).first()
+            if not h or h.id not in {o['id'] for o in link_options(ch, user_id)}:
+                raise ChallengeError('Pick one of your own habits')
+            h.linked_squad_habit = item
+            h.save(update_fields=['linked_squad_habit'])
+            p.habit = h
+        else:
+            p.habit = items.materialize_habit(item, user_id)
+        p.save(update_fields=['habit'])
+    track('challenge_relinked', user_id, challenge_id=ch.id, linked=bool(item_id))
+    return p
+
+
 def log_today(ch, user_id, value=None):
     """
     Log today's challenge task on the participant's linked item, as the board
@@ -258,6 +327,8 @@ def log_today(ch, user_id, value=None):
     today = p.local_today()
     if not ch.start_date <= today <= ch.end_date:
         raise ChallengeError('This challenge is not running today')
+    if item_missing(ch, p):   # deleted it: log on a fresh copy rather than nothing (or a deleted habit)
+        p = relink(ch, user_id)
     if ch.kind in (ChallengeKind.TARGET, ChallengeKind.LADDER):
         if not p.metric_id:
             raise ChallengeError('This challenge has no tracker for you')
