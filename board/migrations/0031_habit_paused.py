@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("board", "0029_fitness"),
+        ("board", "0030_feedback_note_feedback_status"),
     ]
 
     operations = [
