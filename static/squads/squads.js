@@ -267,6 +267,10 @@ const Squads = {
                 aria-label="Fix ${this.esc(c.name)}: its ${c.kind === 'target' || c.kind === 'ladder' ? 'tracker' : 'habit'} was deleted"
                 onclick="event.stopPropagation(); Squads.fixChallenge('${slug}')"><i class="fas fa-link-slash"></i></button>`;
         }
+        if (withLeave && c.is_host) {
+            html += `<button class="sq-ch-more" title="Delete challenge" aria-label="Delete ${this.esc(c.name)}"
+                onclick="event.stopPropagation(); Squads.deleteChallenge('${slug}')"><i class="fas fa-trash-can"></i></button>`;
+        }
         if (withLeave && c.can_leave) {
             html += `<button class="sq-ch-more" title="Leave challenge" aria-label="Leave ${this.esc(c.name)}"
                 onclick="event.stopPropagation(); Squads.leaveChallenge('${slug}')"><i class="fas fa-right-from-bracket"></i></button>`;
@@ -314,6 +318,18 @@ const Squads = {
             await this.refresh();
             return true;
         });
+    },
+
+    async deleteChallenge(slug) {
+        const c = this.boards.find(b => b.type === 'challenge' && b.slug === slug);
+        const name = c && c.name;
+        if (!name) return;
+        const typed = prompt(`Delete "${name}" for everyone? Its leaderboard and progress go; people keep their habits.\n\nType the challenge's name to confirm:`);
+        if (typed === null) return;
+        const res = await this.send('DELETE', `challenges/${slug}/`, { confirm_title: typed });
+        if (!this.ok(res)) return this.fail(res);
+        await this.refresh();
+        if (this.current && this.tab === 'challenges') this.tabChallenges();
     },
 
     async leaveChallenge(slug) {
@@ -401,7 +417,7 @@ const Squads = {
                 <span class="grow"><span class="title">${this.esc(c.name)}</span>
                     <small class="sub">Day ${c.day}/${c.days}</small>
                     <span class="sq-minibar"><span style="width:${pct}%"></span></span></span>
-                ${c.can_log || c.can_leave ? `<span class="sq-ch-actions">${this.chActions(c, true)}</span>` : ''}
+                ${c.can_log || c.can_leave || c.is_host ? `<span class="sq-ch-actions">${this.chActions(c, true)}</span>` : ''}
                 <span class="sq-chip ${c.status === 'active' ? '' : 'sq-chip-quiet'}">${this.esc(c.status)}</span><i class="fas fa-chevron-right sq-chev"></i></li>`;
         }).join('') || '<li class="sq-none">No challenges yet. <a href="/discover/" target="_blank" rel="noopener">Find one</a> or start your own.</li>';
         const notices = document.getElementById('squads-notices');
@@ -935,10 +951,12 @@ const Squads = {
             const status = c.me ? `<span class="sq-chip">day ${c.me.day}/${c.me.days}</span>`
                 : c.join_open ? `<button class="btn btn-paper btn-sm btn-primary" onclick="Squads.joinChallenge('${c.slug}')">Join</button>`
                 : `<span class="sq-chip sq-chip-quiet">${this.esc(c.phase || 'closed')}</span>`;
+            const del = c.is_host ? `<button class="sq-ch-more" title="Delete challenge" aria-label="Delete ${this.esc(c.title)}"
+                onclick="Squads.deleteChallenge('${this.esc(c.slug)}')"><i class="fas fa-trash-can"></i></button>` : '';
             return `<li><span class="sq-row-emoji">${this.esc(c.emoji || '🏁')}</span>
                 <span class="grow"><a class="title" href="${c.url}">${this.esc(c.title)}</a>
                     <small class="sub">${kinds[c.kind] || this.esc(c.kind)} · ${c.days} days from ${this.esc(c.start_date)} · ${c.participant_count} in${c.me ? ` · ${c.me.skips_left} skips left` : ''}</small></span>
-                ${status}</li>`;
+                ${status}${del}</li>`;
         }).join('');
         this.body().innerHTML = `<div class="sq-today">
             ${this.section('ch', 'Challenges', res.data.length || null, '',

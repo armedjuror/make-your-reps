@@ -470,3 +470,4 @@ button.sq-ch-leave { background: none; border: 0; padding: 0; margin-top: 0; }
 .sq-ch-missing .sq-ch-logform form { display: inline-flex; gap: 8px; align-items: center; }
 .sq-ch-link { width: auto; max-width: 220px; background-color: transparent; color: inherit; border-color: var(--ink-brown-light); }
 .sq-ch-link option { color: #222; }
+.sq-ch-host { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--coffee-stain, rgba(255,255,255,.08)); }

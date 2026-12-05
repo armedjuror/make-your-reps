@@ -155,6 +155,9 @@ def challenge_page(request, slug):
                 ch_mod.continue_unofficially(p)
             elif action == 'leave':
                 ch_mod.leave(ch, user_id)
+            elif action == 'delete':
+                ch_mod.delete_challenge(ch, user_id, request.POST.get('confirm_title'))
+                return redirect('/board/#squads')
             elif action == 'relink':
                 ch_mod.relink(ch, user_id, int(request.POST['item_id']) if request.POST.get('item_id') else None)
             elif action == 'log':
@@ -194,6 +197,7 @@ def challenge_page(request, slug):
         'can_leave': bool(me and me.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended'),
         'measured': ch.kind in ('target', 'ladder'), 'unit': (ch.rule('item_template', {}) or {}).get('unit') or '',
         'left': bool(me and me.status == 'left'), 'logged_in': bool(user_id), 'error': error,
+        'is_host': bool(user_id) and ch.host_id == user_id,
         'missing': bool(me and me.status in ('active', 'unofficial') and ch_mod.item_missing(ch, me)),
         'link_options': ch_mod.link_options(ch, user_id) if me and me.status in ('active', 'unofficial') else [],
         'login_url': _login_url(request.path), 'og_image': share.absolute(f'/c/{slug}/og.png'),

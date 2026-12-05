@@ -358,6 +358,22 @@ def log_today(ch, user_id, value=None):
     return progress(ch, p, today)
 
 
+def delete_challenge(ch, user_id, confirm_title):
+    """
+    The host deletes the challenge for everyone: its board, participants and
+    leaderboard go. Participants keep their habits and trackers, unlinked.
+    """
+    if ch.host_id != user_id:
+        raise ChallengeError('Only the host can delete this challenge')
+    if (confirm_title or '').strip() != ch.title.strip():
+        raise ChallengeError("Type the challenge's name to confirm")
+    Habit.objects.filter(linked_squad_habit__board=ch.board).update(linked_squad_habit=None)
+    Metric.objects.filter(linked_squad_tracker__board=ch.board).update(linked_squad_tracker=None)
+    n = ch.participants.exclude(status__in=GONE_STATUSES).count()
+    track('challenge_deleted', user_id, challenge_id=ch.id, participants=n, phase=ch.phase())
+    ch.board.delete()   # cascades the challenge, participants and days
+
+
 def enter_team(ch, team_board, admin_id, tz=None):
     """F6: an admin enters their squad in a versus challenge; every active member joins on that team."""
     from squads.scoping import can_edit
@@ -593,7 +609,7 @@ def serialize(ch, viewer_id=None):
         'host': items.display_name(ch.host) if ch.host_id else 'Former member', 'host_id': ch.host_id,
         'participant_count': ch.participants.exclude(status__in=GONE_STATUSES).count(),
         'participant_cap': ch.participant_cap, 'parent_board': ch.parent_board_id, 'board_id': ch.board_id,
-        'emoji': ch.board.emoji, 'join_open': join_open(ch),
+        'emoji': ch.board.emoji, 'join_open': join_open(ch), 'is_host': bool(viewer_id) and ch.host_id == viewer_id,
         'me': progress(ch, p) if p else None,
         'url': f'/c/{ch.slug}/',
     }

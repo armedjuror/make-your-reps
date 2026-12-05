@@ -801,24 +801,105 @@ const FocusPlayer = {
         const partial = s.status !== 'completed';
         if (typeof Exercise3D !== 'undefined') Exercise3D.unmount(this.el.querySelector('.fp-visual'));
         this.el.querySelector('[data-fp-el="segments"]').innerHTML = '';
-        this.el.querySelector('.fp-body').innerHTML = `<div class="fp-end">
-            <div class="fp-end-icon"><i class="fas ${partial ? 'fa-save' : 'fa-medal'}"></i></div>
-            <h2>${partial ? 'Saved' : 'Workout done'}</h2>
-            ${partial ? `<p class="fp-muted">${sm.duration_ok === false ? 'That was quicker than the plan allows, so it&rsquo;s saved without XP.' : 'Less than half the sets, so it&rsquo;s saved as partial. Your sets still count toward progress.'}</p>` : ''}
-            <div class="fp-stats">
+        const stats = `<div class="fp-stats">
                 <div><b>${this.fmt(sm.duration_seconds || 0)}</b><span>time</span></div>
                 <div><b>${sm.sets_done || 0}/${sm.sets_planned || 0}</b><span>sets</span></div>
                 <div><b>${sm.total_reps || 0}</b><span>reps</span></div>
                 <div><b>~${s.est_kcal || 0}</b><span>kcal (estimate)</span></div>
-                ${s.xp ? `<div><b>+${s.xp}</b><span>XP</span></div>` : ''}
-                ${!partial ? `<div><b><i class="fas fa-fire"></i> ${sm.streak || 0}</b><span>streak</span></div>` : ''}
-            </div>
-            ${(sm.prs || []).length ? `<div class="fp-end-sec"><h6><i class="fas fa-trophy"></i> Personal records</h6><ul>${sm.prs.map(p => `<li>${this.esc(p)}</li>`).join('')}</ul></div>` : ''}
-            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}
-            <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
-        </div>`;
-        if (!partial) { this.cue('chime'); this.speak('Workout done. Great work.'); }
+                ${!partial ? `<div><b><i class="fas fa-fire"></i> ${sm.streak || 0}</b><span>day streak</span></div>` : ''}
+                ${(sm.prs || []).length ? `<div><b><i class="fas fa-trophy"></i> ${sm.prs.length}</b><span>record${sm.prs.length === 1 ? '' : 's'}</span></div>` : ''}
+            </div>`;
+        const extras = `${(sm.prs || []).length ? `<div class="fp-end-sec"><h6><i class="fas fa-trophy"></i> Personal records</h6><ul>${sm.prs.map(p => `<li>${this.esc(p)}</li>`).join('')}</ul></div>` : ''}
+            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}`;
+        let html;
+        if (partial) {
+            const why = sm.duration_ok === false
+                ? 'That was quicker than the plan allows, so it&rsquo;s saved without XP.'
+                : `You did ${sm.sets_done || 0} of ${sm.sets_planned || 0} sets. Every set still counts toward your progress.`;
+            html = `<div class="fp-end">
+                <div class="fp-end-icon"><i class="fas fa-floppy-disk"></i></div>
+                <h2>Saved as partial</h2>
+                <p class="fp-muted">${why}</p>
+                ${stats}
+                <p class="fp-muted small">Do at least half the sets, over at least half the planned time, to earn XP and keep the streak.</p>
+                ${extras}
+                <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
+            </div>`;
+        } else {
+            const lines = ['Workout crushed!', 'Reps banked!', 'Strong work!', 'That&rsquo;s a wrap!', 'You showed up!'];
+            const lv = s.level;
+            const bar = lv ? `<div class="fp-level" aria-label="Level ${lv.level}, ${lv.max ? 'top level' : `${lv.span - lv.into} XP to the next level`}">
+                    <div class="fp-level-row"><span>Level ${lv.level} &middot; ${this.esc(lv.name || '')}</span>
+                        <span>${lv.max ? 'Top level' : `${lv.span - lv.into} XP to level ${lv.level + 1}`}</span></div>
+                    <div class="fp-level-bar"><span data-fp-el="level-fill" style="width:${lv.max ? 100 : Math.round(100 * Math.max(0, lv.into - (s.xp || 0)) / lv.span)}%"
+                        data-to="${lv.max ? 100 : Math.round(100 * lv.into / lv.span)}"></span></div>
+                </div>` : '';
+            html = `<div class="fp-end fp-end-win">
+                <div class="fp-end-badge"><i class="fas fa-medal"></i></div>
+                <h2>${lines[Math.floor(Math.random() * lines.length)]}</h2>
+                <p class="fp-muted mb-0">${this.esc(s.name || 'Workout')} done${sm.streak ? ` &middot; ${sm.streak}-day streak` : ''}</p>
+                ${s.xp ? `<div class="fp-xp-big" aria-label="${s.xp} XP earned">+<span data-fp-el="xp-count">0</span> XP</div>` : ''}
+                ${bar}
+                ${stats}
+                ${extras}
+                <div class="fp-pre-actions">
+                    ${typeof SharePoster !== 'undefined' ? '<button type="button" class="btn btn-paper btn-lg" data-fp="share-workout"><i class="fas fa-share-nodes me-1"></i>Share</button>' : ''}
+                    <button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
+            </div>`;
+        }
+        this.el.querySelector('.fp-body').innerHTML = html;
+        this._ended = s;
+        // Achievements and level-ups pop after Done, so they don't cover this screen
+        this._pendingGami = s.gamification || null;
+        if (!partial) {
+            this.cue('chime');
+            this.speak('Workout done. Great work.');
+            this.party(s);
+        }
         this.data = null;
+    },
+
+    /** Confetti, the XP counting up and the level bar filling. Skipped with reduced motion. */
+    party(s) {
+        const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const count = this.el.querySelector('[data-fp-el="xp-count"]');
+        const fill = this.el.querySelector('[data-fp-el="level-fill"]');
+        if (still) {
+            if (count) count.textContent = s.xp;
+            if (fill) fill.style.width = `${fill.dataset.to}%`;
+            return;
+        }
+        if (typeof SharePoster !== 'undefined' && SharePoster.confetti) {
+            const c = document.createElement('canvas');
+            c.className = 'fp-confetti';
+            c.setAttribute('aria-hidden', 'true');
+            this.el.appendChild(c);
+            const stop = SharePoster.confetti(c);
+            setTimeout(() => { stop(); c.remove(); }, 3200);
+        }
+        if (count) {
+            const t0 = performance.now(), dur = 900;
+            const step = (now) => {
+                const k = Math.min(1, (now - t0) / dur);
+                count.textContent = Math.round(s.xp * (1 - Math.pow(1 - k, 3)));
+                if (k < 1) requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+        }
+        if (fill) setTimeout(() => { fill.style.width = `${fill.dataset.to}%`; }, 500);
+    },
+
+    shareWorkout() {
+        const s = this._ended;
+        if (!s || typeof SharePoster === 'undefined') return;
+        const sm = s.summary || {};
+        SharePoster.open({
+            kind: 'workout', tag: String(s.id), label: 'Workout done', title: s.name || 'Workout',
+            subtitle: sm.streak ? `${sm.streak}-day streak` : 'Another session in the bank.', icon: 'fas fa-dumbbell',
+            stats: [this.fmt(sm.duration_seconds || 0), `${sm.sets_done || 0} sets`, `${sm.total_reps || 0} reps`, s.xp ? `+${s.xp} XP` : ''],
+            dateLabel: new Date(s.date + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+            shareText: `Finished ${s.name || 'a workout'} on Make Your Reps.`,
+        });
     },
 
     focusEnd(s) {
@@ -1067,7 +1148,15 @@ const FocusPlayer = {
                 this.closeSheet();
                 return this.hide();
             case 'end': return this.finish('end');
-            case 'done-close': return this.hide();
+            case 'done-close': {
+                const g = this._pendingGami;
+                this._pendingGami = null;
+                this.el.querySelectorAll('.fp-confetti').forEach(c => c.remove());
+                this.hide();
+                if (g) document.dispatchEvent(new CustomEvent('gamification', { detail: g }));
+                return;
+            }
+            case 'share-workout': return this.shareWorkout();
             case 'park': return this.sheet(`<h5>Park a thought</h5><p class="fp-muted">It goes to your todos. Back to focus.</p>
                 <input type="text" class="form-control" data-fp-f="thought" maxlength="200" placeholder="Call the bank about the card">
                 <div class="fp-sheet-actions"><button type="button" class="btn btn-paper" data-fp="close-sheet">Cancel</button>

@@ -172,6 +172,40 @@ class PlayerApiTest(FitnessBase):
         self.assertGreater(out['est_kcal'], 0)
         self.assertTrue(HabitLog.objects.get(habit=self.activity, date=WED).is_done)
 
+    def test_finish_returns_xp_and_level_for_the_end_screen(self):
+        d = self.start()
+        self.do_all_sets(d)
+        out = self.finish_after(d['session']['id'], d['session']['est_seconds'])
+        self.assertEqual(out['gamification']['points_awarded'], out['xp'])
+        lv = out['level']
+        self.assertEqual(lv['total'], UserDetail.objects.get(user=self.user).total_points)
+        self.assertGreaterEqual(lv['into'], 0)
+        self.assertGreater(lv['span'], 0)
+
+    def test_history_shows_done_partial_and_missed(self):
+        d = self.start()
+        self.do_all_sets(d)
+        self.finish_after(d['session']['id'], d['session']['est_seconds'])
+        self.set_today(date(2026, 12, 8))
+        ov = self.client.get('/board/api/fitness/overview/').json()['data']
+        week = {x['date']: x for x in ov['week']}
+        self.assertEqual(len(week), 7)
+        self.assertEqual(week['2026-12-02']['status'], 'done')
+        self.assertEqual(week['2026-12-03']['status'], 'walk')
+        missed = [x for x in ov['week'] if x['kind'] == 'session' and x['date'] not in ('2026-12-02', '2026-12-08')]
+        self.assertTrue(missed and all(x['status'] == 'missed' for x in missed))
+        self.assertEqual(ov['recent'][0]['date'], '2026-12-02')
+        self.assertEqual(ov['recent'][0]['sets_done'], 12)
+        cal = {x['date']: x for x in self.client.get('/board/api/fitness/calendar/?month=2026-12').json()['data']['days']}
+        self.assertEqual(cal['2026-12-02']['status'], 'done')
+        self.assertGreater(cal['2026-12-02']['xp'], 0)
+        day = self.client.get('/board/api/fitness/days/2026-12-02/').json()['data']
+        self.assertEqual(day['status'], 'done')
+        self.assertFalse(day['can_log'])
+        self.assertEqual(sum(len(e['sets']) for e in day['workouts'][0]['exercises']), 12)
+        miss = self.client.get(f"/board/api/fitness/days/{missed[0]['date']}/").json()['data']
+        self.assertEqual((miss['status'], miss['can_log'], miss['workouts']), ('missed', True, []))
+
     def test_too_fast_is_partial(self):
         d = self.start()
         self.do_all_sets(d)

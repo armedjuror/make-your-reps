@@ -78,7 +78,7 @@ const Fitness = {
         }
         this.root().innerHTML = [
             this.headHtml(), this.ringsHtml(), this.workoutHtml(), this.checklistsHtml(),
-            this.calendarShell(), this.bodyHtml(), this.dietHtml(),
+            this.calendarShell(), this.recentHtml(), this.bodyHtml(), this.dietHtml(),
         ].join('');
     },
 
@@ -143,17 +143,67 @@ const Fitness = {
         const preview = (this.data.preview || []).map(p => `<span class="fit-pre fit-k-${p.kind || 'none'}" title="${this.esc(p.name)}">
             ${new Date(p.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}<i class="fas ${this.kindIcon(p.kind)}"></i></span>`).join('');
         return `<div class="section"><h5 class="fit-h">Today&rsquo;s workout</h5>${body}
-            ${preview ? `<div class="fit-preview" aria-label="Next 6 days">${preview}</div>` : ''}</div>`;
+            ${this.weekHtml()}
+            ${preview ? `<div class="fit-strip-label">Coming up</div><div class="fit-preview" aria-label="Next 6 days">${preview}</div>` : ''}</div>`;
+    },
+
+    // ── What you did: the last 7 days, the calendar and recent workouts ──
+    STATUS: {
+        done: { icon: 'fa-check', label: 'Done' }, partial: { icon: 'fa-circle-half-stroke', label: 'Partial' },
+        missed: { icon: 'fa-xmark', label: 'Missed' }, skipped: { icon: 'fa-forward', label: 'Skipped' },
+        today: { icon: 'fa-dumbbell', label: 'Today' }, planned: { icon: 'fa-dumbbell', label: 'Planned' },
+        rest: { icon: 'fa-bed', label: 'Rest' }, walk: { icon: 'fa-walking', label: 'Walk' }, none: { icon: 'fa-minus', label: 'Nothing planned' },
+    },
+
+    statusOf(st) { return this.STATUS[st] || this.STATUS.none; },
+
+    weekHtml() {
+        const week = this.data.week || [];
+        if (!week.length) return '';
+        const sessions = week.filter(d => d.kind === 'session' && d.date < this.data.today);
+        const done = sessions.filter(d => d.status === 'done').length;
+        const chips = week.map(d => {
+            const st = this.statusOf(d.status);
+            const day = d.date === this.data.today ? 'Today' : new Date(d.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' });
+            return `<button type="button" class="fit-wk fit-s-${d.status}" data-fit="day" data-date="${d.date}"
+                title="${this.esc(`${day}: ${st.label}${d.name ? ` · ${d.name}` : ''}`)}" aria-label="${this.esc(`${day}: ${st.label}`)}">
+                <span>${day}</span><i class="fas ${st.icon}"></i></button>`;
+        }).join('');
+        return `<div class="fit-strip-label">Last 7 days${sessions.length ? ` &middot; ${done}/${sessions.length} workouts done` : ''}</div>
+            <div class="fit-week">${chips}</div>`;
+    },
+
+    recentHtml() {
+        const rows = this.data.recent || [];
+        if (!rows.length) return '';
+        return `<div class="section"><h5 class="fit-h">Recent workouts</h5><ul class="fit-recent">${rows.map(w => `
+            <li><button type="button" class="fit-recent-row" data-fit="day" data-date="${w.date}">
+                <span class="fit-recent-ic fit-s-${w.status === 'completed' ? 'done' : 'partial'}"><i class="fas ${w.status === 'completed' ? 'fa-check' : 'fa-circle-half-stroke'}"></i></span>
+                <span class="grow"><span class="fit-recent-name">${this.esc(w.name || 'Workout')}</span>
+                    <small>${new Date(w.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}
+                    &middot; ${this.fmtDur(w.duration_seconds)} &middot; ${w.sets_done}/${w.sets_planned} sets${w.total_reps ? ` &middot; ${w.total_reps} reps` : ''}</small></span>
+                <span class="fit-recent-xp">${w.xp ? `+${w.xp} XP` : w.status === 'partial' ? 'partial' : ''}</span>
+            </button></li>`).join('')}</ul></div>`;
+    },
+
+    fmtDur(sec) {
+        const m = Math.round((sec || 0) / 60);
+        return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`;
     },
 
     workoutButtons(a) {
         const w = a.workout;
-        if (w && w.status === 'completed') return `<span class="badge-done"><i class="fas fa-check"></i> Done${w.xp ? ` &middot; +${w.xp} XP` : ''}</span>`;
+        if (w && w.status === 'completed') {
+            return `<span class="badge-done"><i class="fas fa-check"></i> Done today${w.xp ? ` &middot; +${w.xp} XP` : ''}</span>
+                <span class="fit-muted">${this.fmtDur(w.duration_seconds)} &middot; ${w.sets_done}/${w.sets_planned} sets${w.total_reps ? ` &middot; ${w.total_reps} reps` : ''}</span>
+                <button type="button" class="rs-link" data-fit="day" data-date="${this.data.today}">See what you did</button>`;
+        }
         if (w && w.status === 'skipped') return '<span class="badge-skipped">Skipped</span> <button type="button" class="rs-link" data-fit="log-workout">Log it anyway</button>';
         const resume = w && w.status === 'in_progress';
         return `<button type="button" class="btn btn-paper btn-primary" data-fit="start"><i class="fas fa-play"></i> ${resume ? 'Resume workout' : 'Start workout'}</button>
             <button type="button" class="btn btn-paper" data-fit="log-workout"><i class="fas fa-clipboard-check"></i> Log workout</button>
-            ${w && w.status === 'partial' ? '<span class="fit-muted">Saved as partial</span>' : ''}`;
+            ${w && w.status === 'partial' ? `<span class="fit-muted">Saved as partial: ${w.sets_done}/${w.sets_planned} sets.
+                <button type="button" class="rs-link" data-fit="day" data-date="${this.data.today}">Details</button></span>` : ''}`;
     },
 
     kindIcon(k) { return { session: 'fa-dumbbell', walk: 'fa-walking', rest: 'fa-bed' }[k] || 'fa-minus'; },
@@ -182,7 +232,7 @@ const Fitness = {
             <span><button type="button" class="btn btn-paper btn-sm" data-fit="month" data-dir="-1" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
             <span class="fit-cal-month" id="fit-cal-month"></span>
             <button type="button" class="btn btn-paper btn-sm" data-fit="month" data-dir="1" aria-label="Next month"><i class="fas fa-chevron-right"></i></button></span></div>
-            <div class="fit-cal" id="fit-cal"></div></div>`;
+            <div class="fit-cal" id="fit-cal"></div><div class="fit-cal-legend" id="fit-cal-legend"></div></div>`;
     },
 
     shiftMonth(dir) {
@@ -204,11 +254,15 @@ const Fitness = {
         const today = this.data.today;
         const heads = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(h => `<div class="fit-cal-dow">${h}</div>`).join('');
         const cells = Array(lead).fill('<div></div>').concat(days.map(d => `
-            <button type="button" class="fit-cal-day fit-k-${d.kind || 'none'} ${d.done ? 'done' : ''} ${d.date === today ? 'today' : ''}"
-                data-fit="day" data-date="${d.date}" title="${this.esc(d.name || 'Nothing planned')}" ${d.kind ? '' : 'disabled'}>
-                <span>${+d.date.slice(8)}</span>${d.kind ? `<i class="fas ${this.kindIcon(d.kind)}"></i>` : ''}
+            <button type="button" class="fit-cal-day fit-k-${d.kind || 'none'} fit-s-${d.status || 'none'} ${d.date === today ? 'today' : ''}"
+                data-fit="day" data-date="${d.date}" title="${this.esc(`${this.statusOf(d.status).label}${d.name ? ` · ${d.name}` : ''}`)}"
+                aria-label="${this.esc(`${new Date(d.date + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}: ${this.statusOf(d.status).label}`)}" ${d.kind ? '' : 'disabled'}>
+                <span>${+d.date.slice(8)}</span>${d.kind ? `<i class="fas ${['done', 'partial', 'missed', 'skipped'].includes(d.status) ? this.statusOf(d.status).icon : this.kindIcon(d.kind)}"></i>` : ''}
             </button>`));
         el.innerHTML = heads + cells.join('');
+        const legend = document.getElementById('fit-cal-legend');
+        if (legend) legend.innerHTML = ['done', 'partial', 'missed', 'rest'].map(k =>
+            `<span class="fit-s-${k}"><i class="fas ${this.statusOf(k).icon}"></i> ${this.statusOf(k).label}</span>`).join('');
     },
 
     async dayDialog(date) {
@@ -216,8 +270,28 @@ const Fitness = {
         if (res.status !== 'success') return;
         const d = res.data;
         const label = new Date(date + 'T00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-        const list = d.steps.length ? `<ul class="fit-day-list">${d.steps.map(s => `<li>${this.esc(s.name)}${s.target ? ` <small>${this.esc(s.target)}</small>` : ''}</li>`).join('')}</ul>` : '<p class="fit-muted">Nothing planned.</p>';
-        const el = Resilient.dialog(`${d.day.name || 'Day'} · ${label}`, list, [{ label: 'Close', primary: true }], 'fa-calendar-day');
+        const st = this.statusOf(d.status);
+        const said = { done: 'You did it.', partial: 'Saved as partial.', missed: 'Missed.', skipped: 'Skipped.',
+                       today: 'Planned for today.', planned: 'Coming up.', rest: 'Rest day.', walk: 'Walk day.' }[d.status] || '';
+        const head = said ? `<p class="fit-day-status fit-s-${d.status}"><i class="fas ${st.icon}"></i> ${said}</p>` : '';
+        const done = (d.workouts || []).map(w => `<div class="fit-day-workout">
+            <div class="fit-day-stats">
+                <span><b>${this.fmtDur(w.duration_seconds)}</b> time</span>
+                <span><b>${w.sets_done}/${w.sets_planned}</b> sets</span>
+                ${w.total_reps ? `<span><b>${w.total_reps}</b> reps</span>` : ''}
+                ${w.est_kcal ? `<span><b>~${w.est_kcal}</b> kcal</span>` : ''}
+                ${w.xp ? `<span><b>+${w.xp}</b> XP</span>` : ''}
+            </div>
+            ${w.exercises.length ? `<ul class="fit-day-list">${w.exercises.map(e => `<li>${this.esc(e.name)} <small>${e.sets.map(x => this.esc(x)).join(', ')}</small></li>`).join('')}</ul>`
+                : `<p class="fit-muted small">${w.source === 'manual' ? 'Logged as done as planned.' : 'No sets recorded.'}</p>`}
+            ${(w.prs || []).length ? `<p class="small mb-0"><i class="fas fa-trophy"></i> ${w.prs.map(x => this.esc(x)).join(' &middot; ')}</p>` : ''}
+        </div>`).join('');
+        const plan = d.steps.length ? `${done ? '<h6 class="fit-h mt-3">The plan</h6>' : ''}<ul class="fit-day-list">${d.steps.map(s => `<li>${this.esc(s.name)}${s.target ? ` <small>${this.esc(s.target)}</small>` : ''}</li>`).join('')}</ul>`
+            : (done ? '' : '<p class="fit-muted">Nothing planned.</p>');
+        const buttons = d.can_log
+            ? [{ label: 'Close' }, { label: 'Log it', primary: true, run: () => { setTimeout(() => this.logWorkoutDialog(date), 300); return true; } }]
+            : [{ label: 'Close', primary: true }];
+        const el = Resilient.dialog(`${d.day.name || 'Day'} · ${label}`, head + done + plan, buttons, 'fa-calendar-day');
         el.classList.add('fit-modal');
     },
 

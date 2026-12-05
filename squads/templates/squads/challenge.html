@@ -90,6 +90,14 @@
     {% else %}
         <p class="sq-muted mb-0">{% if info.phase == 'ended' %}This challenge has ended.{% else %}Joining has closed.{% endif %}</p>
     {% endif %}
+    {% if is_host %}
+        <form method="post" class="sq-ch-host" data-title="{{ ch.title }}"
+              onsubmit="var t = prompt('Delete this challenge for everyone? Its leaderboard goes; people keep their habits. Type its name to confirm: ' + this.dataset.title); if (t === null) return false; this.confirm_title.value = t;">
+            {% csrf_token %}<input type="hidden" name="action" value="delete"><input type="hidden" name="confirm_title">
+            <span class="sq-muted small">You host this challenge.</span>
+            <button class="sq-alt-link sq-ch-leave" type="submit">Delete challenge</button>
+        </form>
+    {% endif %}
 </section>
 
 <section class="sq-card">

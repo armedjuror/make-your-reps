@@ -6,7 +6,8 @@ from django.test import override_settings
 from board.models import Habit, HabitLog, MetricEntry
 from squads import challenges as ch_mod, core, focus, items
 from squads.evaluator import evaluate_board_day
-from squads.models import CalendarDelivery, ChallengeParticipant, Contribution, FeedItem, FocusSession
+from squads.models import (Board, CalendarDelivery, Challenge, ChallengeParticipant, Contribution, FeedItem,
+                           FocusSession)
 from squads.tests.base import MON, SquadTestCase, at
 
 
@@ -206,6 +207,33 @@ class ChallengeTests(SquadTestCase):
         p.refresh_from_db()
         self.assertIsNotNone(p.metric_id)
         self.assertEqual(ch_mod.log_today(ch, self.meera.id, 10)['done_today'], True)
+
+    def test_host_deletes_the_challenge_and_people_keep_their_habits(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Walk', visibility='link', start_date=MON, days=5)
+        p = ch_mod.join(ch, self.meera)
+        habit_id, board_id = p.habit_id, ch.board_id
+        self.client.force_login(self.arjun)
+        rows = self.client.get('/squads/api/boards/').json()['data']
+        row = next(b for b in rows if b['type'] == 'challenge')        # listed for the host, who didn't join
+        self.assertEqual((row['status'], row['is_host']), ('hosting', True))
+        url = f'/squads/api/challenges/{ch.slug}/'
+        self.assertEqual(self.client.delete(url, {'confirm_title': 'nope'}, content_type='application/json').status_code, 400)
+        self.client.force_login(self.meera)
+        self.assertEqual(self.client.delete(url, {'confirm_title': 'Walk'}, content_type='application/json').status_code, 400)
+        self.client.force_login(self.arjun)
+        self.assertEqual(self.client.delete(url, {'confirm_title': 'Walk'}, content_type='application/json').status_code, 200)
+        self.assertFalse(Challenge.objects.filter(pk=ch.pk).exists())
+        self.assertFalse(Board.objects.filter(pk=board_id).exists())
+        h = Habit.objects.get(pk=habit_id)                              # Meera's habit stays, unlinked
+        self.assertIsNone(h.linked_squad_habit_id)
+
+    def test_host_deletes_from_the_challenge_page(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Read', visibility='link', start_date=MON, days=5)
+        self.client.force_login(self.arjun)
+        self.assertContains(self.client.get(f'/c/{ch.slug}/'), 'Delete challenge')
+        r = self.client.post(f'/c/{ch.slug}/', {'action': 'delete', 'confirm_title': 'Read'})
+        self.assertRedirects(r, '/board/#squads', fetch_redirect_response=False)
+        self.assertFalse(Challenge.objects.filter(pk=ch.pk).exists())
 
     def test_challenge_page_log_and_leave(self):
         ch = ch_mod.create_challenge(self.arjun, title='Read', visibility='link', start_date=MON, days=5)

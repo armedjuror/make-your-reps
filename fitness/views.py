@@ -68,6 +68,60 @@ def day_summary(habit, d):
     return {'kind': day.kind, 'name': day.name or day.get_kind_display()}
 
 
+# ── What happened on a day: done / partial / missed ... ──────────
+
+_RANK = {SessionStatus.COMPLETED: 0, SessionStatus.PARTIAL: 1, SessionStatus.SKIPPED: 2}
+
+
+def sessions_by_date(user_id, first, last):
+    """The day's most telling session (completed > partial > skipped) for each date in range."""
+    best = {}
+    for s in WorkoutSession.objects.filter(user_id=user_id, date__gte=first, date__lte=last,
+                                           status__in=list(_RANK)).order_by('-started_at'):
+        if s.date not in best or _RANK[s.status] < _RANK[best[s.date].status]:
+            best[s.date] = s
+    return best
+
+
+def day_status(kind, d, today, done, session):
+    """done / partial / skipped / missed (a past workout day with nothing) / today / planned / rest / walk / none."""
+    if done or (session and session.status == SessionStatus.COMPLETED):
+        return 'done'
+    if session:
+        return 'partial' if session.status == SessionStatus.PARTIAL else 'skipped'
+    if kind == DayKind.SESSION:
+        return 'missed' if d < today else 'today' if d == today else 'planned'
+    return kind or 'none'
+
+
+def session_brief(s):
+    sm = s.summary or {}
+    return {'id': s.id, 'date': s.date.isoformat(), 'name': s.name, 'status': s.status, 'source': s.source,
+            'xp': s.xp, 'est_kcal': s.est_kcal, 'duration_seconds': sm.get('duration_seconds', 0),
+            'sets_done': sm.get('sets_done', 0), 'sets_planned': sm.get('sets_planned', 0),
+            'total_reps': sm.get('total_reps', 0)}
+
+
+def session_detail(s):
+    """A brief plus what was done per exercise, in order."""
+    out, rows = session_brief(s), {}
+    for st in s.sets.select_related('exercise').order_by('logged_at', 'id'):
+        if st.skipped:
+            continue
+        if st.reps_done is not None:
+            done = f'{st.reps_done} reps'
+        elif st.seconds_done:
+            done = f'{st.seconds_done}s'
+        else:
+            done = 'done'
+        if st.load:
+            done += f' · {st.load}'
+        rows.setdefault(st.exercise_id, {'name': st.exercise.name, 'sets': []})['sets'].append(done)
+    out['exercises'] = list(rows.values())
+    out['prs'] = (s.summary or {}).get('prs', [])
+    return out
+
+
 def session_payload(habit, d):
     program = active_program(habit)
     if not program:
@@ -125,7 +179,7 @@ class OverviewView(APIView):
                     block['session']['minutes'] = max(1, round(sum(x['est_seconds'] for x in program_steps(program, day)) / 60))
                     last = WorkoutSession.objects.filter(user_id=user_id, date=d).exclude(
                         status=SessionStatus.ABANDONED).order_by('-started_at').first()
-                    block['workout'] = {'id': last.id, 'status': last.status, 'xp': last.xp} if last else None
+                    block['workout'] = session_brief(last) if last else None
                 out['activity'] = block
                 program = active_program(habit)
                 if program:
@@ -137,6 +191,20 @@ class OverviewView(APIView):
                                       'week': week_of(program, d), 'phase': phase.name if phase else None}
                 out['preview'] = [{'date': (today + timedelta(days=i)).isoformat(),
                                    **day_summary(habit, today + timedelta(days=i))} for i in range(1, 7)]
+                # The last 7 days, today included: what was done and what was missed
+                start = today - timedelta(days=6)
+                done = set(HabitLog.objects.filter(habit=habit, date__gte=start, date__lte=today, is_done=True)
+                           .values_list('date', flat=True))
+                sessions = sessions_by_date(user_id, start, today)
+                week = []
+                for i in range(7):
+                    day = start + timedelta(days=i)
+                    summary = day_summary(habit, day)
+                    week.append({'date': day.isoformat(), **summary,
+                                 'status': day_status(summary['kind'], day, today, day in done, sessions.get(day))})
+                out['week'] = week
+                out['recent'] = [session_brief(s) for s in WorkoutSession.objects.filter(
+                    user_id=user_id, status__in=[SessionStatus.COMPLETED, SessionStatus.PARTIAL]).order_by('-date', '-started_at')[:8]]
             else:
                 out['health'] = block
         out['trackers'] = [tracker_json(m, d) for m in
@@ -161,10 +229,16 @@ class CalendarView(APIView):
         last = Date(y, m, calendar.monthrange(y, m)[1])
         done = set(HabitLog.objects.filter(habit=habit, date__gte=first, date__lte=last, is_done=True)
                    .values_list('date', flat=True))
+        sessions = sessions_by_date(user_id, first, last)
+        today = logical_today(user_id)
         days = []
         d = first
         while d <= last:
-            days.append({'date': d.isoformat(), **day_summary(habit, d), 'done': d in done})
+            summary = day_summary(habit, d)
+            s = sessions.get(d)
+            days.append({'date': d.isoformat(), **summary, 'done': d in done,
+                         'status': day_status(summary['kind'], d, today, d in done, s),
+                         'xp': s.xp if s else 0})
             d += timedelta(days=1)
         return ok({'month': month, 'days': days})
 
@@ -180,7 +254,18 @@ class DayView(APIView):
         habit = fitness_habits(user_id).filter(kind=HabitKind.ACTIVITY).first()
         if not habit:
             return fail('No fitness plan yet', http.HTTP_404_NOT_FOUND)
-        return ok({'date': d.isoformat(), 'day': day_summary(habit, d), 'session': session_payload(habit, d),
+        from fitness.workouts import MANUAL_DAYS_BACK
+        today = logical_today(user_id)
+        summary = day_summary(habit, d)
+        done = HabitLog.objects.filter(habit=habit, date=d, is_done=True).exists()
+        best = sessions_by_date(user_id, d, d).get(d)
+        workouts = [session_detail(s) for s in WorkoutSession.objects.filter(
+            user_id=user_id, date=d, status__in=[SessionStatus.COMPLETED, SessionStatus.PARTIAL]).order_by('started_at')]
+        status = day_status(summary['kind'], d, today, done, best)
+        return ok({'date': d.isoformat(), 'day': summary, 'session': session_payload(habit, d),
+                   'status': status, 'workouts': workouts,
+                   'can_log': summary['kind'] == DayKind.SESSION and status != 'done'
+                   and today - timedelta(days=MANUAL_DAYS_BACK) <= d <= today,
                    'steps': [{'key': i.key, 'name': i.name, 'target': i.target} for i in expand(habit, d)]})
 
 

@@ -602,9 +602,12 @@ def challenges(request, user_id, data):
     return ok(ch_mod.serialize(ch, user_id), status=201)
 
 
-@api(('GET', 'PATCH'), flag='challenges')
+@api(('GET', 'PATCH', 'DELETE'), flag='challenges')
 def challenge(request, user_id, data, slug):
     ch = _challenge(slug, user_id)
+    if request.method == 'DELETE':
+        ch_mod.delete_challenge(ch, user_id, data.get('confirm_title'))
+        return ok({'deleted': True})
     if request.method == 'PATCH':
         ch_mod.update_challenge(ch, user_id, data)
     return ok({**ch_mod.serialize(ch, user_id), 'leaderboard': ch_mod.leaderboard(ch, user_id)})

@@ -582,5 +582,5 @@ const SharePoster = (() => {
         return () => { alive = false; cancelAnimationFrame(raf); };
     }
 
-    return { open, celebrate, themes: THEMES, buildUrl };
+    return { open, celebrate, confetti: startConfetti, themes: THEMES, buildUrl };
 })();

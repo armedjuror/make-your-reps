@@ -463,7 +463,7 @@ def finish_session(session, mode='finish', now=None, duration_seconds=None):
         from board.gamification import award_points, update_daily_streak
         if session.date == logical_today(session.user_id):
             update_daily_streak(session.user_id)
-        award_points(session.user_id, 'xp', multiplier=session.xp)
+        session.gamification = award_points(session.user_id, 'xp', multiplier=session.xp)
         _tick_finish(session, True)
         _notify_partners(session)
     session.summary['streak'] = session.habit.current_streak if session.habit_id else 0

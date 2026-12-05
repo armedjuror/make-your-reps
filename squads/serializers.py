@@ -248,5 +248,19 @@ def challenge_summary_for_user(user_id):
                     'unit': (ch.rule('item_template', {}) or {}).get('unit') or '',
                     'can_log': p.status in ('active', 'unofficial') and ch.start_date <= p.local_today() <= ch.end_date,
                     'item_missing': p.status in ('active', 'unofficial') and item_missing(ch, p),
-                    'can_leave': p.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended'})
+                    'can_leave': p.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended',
+                    'is_host': ch.host_id == user_id})
+    # Challenges you host but didn't join: listed so you can manage or delete them
+    seen = {row['id'] for row in out}
+    from squads.models import Challenge
+    for ch in Challenge.objects.filter(host_id=user_id).exclude(board_id__in=seen).select_related('board'):
+        if ch.ended and ch.end_date < timezone.localdate() - timedelta(days=7):
+            continue
+        today = timezone.localdate()
+        day = max(0, min(ch.days, (today - ch.start_date).days + 1))
+        out.append({'id': ch.board_id, 'type': BoardType.CHALLENGE, 'name': ch.title, 'emoji': ch.board.emoji,
+                    'slug': ch.slug, 'status': 'hosting', 'day': day, 'days': ch.days, 'at_risk': False,
+                    'pending_me': False, 'in_today': 0, 'streak': 0, 'members': None, 'kind': ch.kind,
+                    'phase': ch.phase(), 'done_today': False, 'value_today': 0, 'target_today': 0, 'unit': '',
+                    'can_log': False, 'item_missing': False, 'can_leave': False, 'is_host': True})
     return out

@@ -115,3 +115,44 @@
 .fit-how summary { color: var(--ink-brown); cursor: pointer; margin-top: 8px; }
 .fit-how li { color: var(--ink-gray); font-size: .85rem; }
 .fit-onboard .fit-diet dd { margin-bottom: 6px; }
+
+/* What you did: status colours shared by the week strip, calendar and dialogs */
+.fit-s-done { --fit-s: var(--ink-green, #4f9a62); }
+.fit-s-partial { --fit-s: var(--gold, #d4af37); }
+.fit-s-missed { --fit-s: var(--ink-red, #e0524a); }
+.fit-s-skipped { --fit-s: var(--ink-gray); }
+.fit-strip-label { margin-top: 14px; margin-bottom: 6px; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-gray); }
+.fit-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.fit-wk {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0;
+    border: 1px solid var(--coffee-stain); border-radius: var(--radius-sm); background: none;
+    color: var(--ink-gray); font-size: .72rem; cursor: pointer;
+}
+.fit-wk i { font-size: .85rem; color: var(--fit-s, var(--ink-gray)); }
+.fit-wk.fit-s-done { border-color: var(--fit-s); background: color-mix(in srgb, var(--fit-s) 14%, transparent); color: var(--ink-black); }
+.fit-wk.fit-s-partial, .fit-wk.fit-s-missed { border-color: color-mix(in srgb, var(--fit-s) 70%, transparent); background: color-mix(in srgb, var(--fit-s) 10%, transparent); color: var(--ink-black); }
+.fit-wk.fit-s-today { border-color: var(--ink-brown); color: var(--ink-brown); }
+.fit-wk:hover, .fit-wk:focus-visible { border-color: var(--ink-brown); }
+.fit-cal-day[class*="fit-s-"] i { color: var(--fit-s, var(--ink-gray)); }
+.fit-cal-day.fit-s-done { background: color-mix(in srgb, var(--fit-s) 20%, transparent); }
+.fit-cal-day.fit-s-partial { background: color-mix(in srgb, var(--fit-s) 12%, transparent); }
+.fit-cal-day.fit-s-missed { background: color-mix(in srgb, var(--fit-s) 10%, transparent); }
+.fit-cal-legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; font-size: .72rem; color: var(--ink-gray); }
+.fit-cal-legend i { color: var(--fit-s, var(--ink-gray)); }
+.fit-recent { list-style: none; margin: 0; padding: 0; }
+.fit-recent-row {
+    width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 4px; text-align: left;
+    border: 0; border-bottom: 1px solid var(--coffee-stain); background: none; color: var(--ink-black); cursor: pointer;
+}
+.fit-recent li:last-child .fit-recent-row { border-bottom: 0; }
+.fit-recent-row:hover, .fit-recent-row:focus-visible { background: rgba(var(--accent-rgb), .06); }
+.fit-recent-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fit-recent-row small { color: var(--ink-gray); font-size: .75rem; }
+.fit-recent-name { font-weight: 600; font-size: .9rem; }
+.fit-recent-ic { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--fit-s) 18%, transparent); color: var(--fit-s); font-size: .8rem; flex-shrink: 0; }
+.fit-recent-xp { color: var(--ink-brown); font-weight: 700; font-size: .8rem; white-space: nowrap; }
+.fit-day-status { font-weight: 700; color: var(--fit-s, var(--ink-black)); }
+.fit-day-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--ink-gray); margin-bottom: 8px; }
+.fit-day-stats b { color: var(--ink-black); }
+.fit-day-workout + .fit-day-workout { border-top: 1px solid var(--coffee-stain); margin-top: 10px; padding-top: 10px; }

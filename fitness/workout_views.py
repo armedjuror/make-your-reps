@@ -108,7 +108,15 @@ class WorkoutFinishView(APIView):
             wk.finish_session(s, mode=mode)
         except wk.WorkoutError as e:
             return fail(str(e))
-        return ok(session_json(s))
+        # For the end screen: what this earned and where it leaves the level bar
+        from board.gamification import get_level_info
+        from board.models import UserDetail
+        ud = UserDetail.objects.filter(user_id=user_id).first()
+        total = ud.total_points if ud else 0
+        num, name, lo, hi = get_level_info(total)
+        level = {'level': num, 'name': name, 'total': total, 'into': total - lo, 'span': max(1, hi - lo),
+                 'max': hi == lo}
+        return ok({**session_json(s), 'gamification': getattr(s, 'gamification', None), 'level': level})
 
 
 class WorkoutSkipView(APIView):
