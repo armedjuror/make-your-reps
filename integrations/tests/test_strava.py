@@ -47,7 +47,7 @@ class StravaBase(FitnessBase):
         p.start()
         self.addCleanup(p.stop)
 
-    def connect(self, athlete_id=999, scope='read,activity:read,activity:write'):
+    def connect(self, athlete_id=999, scope='read,activity:read_all,activity:write'):
         with mock.patch.object(strava, '_post_token', return_value=token_payload(athlete_id)):
             state = state_of(strava.authorize_url(self.user.id))
             return self.client.get('/integrations/strava/callback/', {'code': 'c', 'scope': scope, 'state': state})
@@ -84,6 +84,24 @@ class ConnectTest(StravaBase):
         r = self.client.get('/integrations/strava/callback/', {'code': 'c', 'scope': 'read', 'state': state})
         self.assertIn('strava=scope', r['Location'])
         self.assertFalse(StravaConnection.objects.exists())
+
+    def test_asks_for_private_activities(self):
+        from urllib.parse import parse_qs, urlparse
+        scope = parse_qs(urlparse(strava.authorize_url(self.user.id)).query)['scope'][0]
+        self.assertEqual(scope.split(','), ['read', 'activity:read_all', 'activity:write'])
+        self.connect()
+        self.assertTrue(self.client.get('/board/api/integrations/strava/').json()['data']['can_read_private'])
+
+    def test_public_only_grant_still_connects_but_flags_it(self):
+        self.connect(scope='read,activity:read,activity:write')
+        d = self.client.get('/board/api/integrations/strava/').json()['data']
+        self.assertTrue(d['connected'])
+        self.assertFalse(d['can_read_private'])
+
+    def test_read_all_alone_is_enough_to_connect(self):
+        r = self.connect(scope='read,activity:read_all')
+        self.assertIn('strava=connected', r['Location'])
+        self.assertFalse(self.client.get('/board/api/integrations/strava/').json()['data']['can_upload'])
 
     def test_capacity_cap_shows_limited_beta(self):
         from django.contrib.auth.models import User
@@ -272,10 +290,10 @@ class OutboundTest(StravaBase):
             create2.assert_not_called()
 
     def test_upload_needs_write_scope_and_a_finished_workout(self):
-        StravaConnection.objects.filter(user=self.user).update(scopes='read,activity:read')
+        StravaConnection.objects.filter(user=self.user).update(scopes='read,activity:read_all')
         r = self.client.post(f'/board/api/integrations/strava/workouts/{self.session.id}/')
         self.assertEqual(r.status_code, 400)
-        StravaConnection.objects.filter(user=self.user).update(scopes='read,activity:read,activity:write')
+        StravaConnection.objects.filter(user=self.user).update(scopes='read,activity:read_all,activity:write')
         WorkoutSession.objects.filter(id=self.session.id).update(status=SessionStatus.SKIPPED)
         r = self.client.post(f'/board/api/integrations/strava/workouts/{self.session.id}/')
         self.assertEqual(r.status_code, 400)

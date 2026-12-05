@@ -69,6 +69,7 @@ const Integrations = {
                 Always save finished workouts to Strava
             </label>
             ${d.can_upload ? '' : '<p class="small text-brown">Uploads weren’t allowed when you connected. Disconnect and connect again to allow them.</p>'}
+            ${d.can_read_private ? '' : '<p class="small text-brown">Activities set to “Only me” won’t sync, because private activity access wasn’t allowed. Disconnect and connect again to allow it.</p>'}
             <h6 class="small fw-bold mb-2">When I log this on Strava, tick…</h6>
             <div class="strava-map">
                 ${types.map(t => `<div class="strava-map-row"><span>${this.esc(label(t))}</span>

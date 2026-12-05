@@ -36,7 +36,7 @@ class StravaCallbackView(APIView):
         if not user_id or (session_user and int(session_user) != int(user_id)):
             return redirect(SETTINGS_URL + 'error')
         scope = request.GET.get('scope', '')
-        if 'activity:read' not in scope:
+        if not strava.can_read(scope):
             return redirect(SETTINGS_URL + 'scope')
         try:
             strava.connect(user_id, request.GET.get('code', ''), scope)

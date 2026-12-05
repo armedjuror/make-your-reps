@@ -24,7 +24,9 @@ AUTH_URL = 'https://www.strava.com/oauth/authorize'
 TOKEN_URL = 'https://www.strava.com/oauth/token'
 DEAUTH_URL = 'https://www.strava.com/oauth/deauthorize'
 API = 'https://www.strava.com/api/v3'
-SCOPES = 'read,activity:read,activity:write'
+# read_all so activities set to "Only me" still tick habits (private walks and gym sessions are common).
+# Only type, start time, duration and id are kept either way.
+SCOPES = 'read,activity:read_all,activity:write'
 STATE_SALT = 'strava-connect'
 REFRESH_MARGIN = timedelta(minutes=5)
 MYR_MARK = 'Logged with Make Your Reps'   # last line of every description MYR uploads
@@ -46,6 +48,15 @@ class StravaError(Exception):
 
 
 # ── Config ─────────────────────────────────────────────────
+
+def scope_list(scope):
+    return {x.strip() for x in (scope or '').replace(' ', ',').split(',') if x.strip()}
+
+
+def can_read(scope):
+    """Inbound needs activity:read or activity:read_all (the athlete can untick either on Strava's screen)."""
+    return bool(scope_list(scope) & {'activity:read', 'activity:read_all'})
+
 
 def configured():
     return bool(settings.STRAVA_CLIENT_ID and settings.STRAVA_CLIENT_SECRET)
@@ -474,6 +485,7 @@ def status(user_id):
             'athlete': conn.athlete_name or str(conn.athlete_id),
             'always_upload': conn.always_upload,
             'can_upload': conn.has_scope('activity:write'),
+            'can_read_private': conn.has_scope('activity:read_all'),
             'sport_types': SPORT_TYPES,
             'maps': {m.sport_type: map_value(m) for m in StravaTypeMap.objects.filter(user_id=user_id)},
             'options': target_options(user_id),
