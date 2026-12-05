@@ -32,13 +32,33 @@
         <div class="sq-progress">
             <div><strong>Day {{ progress.day }}/{{ progress.days }}</strong></div>
             <div>{{ progress.days_done }} done · {{ progress.skips_left }} skip{{ progress.skips_left|pluralize }} left · ahead of {{ progress.percentile }}%</div>
+            {% if can_log %}
+                <form method="post" class="sq-ch-logform">{% csrf_token %}<input type="hidden" name="action" value="log">
+                {% if measured %}
+                    <span class="sq-ch-today">Today <strong>{{ progress.value_today|floatformat:"-1" }}/{{ progress.target_today|floatformat:"-1" }}</strong> {{ unit }}</span>
+                    <label class="visually-hidden" for="sq-ch-value">How much</label>
+                    <input class="form-control form-control-sm" id="sq-ch-value" name="value" type="number" min="0.01" step="any" inputmode="decimal" placeholder="+ add" required>
+                    <button class="btn btn-paper btn-primary btn-sm">Log</button>
+                {% elif progress.done_today %}
+                    <span class="sq-ch-today done"><i class="fas fa-check"></i> Done today</span>
+                    <button class="btn btn-paper btn-sm" name="undo" value="1">Undo</button>
+                {% else %}
+                    <button class="btn btn-paper btn-primary btn-sm">Mark today done</button>
+                {% endif %}
+                </form>
+            {% endif %}
             {% if me.status == 'dropped' %}
                 <form method="post">{% csrf_token %}<input type="hidden" name="action" value="continue"><button class="btn btn-paper btn-sm mt-2">Continue unofficially</button></form>
             {% elif me.status == 'completed' %}
                 <a class="btn btn-paper btn-primary btn-sm mt-2" href="/c/{{ ch.slug }}/card/{{ me.id }}/">Your completion card</a>
             {% endif %}
+            {% if can_leave %}
+                <form method="post" class="mt-2" onsubmit="return confirm('Leave {{ ch.title|escapejs }}? You drop off the leaderboard. You can rejoin while joining is open.')">{% csrf_token %}
+                    <input type="hidden" name="action" value="leave"><button class="sq-alt-link sq-ch-leave" type="submit">Leave challenge</button></form>
+            {% endif %}
         </div>
     {% elif info.join_open %}
+        {% if left %}<p class="sq-muted small mb-2">You left this challenge. Joining again starts you from today.</p>{% endif %}
         {% if logged_in %}
             <form method="post">{% csrf_token %}<input type="hidden" name="tz" id="sq-tz"><button class="btn btn-paper btn-primary sq-cta-main">Join the challenge</button></form>
         {% else %}

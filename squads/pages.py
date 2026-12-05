@@ -21,8 +21,8 @@ from main.utils import get_client_ip
 from squads import challenges as ch_mod, core, flags, focus as focus_mod, items, share
 from squads.events import track
 from squads.limits import LimitBlocked
-from squads.models import (Board, Challenge, ChallengeParticipant, ChallengeVisibility, FocusSession, Invite,
-                           ParticipantStatus)
+from squads.models import (GONE_STATUSES, Board, Challenge, ChallengeParticipant, ChallengeVisibility,
+                           FocusSession, Invite, ParticipantStatus)
 
 
 def _user_id(request):
@@ -132,7 +132,7 @@ def _public_qs(today=None):
     today = today or timezone.localdate()
     return (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC, ended=False, end_date__gte=today)
             .select_related('board', 'host')
-            .annotate(n=Count('participants', filter=~Q(participants__status=ParticipantStatus.REMOVED))))
+            .annotate(n=Count('participants', filter=~Q(participants__status__in=GONE_STATUSES))))
 
 
 @never_cache
@@ -150,8 +150,14 @@ def challenge_page(request, slug):
             return redirect(_login_url(request.path))
         try:
             p = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first()
-            if request.POST.get('action') == 'continue' and p:
+            action = request.POST.get('action')
+            if action == 'continue' and p:
                 ch_mod.continue_unofficially(p)
+            elif action == 'leave':
+                ch_mod.leave(ch, user_id)
+            elif action == 'log':
+                value = request.POST.get('value')
+                ch_mod.log_today(ch, user_id, False if request.POST.get('undo') else value)
             else:
                 ch_mod.join(ch, user_id, tz=request.POST.get('tz') or None)
             return redirect(request.path)
@@ -181,7 +187,11 @@ def challenge_page(request, slug):
     return render(request, 'squads/challenge.html', {
         'ch': ch, 'info': info, 'board': board, 'me': me, 'related': related, 'indexable': is_public,
         'seo_description': _seo_description(info), 'jsonld': json.dumps([jsonld, crumbs]),
-        'progress': ch_mod.progress(ch, me) if me else None, 'logged_in': bool(user_id), 'error': error,
+        'progress': ch_mod.progress(ch, me) if me and me.status not in GONE_STATUSES else None,
+        'can_log': bool(me and me.status in ('active', 'unofficial') and ch.start_date <= me.local_today() <= ch.end_date),
+        'can_leave': bool(me and me.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended'),
+        'measured': ch.kind in ('target', 'ladder'), 'unit': (ch.rule('item_template', {}) or {}).get('unit') or '',
+        'left': bool(me and me.status == 'left'), 'logged_in': bool(user_id), 'error': error,
         'login_url': _login_url(request.path), 'og_image': share.absolute(f'/c/{slug}/og.png'),
         'page_url': share.absolute(request.path),
     })

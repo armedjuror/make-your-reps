@@ -504,6 +504,11 @@ class ParticipantStatus(models.TextChoices):
     DROPPED = 'dropped'
     UNOFFICIAL = 'unofficial'   # dropped (or ineligible late join), carries on for themselves
     REMOVED = 'removed'         # removed by the host
+    LEFT = 'left'               # left on their own; can rejoin while joining is open
+
+
+# No longer taking part: left out of counts, boards and evaluation
+GONE_STATUSES = (ParticipantStatus.REMOVED, ParticipantStatus.LEFT)
 
 
 class ChallengeParticipant(models.Model):

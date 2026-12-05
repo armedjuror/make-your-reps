@@ -87,7 +87,7 @@
 .squad-tile .tile-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #e0524a; box-shadow: 0 0 0 2px var(--paper-bg); }
 .squad-tile.add { border-style: dashed; color: var(--ink-gray); font-size: 1rem; }
 .squad-tile.challenge { border-radius: 50%; }
-.dock-add { margin-top: 10px; display: flex; justify-content: center; }
+.dock-add { margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 /* ── In-app: mobile strip pager (Squads | Bookmarks) ── */
 .dock-pager { display: none; }
@@ -436,3 +436,29 @@
 .sq-suggest-chip:hover { background: rgba(var(--accent-rgb), .1); border-style: solid; }
 .sq-suggest-chip small { font-weight: 400; color: var(--ink-gray); margin-left: 2px; }
 .sq-suggest-chip i { font-size: .7rem; margin-right: 3px; }
+
+/* Challenge logging: on the challenge page, the Today card and the Squads list */
+.sq-ch-logform { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.sq-ch-logform .form-control { width: 96px; }
+.sq-ch-today { font-size: .85rem; color: var(--ink-gray); }
+.sq-ch-today.done { color: var(--ink-brown); font-weight: 600; }
+button.sq-ch-leave { background: none; border: 0; padding: 0; margin-top: 0; }
+.sq-ch-actions { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.sq-ch-actions .form-control { width: 72px; height: 30px; padding: 2px 8px; font-size: .8rem; }
+.sq-ch-check {
+    width: 30px; height: 30px; border-radius: 50%;
+    border: 1.5px solid var(--ink-brown-light); background: none; color: transparent;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .8rem;
+}
+.sq-ch-check:hover { border-color: var(--ink-brown); color: var(--ink-gray); }
+.sq-ch-check.on { background: var(--ink-brown); border-color: var(--ink-brown); color: var(--on-accent); }
+.sq-ch-check:focus-visible, .sq-ch-more:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 2px; }
+.sq-ch-more { background: none; border: 0; color: var(--ink-gray); width: 26px; height: 30px; border-radius: var(--radius-sm); }
+.sq-ch-more:hover { color: var(--ink-brown); background: rgba(var(--accent-rgb), .08); }
+.sq-ch-amount { font-size: .78rem; color: var(--ink-gray); white-space: nowrap; }
+.sq-pulse-card.sq-pulse-chs { border-color: var(--ink-brown-light); background: rgba(var(--accent-rgb), .05); }
+.sq-pulse-ch { display: flex; align-items: center; gap: 10px; font-size: .88rem; }
+.sq-pulse-ch .grow { flex: 1; min-width: 0; }
+.sq-pulse-ch .title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; font-weight: 600; }
+.sq-pulse-ch .title:hover { text-decoration: underline; }
+.sq-pulse-ch .sub { color: var(--ink-gray); font-size: .76rem; }

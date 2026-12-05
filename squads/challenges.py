@@ -25,7 +25,7 @@ from squads import items, limits
 from squads.events import track
 from squads.models import (
     Board, BoardMembership, BoardType, Challenge, ChallengeDay, ChallengeKind, ChallengeParticipant,
-    ChallengeVisibility, FeedItem, MembershipStatus, ParticipantStatus, Role,
+    GONE_STATUSES, ChallengeVisibility, FeedItem, MembershipStatus, ParticipantStatus, Role,
 )
 
 logger = logging.getLogger(__name__)
@@ -174,17 +174,19 @@ def join(ch, user, tz=None, team_board=None):
     if not can_see(ch, user_id):
         raise ChallengeError('This challenge is for squad members only')
     existing = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first()
-    if existing and existing.status != ParticipantStatus.REMOVED:
+    if existing and existing.status not in GONE_STATUSES:
         return existing
     if existing and existing.status == ParticipantStatus.REMOVED:
         raise ChallengeError('The host removed you from this challenge')
     if not join_open(ch):
         raise ChallengeError('Joining has closed for this challenge')
-    if ch.participant_cap and ch.participants.exclude(status=ParticipantStatus.REMOVED).count() >= ch.participant_cap:
+    if ch.participant_cap and ch.participants.exclude(status__in=GONE_STATUSES).count() >= ch.participant_cap:
         if ch.host_id:
             limits.record_block(ch.host_id, 'challenge_participants', ch.participant_cap)
         raise ChallengeError('This challenge is full')
     with transaction.atomic():
+        if existing:   # left earlier: back in, starting from today
+            return _rejoin(ch, existing, tz)
         return _join(ch, user_id, tz, team_board)
 
 
@@ -208,6 +210,81 @@ def _join(ch, user_id, tz, team_board):
     p.save(update_fields=['habit', 'metric'])
     track('challenge_joined', user_id, challenge_id=ch.id, visibility=ch.visibility, late=late)
     return p
+
+
+def _rejoin(ch, p, tz):
+    today = timezone.localdate()
+    BoardMembership.objects.filter(board=ch.board, user_id=p.user_id).update(status=MembershipStatus.ACTIVE)
+    p.status = ParticipantStatus.ACTIVE
+    p.eligible = today <= ch.start_date or ch.rule('late_join', 'prorate') == 'prorate'
+    p.joined_at = timezone.now()
+    p.timezone = tz or p.timezone
+    item = challenge_item(ch)
+    if isinstance(item, Habit) and not p.habit_id:
+        p.habit = items.materialize_habit(item, p.user_id)
+    elif isinstance(item, Metric) and not p.metric_id:
+        p.metric = items.materialize_tracker(item, p.user_id)
+    p.save()
+    track('challenge_joined', p.user_id, challenge_id=ch.id, visibility=ch.visibility, late=today > ch.start_date)
+    return p
+
+
+def leave(ch, user_id):
+    """
+    Step out of a challenge: off the leaderboard and counts, no more evaluation.
+    Days already done stay on record; the linked habit or tracker stays yours.
+    """
+    p = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first()
+    if not p or p.status in GONE_STATUSES:
+        raise ChallengeError("You're not in this challenge")
+    if p.status == ParticipantStatus.COMPLETED:
+        raise ChallengeError('You finished this challenge already')
+    p.status = ParticipantStatus.LEFT
+    p.save(update_fields=['status'])
+    BoardMembership.objects.filter(board=ch.board, user_id=user_id).update(status=MembershipStatus.LEFT)
+    track('challenge_left', user_id, challenge_id=ch.id, day=day_number(ch, p.local_today()))
+    return p
+
+
+def log_today(ch, user_id, value=None):
+    """
+    Log today's challenge task on the participant's linked item, as the board
+    does: a habit is marked done (value False unmarks it), a tracker gets
+    `value` added. Returns the participant's progress.
+    """
+    p = ChallengeParticipant.objects.filter(challenge=ch, user_id=user_id).first()
+    if not p or p.status not in (ParticipantStatus.ACTIVE, ParticipantStatus.UNOFFICIAL):
+        raise ChallengeError("You're not taking part in this challenge")
+    today = p.local_today()
+    if not ch.start_date <= today <= ch.end_date:
+        raise ChallengeError('This challenge is not running today')
+    if ch.kind in (ChallengeKind.TARGET, ChallengeKind.LADDER):
+        if not p.metric_id:
+            raise ChallengeError('This challenge has no tracker for you')
+        try:
+            amount = float(value)
+        except (TypeError, ValueError):
+            raise ChallengeError('How much did you do?')
+        if amount <= 0:
+            raise ChallengeError('How much did you do?')
+        from board import metrics as mx
+        mx.log_entry(p.metric, value=amount)
+    else:
+        if not p.habit_id:
+            raise ChallengeError('This challenge has no habit for you')
+        log, _ = HabitLog.objects.get_or_create(habit_id=p.habit_id, date=today)
+        was = log.is_done
+        log.is_done = value is not False
+        log.logged_at = timezone.now()
+        log.save()
+        from board.gamification import award_points, deduct_points
+        if log.is_done and not was:
+            award_points(user_id, 'habit')
+        elif was and not log.is_done:
+            deduct_points(user_id, 'habit')
+    from board.gamification import update_daily_streak
+    update_daily_streak(user_id)
+    return progress(ch, p, today)
 
 
 def enter_team(ch, team_board, admin_id, tz=None):
@@ -270,7 +347,7 @@ def _last_closed_day(p, now):
 def evaluate_participant(p, now=None):
     now = now or timezone.now()
     ch = p.challenge
-    if p.status in (ParticipantStatus.DROPPED, ParticipantStatus.REMOVED, ParticipantStatus.COMPLETED):
+    if p.status in (ParticipantStatus.DROPPED, ParticipantStatus.COMPLETED) + GONE_STATUSES:
         return 0
     first = max(ch.start_date, p.joined_at.astimezone(p.tz).date())
     last = min(ch.end_date, _last_closed_day(p, now))
@@ -362,7 +439,7 @@ def evaluate_all(now=None):
 def _ranked(ch, viewer_id=None):
     from squads.safety import hidden_user_ids
     hidden = hidden_user_ids(viewer_id) if viewer_id else set()
-    qs = (ch.participants.exclude(status=ParticipantStatus.REMOVED).exclude(user_id__in=hidden)
+    qs = (ch.participants.exclude(status__in=GONE_STATUSES).exclude(user_id__in=hidden)
           .select_related('user').order_by('-days_done', 'skips_used', 'joined_at'))
     return list(qs)
 
@@ -391,7 +468,7 @@ def progress(ch, p, today=None):
 
 def team_scores(ch):
     teams = {}
-    for p in ch.participants.exclude(status=ParticipantStatus.REMOVED).exclude(team_board__isnull=True) \
+    for p in ch.participants.exclude(status__in=GONE_STATUSES).exclude(team_board__isnull=True) \
             .select_related('team_board'):
         t = teams.setdefault(p.team_board_id, {'board_id': p.team_board_id, 'name': p.team_board.name,
                                                'emoji': p.team_board.emoji, 'members': 0, 'days_done': 0})
@@ -429,7 +506,7 @@ def leaderboard(ch, viewer_id=None):
 def discover(limit=30, today=None):
     today = today or timezone.localdate()
     qs = (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC, ended=False, end_date__gte=today)
-          .annotate(n=Count('participants', filter=~Q(participants__status=ParticipantStatus.REMOVED))))
+          .annotate(n=Count('participants', filter=~Q(participants__status__in=GONE_STATUSES))))
     starting_soon = list(qs.filter(start_date__gte=today).order_by('start_date', '-n')[:limit])
     most_joined = list(qs.order_by('-n', 'start_date')[:limit])
     return starting_soon, most_joined
@@ -443,7 +520,7 @@ def serialize(ch, viewer_id=None):
         'join_deadline': ch.join_deadline.isoformat() if ch.join_deadline else None,
         'rules': ch.rules, 'locked': bool(ch.rules_locked_at), 'phase': ch.phase(),
         'host': items.display_name(ch.host) if ch.host_id else 'Former member', 'host_id': ch.host_id,
-        'participant_count': ch.participants.exclude(status=ParticipantStatus.REMOVED).count(),
+        'participant_count': ch.participants.exclude(status__in=GONE_STATUSES).count(),
         'participant_cap': ch.participant_cap, 'parent_board': ch.parent_board_id, 'board_id': ch.board_id,
         'emoji': ch.board.emoji, 'join_open': join_open(ch),
         'me': progress(ch, p) if p else None,

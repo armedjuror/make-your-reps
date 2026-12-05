@@ -622,6 +622,21 @@ def challenge_join(request, user_id, data, slug):
 
 
 @api(('POST',), flag='challenges')
+def challenge_leave(request, user_id, data, slug):
+    ch = _challenge(slug, user_id)
+    ch_mod.leave(ch, user_id)
+    return ok(ch_mod.serialize(ch, user_id))
+
+
+@api(('POST',), flag='challenges')
+def challenge_log(request, user_id, data, slug):
+    """Log today's task: {} or {done: false} for a habit challenge, {value: n} for a target or ladder."""
+    ch = _challenge(slug, user_id)
+    value = data.get('value') if 'value' in data else (False if data.get('done') is False else None)
+    return ok(ch_mod.log_today(ch, user_id, value))
+
+
+@api(('POST',), flag='challenges')
 def challenge_continue(request, user_id, data, slug):
     ch = _challenge(slug, user_id)
     p = ch.participants.get(user_id=user_id)

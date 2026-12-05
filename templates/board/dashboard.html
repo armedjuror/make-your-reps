@@ -62,15 +62,10 @@
                 <i class="fas fa-home"></i>
                 <span>Today</span>
             </a>
-            <a class="tab-item" data-pane="todos">
-                <i class="fas fa-tasks"></i>
-                <span>Todos</span>
-            </a>
             <a class="tab-item" data-pane="trackers">
                 <i class="fas fa-chart-line"></i>
                 <span>Habits</span>
             </a>
-
             <a class="tab-item" data-pane="journals">
                 <i class="fas fa-book"></i>
                 <span>Journal</span>
@@ -79,9 +74,9 @@
                 <i class="fas fa-dumbbell"></i>
                 <span>Fitness</span>
             </a>
-            <a class="tab-item" data-pane="squads" id="squads-tab">
-                <i class="fas fa-people-group"></i>
-                <span>Squads</span>
+            <a class="tab-item" data-pane="todos">
+                <i class="fas fa-tasks"></i>
+                <span>Todos</span>
             </a>
             <div class="dropdown">
                 <a class="tab-item dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
@@ -129,9 +124,6 @@
         <a class="mobile-menu-item active" data-pane="home">
             <i class="fas fa-home"></i> Today
         </a>
-        <a class="mobile-menu-item" data-pane="todos">
-            <i class="fas fa-tasks"></i> Todos
-        </a>
         <a class="mobile-menu-item" data-pane="trackers">
             <i class="fas fa-chart-line"></i> Habits
         </a>
@@ -140,6 +132,9 @@
         </a>
         <a class="mobile-menu-item" data-pane="fitness">
             <i class="fas fa-dumbbell"></i> Fitness
+        </a>
+        <a class="mobile-menu-item" data-pane="todos">
+            <i class="fas fa-tasks"></i> Todos
         </a>
         <a class="mobile-menu-item" data-pane="achievements">
             <i class="fas fa-trophy"></i> Progress
@@ -183,7 +178,10 @@
             <div class="dock-scroll" id="squad-dock-scroll"></div>
             <span class="dock-edge-dot bottom"></span>
         </div>
-        <div class="dock-add"><button class="squad-tile add" onclick="Squads.openCreate()" title="New squad"><i class="fas fa-plus"></i></button></div>
+        <div class="dock-add">
+            <button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads" data-squads-entry><i class="fas fa-grip"></i></button>
+            <button class="squad-tile add" onclick="Squads.openCreate()" title="New squad" aria-label="New squad"><i class="fas fa-plus"></i></button>
+        </div>
     </aside>
     <div class="dock-pager" id="dock-pager" aria-label="Squads and bookmarks">
         <div class="dock-pager-labels">
@@ -1568,10 +1566,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
             <i class="fas fa-home"></i>
             <span>Today</span>
         </a>
-        <a class="mobile-bottom-nav-item" data-pane="todos">
-            <i class="fas fa-tasks"></i>
-            <span>Todos</span>
-        </a>
         <a class="mobile-bottom-nav-item" data-pane="trackers">
             <i class="fas fa-chart-line"></i>
             <span>Habits</span>
@@ -1583,6 +1577,10 @@ Write freely here, like you're writing in your personal journal..." id="journal-
         <a class="mobile-bottom-nav-item" data-pane="fitness">
             <i class="fas fa-dumbbell"></i>
             <span>Fitness</span>
+        </a>
+        <a class="mobile-bottom-nav-item" data-pane="todos">
+            <i class="fas fa-tasks"></i>
+            <span>Todos</span>
         </a>
     </nav>
 

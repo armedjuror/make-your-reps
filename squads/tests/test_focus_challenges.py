@@ -125,6 +125,59 @@ class ChallengeTests(SquadTestCase):
         resp = self.client.get(f'/c/{ch.slug}/card/{p.id}/image.png')
         self.assertEqual(resp['Content-Type'], 'image/png')
 
+    def test_log_today_from_the_board_then_leave_and_rejoin(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Walk', visibility='link', start_date=MON, days=5)
+        p = ch_mod.join(ch, self.meera)
+        self.travel(at(MON, 12))
+        self.client.force_login(self.meera)
+        url = f'/squads/api/challenges/{ch.slug}/'
+        boards = self.client.get('/squads/api/boards/').json()['data']
+        row = next(b for b in boards if b['type'] == 'challenge')
+        self.assertTrue(row['can_log'] and row['can_leave'])
+        self.assertFalse(row['done_today'])
+        out = self.client.post(url + 'log/', {}, content_type='application/json').json()['data']
+        self.assertTrue(out['done_today'])
+        self.assertTrue(HabitLog.objects.get(habit=p.habit, date=MON).is_done)
+        out = self.client.post(url + 'log/', {'done': False}, content_type='application/json').json()['data']
+        self.assertFalse(out['done_today'])
+        # Leave: off the leaderboard and the board's list
+        self.client.post(url + 'leave/', {}, content_type='application/json')
+        p.refresh_from_db()
+        self.assertEqual(p.status, 'left')
+        self.assertEqual(ch_mod.serialize(ch)['participant_count'], 0)
+        self.assertFalse(any(b['type'] == 'challenge' for b in self.client.get('/squads/api/boards/').json()['data']))
+        self.assertEqual(self.client.post(url + 'log/', {}, content_type='application/json').status_code, 400)
+        # Rejoin while joining is open (before the deadline: none set, so only before start)
+        ch.join_deadline = MON + timedelta(days=2)
+        ch.save()
+        p = ch_mod.join(ch, self.meera)
+        self.assertEqual(p.status, 'active')
+
+    def test_log_a_ladder_amount(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Pushups', kind='ladder', visibility='link', start_date=MON,
+                                     days=3, item_name='Pushups', unit='reps', daily_target=10, ladder_step=5)
+        ch_mod.join(ch, self.meera)
+        self.travel(at(MON, 12))
+        pr = ch_mod.log_today(ch, self.meera.id, 6)
+        self.assertEqual(pr['value_today'], 6)
+        pr = ch_mod.log_today(ch, self.meera.id, 4)
+        self.assertTrue(pr['done_today'])
+        with self.assertRaises(ch_mod.ChallengeError):
+            ch_mod.log_today(ch, self.meera.id, 0)
+
+    def test_challenge_page_log_and_leave(self):
+        ch = ch_mod.create_challenge(self.arjun, title='Read', visibility='link', start_date=MON, days=5)
+        ch_mod.join(ch, self.meera)
+        self.travel(at(MON, 12))
+        self.client.force_login(self.meera)
+        page = f'/c/{ch.slug}/'
+        self.assertContains(self.client.get(page), 'Mark today done')
+        self.client.post(page, {'action': 'log'})
+        self.assertContains(self.client.get(page), 'Done today')
+        self.client.post(page, {'action': 'leave'})
+        self.assertEqual(ChallengeParticipant.objects.get(challenge=ch, user=self.meera).status, 'left')
+        self.assertNotContains(self.client.get(page), 'Leave challenge')
+
     def test_ladder_target_climbs(self):
         ch = ch_mod.create_challenge(self.arjun, title='Pushups', kind='ladder', visibility='link', start_date=MON,
                                      days=3, item_name='Pushups', unit='reps', daily_target=10, ladder_step=5)

@@ -80,7 +80,7 @@ class OTPTests(SquadTestCase):
         self.assertEqual(self.client.get('/board/').status_code, 302)
         r = self.client.get('/login/email/')
         self.assertEqual(r.status_code, 200)
-        self.assertContains(r, 'Continue with email')
+        self.assertContains(r, 'Email me a code')
         self.client.force_login(self.meera)
         self.assertRedirects(self.client.get('/login/email/'), '/board/', fetch_redirect_response=False)
 

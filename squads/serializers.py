@@ -8,8 +8,8 @@ from squads import items
 from squads.evaluator import day_snapshot, streak_start_day, week_start
 from squads.ledger import goal_progress, points_by_user
 from squads.models import (
-    BoardType, ChallengeParticipant, FocusSession, FocusStatus, ItemOptOut, MembershipStatus, ParticipantStatus,
-    SquadGoal,
+    GONE_STATUSES, BoardType, ChallengeParticipant, FocusSession, FocusStatus, ItemOptOut, MembershipStatus,
+    ParticipantStatus, SquadGoal,
 )
 
 
@@ -230,7 +230,7 @@ def board_detail(board, user_id):
 def challenge_summary_for_user(user_id):
     out = []
     for p in ChallengeParticipant.objects.filter(user_id=user_id).exclude(
-            status=ParticipantStatus.REMOVED).select_related('challenge__board'):
+            status__in=GONE_STATUSES).select_related('challenge__board'):
         ch = p.challenge
         if ch.ended and ch.end_date < timezone.localdate() - timedelta(days=7):
             continue
@@ -241,5 +241,11 @@ def challenge_summary_for_user(user_id):
                     'at_risk': p.status == 'active' and not pr['done_today'] and ch.phase() == 'active'
                     and timezone.localtime().hour >= 18,
                     'pending_me': p.status == 'active' and not pr['done_today'] and ch.phase() == 'active',
-                    'in_today': 1 if pr['done_today'] else 0, 'streak': pr['days_done'], 'members': None})
+                    'in_today': 1 if pr['done_today'] else 0, 'streak': pr['days_done'], 'members': None,
+                    # Logging from the board: what to log and how far today is
+                    'kind': ch.kind, 'phase': ch.phase(), 'done_today': pr['done_today'],
+                    'value_today': pr['value_today'], 'target_today': pr['target_today'],
+                    'unit': (ch.rule('item_template', {}) or {}).get('unit') or '',
+                    'can_log': p.status in ('active', 'unofficial') and ch.start_date <= p.local_today() <= ch.end_date,
+                    'can_leave': p.status in ('active', 'unofficial', 'dropped') and ch.phase() != 'ended'})
     return out

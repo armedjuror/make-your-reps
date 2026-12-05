@@ -63,7 +63,7 @@ const Squads = {
         this.boards = res.data;
         this.flags = res.flags || {};
         if (this.flags.squads === false) {
-            document.getElementById('squads-tab')?.setAttribute('hidden', '');
+            document.querySelectorAll('[data-squads-entry]').forEach(el => el.setAttribute('hidden', ''));
             return;
         }
         this.renderDock();
@@ -123,7 +123,7 @@ const Squads = {
     },
 
     // ── mobile pager: Squads | Bookmarks ──
-    PAGE_MAX: 9,   // 5 x 2 grid; the 10th cell is the +N / + tile
+    PAGE_MAX: 8,   // 5 x 2 grid; the last two cells are All squads and New squad
 
     renderPager() {
         const el = document.getElementById('dock-page-squads');
@@ -131,8 +131,8 @@ const Squads = {
         const shown = this.boards.slice(0, this.PAGE_MAX);
         const extra = this.boards.length - shown.length;
         el.innerHTML = shown.map(b => this.tileHtml(b, false)).join('')
-            + (extra > 0 ? `<button class="squad-tile add" onclick="switchPane('squads')">+${extra}</button>`
-                         : `<button class="squad-tile add" onclick="Squads.openCreate()" title="New squad"><i class="fas fa-plus"></i></button>`);
+            + `<button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads">${extra > 0 ? `+${extra}` : '<i class="fas fa-grip"></i>'}</button>`
+            + `<button class="squad-tile add" onclick="Squads.openCreate()" title="New squad" aria-label="New squad"><i class="fas fa-plus"></i></button>`;
         const alerting = this.boards.some(b => b.at_risk && b.pending_me);
         const pages = document.getElementById('dock-pages');
         if (!this._pagerPlaced && pages) {
@@ -246,6 +246,58 @@ const Squads = {
         if (this.ok(res)) { btn.outerHTML = '<small>nudged</small>'; } else { btn.disabled = false; this.fail(res); }
     },
 
+    // ── Challenges: log today and leave, from Today and the Squads page ──
+    /** Log control for a challenge: a check for a daily habit, an amount box for a target or ladder. */
+    chActions(c, withLeave) {
+        const slug = this.esc(c.slug);
+        let html = '';
+        if (c.can_log && (c.kind === 'target' || c.kind === 'ladder')) {
+            const n = (x) => Number(x || 0).toLocaleString(undefined, { maximumFractionDigits: 1 });
+            html += `<span class="sq-ch-amount">${n(c.value_today)}/${n(c.target_today)}${c.unit ? ` ${this.esc(c.unit)}` : ''}</span>
+                <input class="form-control" type="number" min="0" step="any" inputmode="decimal" placeholder="+ add" aria-label="Amount for ${this.esc(c.name)}"
+                    onclick="event.stopPropagation()" onkeydown="if(event.key==='Enter')Squads.logChallenge('${slug}', this)">
+                <button class="btn btn-paper btn-sm" onclick="event.stopPropagation(); Squads.logChallenge('${slug}', this)">Log</button>`;
+        } else if (c.can_log) {
+            html += `<button class="sq-ch-check ${c.done_today ? 'on' : ''}" aria-pressed="${!!c.done_today}"
+                title="${c.done_today ? 'Done today · tap to undo' : 'Mark today done'}" aria-label="${this.esc(c.name)}: ${c.done_today ? 'done today, undo' : 'mark today done'}"
+                onclick="event.stopPropagation(); Squads.logChallenge('${slug}', this)"><i class="fas fa-check"></i></button>`;
+        }
+        if (withLeave && c.can_leave) {
+            html += `<button class="sq-ch-more" title="Leave challenge" aria-label="Leave ${this.esc(c.name)}"
+                onclick="event.stopPropagation(); Squads.leaveChallenge('${slug}')"><i class="fas fa-right-from-bracket"></i></button>`;
+        }
+        return html;
+    },
+
+    async logChallenge(slug, el) {
+        const c = this.boards.find(b => b.type === 'challenge' && b.slug === slug);
+        if (!c) return;
+        let body = {};
+        if (c.kind === 'target' || c.kind === 'ladder') {
+            const input = el.closest('.sq-ch-actions')?.querySelector('input');
+            const value = parseFloat(input?.value);
+            if (!(value > 0)) { input?.focus(); return; }
+            body = { value };
+        } else if (c.done_today) {
+            body = { done: false };
+        }
+        el.disabled = true;
+        const res = await this.send('POST', `challenges/${slug}/log/`, body);
+        el.disabled = false;
+        if (!this.ok(res)) return this.fail(res);
+        Object.assign(c, { done_today: res.data.done_today, value_today: res.data.value_today, target_today: res.data.target_today });
+        this.renderPulse();
+        this.renderPage();
+    },
+
+    async leaveChallenge(slug) {
+        const c = this.boards.find(b => b.type === 'challenge' && b.slug === slug);
+        if (!c || !confirm(`Leave ${c.name}? You drop off the leaderboard. You can rejoin while joining is open.`)) return;
+        const res = await this.send('POST', `challenges/${slug}/leave/`, {});
+        if (!this.ok(res)) return this.fail(res);
+        await this.refresh();
+    },
+
     // ── Today: at-risk alerts and nudge rows ──
     async renderPulse() {
         const el = document.getElementById('sq-pulse');
@@ -260,6 +312,18 @@ const Squads = {
                 <div class="small mt-1">Your check-in could save ${b.streak ? `the ${b.streak}-day streak` : 'today'}.
                     <a href="#squad/${b.id}" class="ms-1">Open →</a></div>
             </div>`).join('');
+        const toLog = this.boards.filter(b => b.type === 'challenge' && b.can_log);
+        if (toLog.length) {
+            html += `<div class="sq-pulse-card sq-pulse-chs">
+                <div class="head"><span>🏁</span><span class="grow">Challenges today</span>
+                    <span class="small">${toLog.filter(c => c.done_today).length}/${toLog.length} done</span></div>
+                ${toLog.map(c => `<div class="sq-pulse-ch mt-2">
+                    <span>${this.esc(c.emoji || '🏁')}</span>
+                    <span class="grow"><a class="title" href="/c/${this.esc(c.slug)}/">${this.esc(c.name)}</a>
+                        <small class="sub">Day ${c.day}/${c.days}</small></span>
+                    <span class="sq-ch-actions">${this.chActions(c, false)}</span></div>`).join('')}
+            </div>`;
+        }
         const panels = await Promise.all(canNudge.slice(0, 3).map(b => this.get(`boards/${b.id}/today/`).then(r => [b, r])));
         panels.forEach(([b, res]) => {
             if (!this.ok(res)) return;
@@ -311,6 +375,7 @@ const Squads = {
                 <span class="grow"><span class="title">${this.esc(c.name)}</span>
                     <small class="sub">Day ${c.day}/${c.days}</small>
                     <span class="sq-minibar"><span style="width:${pct}%"></span></span></span>
+                ${c.can_log || c.can_leave ? `<span class="sq-ch-actions">${this.chActions(c, true)}</span>` : ''}
                 <span class="sq-chip ${c.status === 'active' ? '' : 'sq-chip-quiet'}">${this.esc(c.status)}</span><i class="fas fa-chevron-right sq-chev"></i></li>`;
         }).join('') || '<li class="sq-none">No challenges yet. <a href="/discover/" target="_blank" rel="noopener">Find one</a> or start your own.</li>';
         const notices = document.getElementById('squads-notices');
