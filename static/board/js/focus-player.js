@@ -810,7 +810,8 @@ const FocusPlayer = {
                 ${(sm.prs || []).length ? `<div><b><i class="fas fa-trophy"></i> ${sm.prs.length}</b><span>record${sm.prs.length === 1 ? '' : 's'}</span></div>` : ''}
             </div>`;
         const extras = `${(sm.prs || []).length ? `<div class="fp-end-sec"><h6><i class="fas fa-trophy"></i> Personal records</h6><ul>${sm.prs.map(p => `<li>${this.esc(p)}</li>`).join('')}</ul></div>` : ''}
-            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}`;
+            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}
+            ${this.stickersNewHtml(sm.stickers_new)}`;
         let html;
         if (partial) {
             const why = sm.duration_ok === false
@@ -823,7 +824,8 @@ const FocusPlayer = {
                 ${stats}
                 <p class="fp-muted small">Do at least half the sets, over at least half the planned time, to earn XP and keep the streak.</p>
                 ${extras}
-                <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
+                <div class="fp-pre-actions">${this.stravaButton(s)}
+                    <button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
             </div>`;
         } else {
             const lines = ['Workout crushed!', 'Reps banked!', 'Strong work!', 'That&rsquo;s a wrap!', 'You showed up!'];
@@ -844,6 +846,7 @@ const FocusPlayer = {
                 ${extras}
                 <div class="fp-pre-actions">
                     ${typeof SharePoster !== 'undefined' ? '<button type="button" class="btn btn-paper btn-lg" data-fp="share-workout"><i class="fas fa-share-nodes me-1"></i>Share</button>' : ''}
+                    ${this.stravaButton(s, true)}
                     <button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-close">Done</button></div>
             </div>`;
         }
@@ -891,7 +894,10 @@ const FocusPlayer = {
 
     shareWorkout() {
         const s = this._ended;
-        if (!s || typeof SharePoster === 'undefined') return;
+        if (!s) return;
+        // The PRD poster (photo, filters, layouts, stickers) when loaded; the simple card otherwise
+        if (typeof ActivityPoster !== 'undefined') return ActivityPoster.openWorkout(s);
+        if (typeof SharePoster === 'undefined') return;
         const sm = s.summary || {};
         SharePoster.open({
             kind: 'workout', tag: String(s.id), label: 'Workout done', title: s.name || 'Workout',
@@ -900,6 +906,36 @@ const FocusPlayer = {
             dateLabel: new Date(s.date + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
             shareText: `Finished ${s.name || 'a workout'} on Make Your Reps.`,
         });
+    },
+
+    stickersNewHtml(keys) {
+        if (!keys || !keys.length || typeof ActivityPoster === 'undefined') return '';
+        return `<div class="fp-stickers-new">${keys.map(k => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(ActivityPoster.art[k] || '')}"><span>New sticker: <b>${this.esc(ActivityPoster.stickerName(k))}</b></span>`).join('')}</div>`;
+    },
+
+    stravaButton(s, large = false) {
+        const st = s.strava || {};
+        const lg = large ? ' btn-lg' : '';
+        if (!st.connected) return '';
+        if (st.activity_id) return `<a class="btn btn-paper${lg}" href="https://www.strava.com/activities/${encodeURIComponent(st.activity_id)}" target="_blank" rel="noopener"><i class="fab fa-strava me-1"></i>View on Strava</a>`;
+        if (st.always && s.status === 'completed') return `<span class="fp-muted small"><i class="fab fa-strava me-1"></i>Saving to Strava…</span>`;
+        return `<button type="button" class="btn btn-paper${lg}" data-fp="strava" data-id="${s.id}"><i class="fab fa-strava me-1"></i>Save to Strava</button>`;
+    },
+
+    async saveToStrava(btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fab fa-strava me-1"></i>Saving…';
+        const res = await apiClient.post(`board/api/integrations/strava/workouts/${btn.dataset.id}/`, {});
+        if (res.status === 'success') {
+            const a = document.createElement('a');
+            a.className = btn.className; a.target = '_blank'; a.rel = 'noopener'; a.href = res.data.url;
+            a.innerHTML = '<i class="fab fa-strava me-1"></i>View on Strava';
+            btn.replaceWith(a);
+        } else {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fab fa-strava me-1"></i>Save to Strava';
+            this.toast(res.error || 'Could not save to Strava');
+        }
     },
 
     focusEnd(s) {
@@ -915,6 +951,8 @@ const FocusPlayer = {
                 ${s.parked ? `<div><b>${s.parked}</b><span>parked</span></div>` : ''}
                 ${s.xp ? `<div><b>+${s.xp}</b><span>XP</span></div>` : ''}
             </div>
+            ${this.stickersNewHtml(s.stickers_new)}
+            ${s.focus_minutes ? `<div class="fp-end-share"><button type="button" class="btn btn-paper" data-fp="poster-focus"><i class="fas fa-image me-1"></i>Make poster</button></div>` : ''}
             ${linked ? `<div class="form-check fp-tick"><input class="form-check-input" type="checkbox" id="fp-tick" checked><label class="form-check-label" for="fp-tick">Mark &ldquo;${this.esc(s.title)}&rdquo; done</label></div>` : ''}
             <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="done-focus" data-id="${s.id}">Done</button></div>
         </div>`;
@@ -1157,6 +1195,8 @@ const FocusPlayer = {
                 return;
             }
             case 'share-workout': return this.shareWorkout();
+            case 'strava': return this.saveToStrava(b);
+            case 'poster-focus': return this._focusEnded && typeof ActivityPoster !== 'undefined' && ActivityPoster.openFocus(this._focusEnded);
             case 'park': return this.sheet(`<h5>Park a thought</h5><p class="fp-muted">It goes to your todos. Back to focus.</p>
                 <input type="text" class="form-control" data-fp-f="thought" maxlength="200" placeholder="Call the bank about the card">
                 <div class="fp-sheet-actions"><button type="button" class="btn btn-paper" data-fp="close-sheet">Cancel</button>
