@@ -163,8 +163,10 @@
 }
 
 #pane-trackers > .container-fluid {
-    max-width: 80%;
+    /* Use the room between the bookmark dock (left) and the squads dock (right) */
+    max-width: calc(100% - 60px);
 }
+#pane-trackers .col-lg-4 > .section { margin-left: 12px; margin-right: 12px; }
 
 /* ── Default Pane — centered, clean ── */
 .default-pane-content {
@@ -1092,6 +1094,9 @@
     color: inherit;
     cursor: pointer;
 }
+#journal-month-title { font-size: 1.15rem; white-space: nowrap; }
+.calendar-header { gap: 12px; }
+.calendar-header .calendar-nav { flex-shrink: 0; }
 .journal-month-btn i { font-size: 0.7rem; color: var(--ink-gray); transition: transform 0.15s; }
 .journal-month-btn:hover i { color: var(--ink-brown); }
 .journal-month-btn[aria-expanded="true"] i { transform: rotate(180deg); }

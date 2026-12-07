@@ -87,7 +87,7 @@ select.form-control option { background: var(--surface-raised, var(--paper-bg));
 .timeline-upnext .timeline-label { opacity: .75; }
 
 /* Tier tag in the routine list (Habits pane) */
-.rs-tier { font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-gray); margin-left: 6px; }
+.rs-tier { font-size: .65rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-gray); margin-left: 6px; white-space: nowrap; }
 
 /* App-wide fixes found while theming:
    1. style.css gives placeholders the same colour as typed text, so hints read like values.
