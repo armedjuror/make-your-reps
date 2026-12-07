@@ -131,9 +131,116 @@ const Habits = {
             });
         }
 
+        // Month shown in the habit grid; null = this month
+        const HabitMonth = {
+            year: null, month: null,      // month is 0-based like Date
+            pickerYear: null,
+            counts: {},
+            names: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+
+            current() {
+                const now = new Date();
+                return this.year == null ? [now.getFullYear(), now.getMonth()] : [this.year, this.month];
+            },
+            isNow() {
+                const now = new Date(), [y, m] = this.current();
+                return y === now.getFullYear() && m === now.getMonth();
+            },
+            param() {
+                if (this.isNow()) return '';
+                const [y, m] = this.current();
+                return `?month=${y}-${String(m + 1).padStart(2, '0')}`;
+            },
+            set(y, m) {
+                const now = new Date();
+                if (y > now.getFullYear() || (y === now.getFullYear() && m > now.getMonth())) return;
+                this.year = y; this.month = m;
+                loadHabits();
+            },
+            step(d) {
+                let [y, m] = this.current();
+                m += d;
+                if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
+                this.set(y, m);
+            },
+            renderHead() {
+                const [y, m] = this.current();
+                const title = document.getElementById('habit-month-title');
+                if (title) title.textContent = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                const next = document.getElementById('habit-next-month');
+                if (next) next.disabled = this.isNow();
+                const back = document.getElementById('habit-this-month');
+                if (back) back.hidden = this.isNow();
+                document.getElementById('habitTracker')?.classList.toggle('habit-past-month', !this.isNow());
+            },
+            bind() {
+                const btn = document.getElementById('habit-month-btn');
+                const menu = btn && btn.nextElementSibling;
+                if (!btn || !menu || btn.dataset.bound) return;
+                btn.dataset.bound = '1';
+                document.getElementById('habit-prev-month').addEventListener('click', () => this.step(-1));
+                document.getElementById('habit-next-month').addEventListener('click', () => this.step(1));
+                document.getElementById('habit-this-month').addEventListener('click', () => { this.year = this.month = null; loadHabits(); });
+                btn.addEventListener('show.bs.dropdown', () => {
+                    this.pickerYear = this.current()[0];
+                    this.counts = {};   // fresh each time: reps may have been logged since
+                    this.renderPicker();
+                });
+                btn.addEventListener('shown.bs.dropdown', () => menu.querySelector('.mp-month.active')?.focus());
+                menu.addEventListener('click', (e) => {
+                    const step = e.target.closest('[data-mp-year]');
+                    if (step) {
+                        this.pickerYear += parseInt(step.dataset.mpYear, 10);
+                        return this.renderPicker();
+                    }
+                    const b = e.target.closest('[data-mp-month]');
+                    if (!b || b.disabled) return;
+                    this.set(this.pickerYear, parseInt(b.dataset.mpMonth, 10));
+                    bootstrap.Dropdown.getOrCreateInstance(btn).hide();
+                    btn.focus();
+                });
+            },
+            async loadCounts(year) {
+                if (this.counts[year]) return;
+                const res = await apiClient.get(`board/api/habits/months/?year=${year}`, { silent: true });
+                if (res.status === 'success') this.counts[year] = res.data.months;
+            },
+            renderPicker(fetch = true) {
+                const grid = document.getElementById('habit-mp-grid');
+                const label = document.getElementById('habit-mp-year');
+                if (!grid || !label) return;
+                const now = new Date();
+                const y = this.pickerYear;
+                const [cy, cm] = this.current();
+                const counts = this.counts[y];
+                const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
+                label.textContent = total ? `${y} · ${total} ${total === 1 ? 'rep' : 'reps'}` : y;
+                const nextYear = document.querySelector('#habit-month-btn + .month-picker [data-mp-year="1"]');
+                if (nextYear) nextYear.disabled = y >= now.getFullYear();
+                grid.innerHTML = this.names.map((n, i) => {
+                    const active = y === cy && i === cm;
+                    const isNow = y === now.getFullYear() && i === now.getMonth();
+                    const future = y > now.getFullYear() || (y === now.getFullYear() && i > now.getMonth());
+                    const c = counts ? (counts[i + 1] || 0) : null;
+                    const full = new Date(y, i, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                    const said = c == null ? '' : `, ${c ? `${c} ${c === 1 ? 'rep' : 'reps'} done` : 'no reps'}`;
+                    return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}${c ? ' has-entries' : ''}"
+                        data-mp-month="${i}" aria-pressed="${active}" aria-label="${full}${said}"${future ? ' disabled' : ''}>
+                        <span class="mp-name">${n}</span><span class="mp-count">${c == null || future ? '&nbsp;' : c || '&ndash;'}</span></button>`;
+                }).join('');
+                if (fetch && !counts) {
+                    this.loadCounts(y).then(() => {
+                        if (this.pickerYear === y && this.counts[y]) this.renderPicker(false);
+                    });
+                }
+            },
+        };
+
         function loadHabits(){
             currentHabitData = {};
-            apiClient.get(`board/api/habits/`)
+            HabitMonth.bind();
+            HabitMonth.renderHead();
+            apiClient.get(`board/api/habits/${HabitMonth.param()}`)
             .then((response) => {
                 if (response.status === 'success') {
                     const container = document.getElementById('habitTracker');

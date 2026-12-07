@@ -161,11 +161,14 @@ class HabitSerializer(serializers.ModelSerializer):
         now = timezone.localdate()
         recent_logs = self._get_recent_logs(obj)
 
-        # Build current-month display logs from the prefetched data (no extra query)
-        if hasattr(obj, 'recent_logs_prefetched'):
-            logs = self._build_month_logs(obj.recent_logs_prefetched, now.month, now.year)
+        # Month grid: the asked-for month (context 'month' = (year, month)) or this one
+        year, month = self.context.get('month') or (now.year, now.month)
+        if hasattr(obj, 'month_logs_prefetched'):
+            logs = self._build_month_logs(obj.month_logs_prefetched, month, year)
+        elif hasattr(obj, 'recent_logs_prefetched') and (year, month) == (now.year, now.month):
+            logs = self._build_month_logs(obj.recent_logs_prefetched, month, year)
         else:
-            logs = get_habit_log(obj, now.month, now.year)
+            logs = get_habit_log(obj, month, year)
 
         obj._cached_stats = {
             'streak': obj.current_streak,

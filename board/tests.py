@@ -336,6 +336,21 @@ class DayApiTests(Base):
         r = self.client.get('/board/api/journal_entries/?date=2026-11-05').json()['data']
         self.assertEqual([(e['journal_name'], e['text']) for e in r], [('Water', 'after the run')])
 
+    def test_journal_days_counted_per_month_for_the_picker(self):
+        from board.models import DailyData
+        DailyData.objects.create(user=self.user, date=date(2026, 11, 2), journal='Good day')
+        DailyData.objects.create(user=self.user, date=date(2026, 11, 3), journal='')          # empty: not a journal day
+        DailyData.objects.create(user=self.user, date=date(2026, 3, 9), journal='Exam week')
+        m = self.client.post('/board/api/metrics/', {'name': 'Water', 'kind': 'additive'},
+                             content_type='application/json').json()['data']
+        self.client.post(f"/board/api/metrics/{m['id']}/log/", {'value': 1, 'note': 'after the run'},
+                         content_type='application/json')                                    # a note on 5 Nov
+        self.client.post(f"/board/api/metrics/{m['id']}/log/", {'value': 1, 'note': 'again'},
+                         content_type='application/json')                                    # same day counts once
+        r = self.client.get('/board/api/journal_entries/months/?year=2026').json()['data']
+        self.assertEqual((r['months']['11'], r['months']['3'], r['months']['1']), (2, 1, 0))
+        self.assertEqual(self.client.get('/board/api/journal_entries/months/').status_code, 400)
+
     def test_checkin_disappears_once_a_day_is_chosen(self):
         self.client.put('/board/api/day_plans/2026-11-05/', {'mode': 'normal', 'source': 'checkin'},
                         content_type='application/json')
@@ -592,10 +607,27 @@ class StreakTests(Base):
             h = self.habit(user=self.user, habit=f'h{i}', identity='x', created_at=at(8, day=TODAY - timedelta(days=30)))
             for n in range(1, 20):
                 HabitLog.objects.create(habit=h, date=TODAY - timedelta(days=n), is_done=True)
-        with self.assertNumQueries(12):   # session + user + context + habits + logs; flat in the number of habits
+        with self.assertNumQueries(13):   # session + user + context + habits + logs; flat in the number of habits
             r = self.client.get('/board/api/habits/')
         self.assertEqual(len(r.json()['data']), 8)
         self.assertEqual(r.json()['data'][0]['stats']['streak'], 19)
+
+    def test_habit_list_shows_a_past_month_and_the_picker_counts_reps(self):
+        h = self.habit(user=self.user, habit='Read', identity='x', created_at=at(8, day=date(2025, 1, 1)))
+        HabitLog.objects.create(habit=h, date=date(2025, 2, 3), is_done=True)
+        HabitLog.objects.create(habit=h, date=date(2025, 2, 4), is_done=True)
+        HabitLog.objects.create(habit=h, date=date(2025, 2, 5), is_done=False)
+        HabitLog.objects.create(habit=h, date=date(2025, 5, 1), is_done=True)
+        r = self.client.get('/board/api/habits/?month=2025-02').json()
+        self.assertEqual(r['month'], '2025-02')
+        logs = r['data'][0]['stats']['logs']
+        self.assertEqual(len(logs), 28)
+        self.assertTrue(logs['2025-02-03']['is_done'])
+        self.assertFalse(logs['2025-02-05']['is_done'])
+        self.assertEqual(self.client.get('/board/api/habits/?month=2025-13').status_code, 400)
+        months = self.client.get('/board/api/habits/months/?year=2025').json()['data']['months']
+        self.assertEqual((months['2'], months['5'], months['1']), (2, 1, 0))
+        self.assertEqual(self.client.get('/board/api/habits/months/').status_code, 400)
 
     def test_gamification_view_shows_a_lapsed_streak_not_the_old_number(self):
         self.detail.current_streak = 40

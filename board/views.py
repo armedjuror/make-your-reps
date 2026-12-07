@@ -1,6 +1,7 @@
 import logging
 import os
-from datetime import datetime, time, timedelta
+from calendar import monthrange
+from datetime import date, datetime, time, timedelta
 
 from django.views.decorators.cache import never_cache
 
@@ -696,6 +697,18 @@ class HabitViewSet(AuthenticatedModelViewSet):
         habit_status = request.GET.get('status', 'active')
         now = timezone.localdate()
         start_date = now - timezone.timedelta(days=60)
+        # ?month=YYYY-MM shows that month's grid (defaults to this month)
+        month = (now.year, now.month)
+        if request.GET.get('month'):
+            try:
+                y, m = (int(x) for x in request.GET['month'].split('-'))
+                date(y, m, 1)
+                month = (y, m)
+            except (ValueError, TypeError):
+                return Response({'status': 'failed', 'error': 'month must be YYYY-MM'},
+                                status=status.HTTP_400_BAD_REQUEST)
+        month_start = date(*month, 1)
+        month_end = date(*month, monthrange(*month)[1])
         streak_ctx = StreakContext(user_id)
         # Health / Activity habits live in the Fitness tab, not on the Habits page
         # Paused habits stay on the Habits page (with a Resume button) so they are never lost
@@ -710,17 +723,41 @@ class HabitViewSet(AuthenticatedModelViewSet):
                 queryset=HabitLog.objects.filter(date__gte=start_date, date__lte=now).order_by('date'),
                 to_attr='recent_logs_prefetched',
             ),
+            Prefetch(
+                'habitlog_set',
+                queryset=HabitLog.objects.filter(date__gte=month_start, date__lte=month_end),
+                to_attr='month_logs_prefetched',
+            ),
             'habitlog_set',   # full history, one query, for the streak walk
             'steps',
         ).order_by('notify_at', 'created_at')
         queryset = list(queryset)
         for h in queryset:
             h._streak_ctx = streak_ctx
-        data = self.get_serializer(queryset, many=True).data
+        ctx = self.get_serializer_context()
+        ctx['month'] = month
+        data = self.serializer_class(queryset, many=True, context=ctx).data
         return Response({
             'status': 'success',
-            'data': data
+            'data': data,
+            'month': f'{month[0]}-{month[1]:02d}',
         })
+
+    @action(detail=False, methods=['get'])
+    def months(self, request, **kwargs):
+        """Reps done per month of a year, for the Habits month picker."""
+        try:
+            year = int(request.GET.get('year', ''))
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'year is required'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        habits = self.get_queryset().filter(kind='')
+        rows = HabitLog.objects.filter(habit__in=habits, is_done=True, date__year=year) \
+            .values_list('date__month').annotate(n=Count('id'))
+        counts = {m: 0 for m in range(1, 13)}
+        for m, n in rows:
+            counts[m] = n
+        return Response({'status': 'success', 'data': {'year': year, 'months': counts}})
 
     def _check_metric(self, request, user_id):
         """A linked metric must belong to the caller. Returns an error Response or None."""

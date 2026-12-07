@@ -1114,7 +1114,8 @@
 .mp-step:hover { color: var(--ink-brown); background: rgba(var(--accent-rgb), 0.08); }
 .mp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .mp-month {
-    padding: 8px 0;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    padding: 6px 0 5px;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: none;
@@ -1124,7 +1125,21 @@
 .mp-month:hover { background: rgba(var(--accent-rgb), 0.08); }
 .mp-month.is-now { border-color: rgba(var(--accent-rgb), 0.5); }
 .mp-month.active { background: var(--ink-brown); color: var(--on-accent); font-weight: 600; }
+/* Journal days that month: a number to skim the year by; months with none stay quiet */
+.mp-count { font-size: .68rem; line-height: 1; color: var(--ink-gray); font-variant-numeric: tabular-nums; }
+.mp-month.has-entries .mp-count { color: var(--ink-brown); font-weight: 700; }
+.mp-month.active .mp-count { color: var(--on-accent); opacity: .85; }
+.month-picker { min-width: 252px; }
 .mp-step:focus-visible, .mp-month:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 1px; }
+.mp-month:disabled, .mp-step:disabled { opacity: .35; cursor: default; background: none; }
+
+/* Habits month bar: same picker as the journal, plus prev / this month / next */
+.habit-month-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.habit-month-btn { font-size: .9rem; color: var(--ink-gray); }
+.habit-month-btn:hover { color: var(--ink-brown); }
+.habit-month-bar .calendar-nav { gap: 6px; }
+.habit-month-bar .calendar-nav .btn { padding: 2px 8px; font-size: .75rem; }
+.habit-tracker.habit-past-month .habit-remark { opacity: .6; }
 
 .calendar-grid {
     display: grid;

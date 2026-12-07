@@ -891,6 +891,30 @@ class JournalEntriesByDateView(APIView):
         return ok(out)
 
 
+class JournalMonthCountsView(APIView):
+    """
+    Journal days per month for a year, for the Journal month picker: a day
+    counts when it has the daily journal written or a tracker note, the same
+    days the Journal calendar marks.
+    """
+
+    @auth
+    def get(self, request, user_id):
+        from board.models import DailyData
+        try:
+            year = int(request.GET.get('year', ''))
+        except ValueError:
+            return fail('year is required')
+        days = set(DailyData.objects.filter(user_id=user_id, date__year=year)
+                   .exclude(journal__isnull=True).exclude(journal='').values_list('date', flat=True))
+        days |= set(JournalEntry.objects.filter(journal__in=_visible_journals(request, user_id).filter(is_default=False),
+                                                date__year=year).values_list('date', flat=True))
+        counts = {m: 0 for m in range(1, 13)}
+        for d in days:
+            counts[d.month] += 1
+        return ok({'year': year, 'months': counts})
+
+
 class JournalEntryDetailView(APIView):
     @auth
     def put(self, request, user_id, pk):

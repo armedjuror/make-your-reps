@@ -25,6 +25,7 @@ const JournalPane = {
         btn.dataset.bound = '1';
         btn.addEventListener('show.bs.dropdown', () => {
             this.pickerYear = this.currentYear;
+            this.monthCounts = {};   // fresh each time: entries may have been written since
             this.renderMonthPicker();
         });
         btn.addEventListener('shown.bs.dropdown', () => menu.querySelector('.mp-month.active')?.focus());
@@ -32,7 +33,7 @@ const JournalPane = {
             const step = e.target.closest('[data-mp-year]');
             if (step) {
                 this.pickerYear += parseInt(step.dataset.mpYear, 10);
-                return this.renderMonthPicker();
+                return this.renderMonthPicker(true);
             }
             const m = e.target.closest('[data-mp-month]');
             if (!m) return;
@@ -44,20 +45,40 @@ const JournalPane = {
         });
     },
 
-    renderMonthPicker() {
+    // Journal days per month, by year; filled from the API when the picker opens or changes year
+    monthCounts: {},
+
+    async loadMonthCounts(year) {
+        if (this.monthCounts[year]) return;
+        const res = await apiClient.get(`board/api/journal_entries/months/?year=${year}`, { silent: true });
+        if (res.status === 'success') this.monthCounts[year] = res.data.months;
+    },
+
+    renderMonthPicker(fetch = true) {
         const grid = document.getElementById('journal-mp-grid');
         const label = document.getElementById('journal-mp-year');
         if (!grid || !label) return;
         const now = new Date();
         const y = this.pickerYear;
-        label.textContent = y;
+        const counts = this.monthCounts[y];
+        const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
+        label.textContent = total ? `${y} · ${total} ${total === 1 ? 'day' : 'days'}` : y;
         const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         grid.innerHTML = names.map((n, i) => {
             const active = y === this.currentYear && i === this.currentMonth;
             const isNow = y === now.getFullYear() && i === now.getMonth();
+            const c = counts ? (counts[i + 1] || 0) : null;
             const full = new Date(y, i, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-            return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}" data-mp-month="${i}" aria-pressed="${active}" aria-label="${full}">${n}</button>`;
+            const said = c == null ? '' : `, ${c ? `${c} journal ${c === 1 ? 'day' : 'days'}` : 'no journal'}`;
+            return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}${c ? ' has-entries' : ''}"
+                data-mp-month="${i}" aria-pressed="${active}" aria-label="${full}${said}">
+                <span class="mp-name">${n}</span><span class="mp-count">${c == null ? '&nbsp;' : c || '&ndash;'}</span></button>`;
         }).join('');
+        if (fetch && !counts) {
+            this.loadMonthCounts(y).then(() => {
+                if (this.pickerYear === y && this.monthCounts[y]) this.renderMonthPicker(false);
+            });
+        }
     },
 
     prevMonth() {

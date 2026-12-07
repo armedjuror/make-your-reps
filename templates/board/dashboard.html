@@ -354,7 +354,28 @@
                     <div class="section">
                         <div class="row">
                             <div class="col-md-6">
-                                <h3 class="section-title" id="section-title-habits">Habits</h3>
+                                <h3 class="section-title mb-1" id="section-title-habits">Habits</h3>
+                                <div class="habit-month-bar">
+                                    <div class="dropdown">
+                                        <button type="button" class="journal-month-btn habit-month-btn" id="habit-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month">
+                                            <span id="habit-month-title"></span>
+                                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                        </button>
+                                        <div class="dropdown-menu month-picker" aria-labelledby="habit-month-btn">
+                                            <div class="mp-head">
+                                                <button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year"><i class="fas fa-chevron-left"></i></button>
+                                                <span class="mp-year" id="habit-mp-year" aria-live="polite"></span>
+                                                <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year"><i class="fas fa-chevron-right"></i></button>
+                                            </div>
+                                            <div class="mp-grid" id="habit-mp-grid"></div>
+                                        </div>
+                                    </div>
+                                    <div class="calendar-nav">
+                                        <button type="button" class="btn btn-paper btn-sm" id="habit-prev-month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
+                                        <button type="button" class="btn btn-paper btn-sm" id="habit-this-month" hidden>This month</button>
+                                        <button type="button" class="btn btn-paper btn-sm" id="habit-next-month" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-md-6 text-end">
                                 <button class="btn btn-paper btn-primary btn-sm" id="new-habit-btn">New Habit <i class="fa fa-add"></i></button>
