@@ -7,25 +7,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <!-- Primary SEO -->
-    <title>Make Your Reps — Habit Tracker, Todos & Pomodoro with AI</title>
-    <meta name="description" content="Make Your Reps is an all-in-one personal productivity board. Track habits with streaks, manage todos, focus with Pomodoro, journal daily, and level up with gamification and AI — all in one place.">
-    <meta name="keywords" content="habit tracker, productivity app, pomodoro timer, todo app, AI assistant, gamified productivity, habit builder, personal board, streak tracker, journal app">
+    <title>Make Your Reps — Personal Board for Habits, Todos, Journals &amp; Fitness</title>
+    <meta name="description" content="Make Your Reps is a free personal board for habits, todos, journals and fitness. One timeline for your day, streaks that survive bad days, squads and challenges with friends, and a fitness plan built around you.">
+    <meta name="keywords" content="habit tracker, personal board, todo app, journal app, fitness plan, workout tracker, habit challenges, accountability partner, focus timer, streak tracker, Strava habits, MCP">
     <meta name="author" content="Make Your Reps">
     <link rel="canonical" href="https://makeyourreps.com/">
 
     <!-- Open Graph -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://makeyourreps.com/">
-    <meta property="og:title" content="Make Your Reps — Habit Tracker, Todos & Pomodoro with AI">
-    <meta property="og:description" content="Your personal productivity companion. Track habits with streaks, manage todos, focus with Pomodoro, write daily journals, and level up with gamification — all powered by AI.">
+    <meta property="og:title" content="Make Your Reps — Personal Board for Habits, Todos, Journals &amp; Fitness">
+    <meta property="og:description" content="Habits, todos, journals and fitness on one board. Streaks that survive bad days, squads and challenges with friends, and a workout plan built around you. Free.">
     <meta property="og:image" content="https://makeyourreps.com{% static 'images/logo.png' %}">
     <meta property="og:site_name" content="Make Your Reps">
     <meta property="og:locale" content="en_US">
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Make Your Reps — Habit Tracker, Todos & Pomodoro with AI">
-    <meta name="twitter:description" content="Your personal productivity companion. Track habits, manage todos, focus with Pomodoro, and level up with AI-powered gamification.">
+    <meta name="twitter:title" content="Make Your Reps — Personal Board for Habits, Todos, Journals &amp; Fitness">
+    <meta name="twitter:description" content="Habits, todos, journals and fitness on one board, with squads and challenges to keep you going. Free.">
     <meta name="twitter:image" content="https://makeyourreps.com{% static 'images/logo.png' %}">
 
     <!-- PWA / Mobile -->
@@ -41,7 +41,7 @@
       "@type": "SoftwareApplication",
       "name": "Make Your Reps",
       "url": "https://makeyourreps.com",
-      "description": "An all-in-one personal productivity board with habit tracking, todos, Pomodoro timer, journals, gamification, and an AI assistant.",
+      "description": "A personal board for habits, todos, journals and fitness, with squads, challenges, a focus timer and gamification.",
       "applicationCategory": "ProductivityApplication",
       "operatingSystem": "Web",
       "offers": {
@@ -50,15 +50,16 @@
         "priceCurrency": "USD"
       },
       "featureList": [
-        "Habit Tracker with streaks and accountability partners",
-        "Todo manager with groups and deadlines",
-        "Pomodoro focus timer",
-        "Daily journal with calendar view",
-        "AI productivity assistant",
-        "Gamification with XP, levels, and achievements",
-        "Timeline of daily events",
-        "Nine themes with their own personality, fonts and voice",
-        "Reading list and bookmarks"
+        "Today timeline with habits, todos, routine blocks, meals, workouts and calendar events",
+        "Habit tracker with streaks, checklists and accountability partners",
+        "Normal, Light and Disrupted days so streaks survive bad days",
+        "Squads: shared boards with friends and family",
+        "Challenges: streak, daily target, ladder and squad vs squad",
+        "Fitness plan, 3D exercise library and workout player",
+        "Full-screen focus timer synced across devices",
+        "Custom trackers, journals and PIN-locked private mode",
+        "Strava, Google Calendar and MCP (Claude) integrations",
+        "Gamification with XP, levels, badges and nine themes"
       ]
     }
     </script>
@@ -791,11 +792,11 @@
         <!-- Left: text & CTA -->
         <div class="hero-text">
             <div class="hero-badge">
-                <i class="fas fa-fire"></i> Gamified · AI-Powered · Free
+                <i class="fas fa-fire"></i> v2 is live · Squads · Fitness · Free
             </div>
             <h1>Build habits that <br><em>actually stick</em></h1>
             <p class="hero-sub">
-                Your personal productivity board — gamified with XP, streaks &amp; achievements so you never quit.
+                Habits, todos, journals and fitness on one board. Streaks that survive bad days, and friends who notice when you skip.
             </p>
             <div class="hero-cta">
                 {% if user.is_authenticated %}
@@ -854,106 +855,96 @@
     <!-- ── Feature Grid ── -->
     <section class="features-section" aria-label="Features">
         <h2>Everything you need to make your reps</h2>
-        <p class="section-sub">One board. No clutter. Just the tools that move the needle.</p>
+        <p class="section-sub">One board for the things you do every day, and the people who do them with you.</p>
 
         <div class="feature-grid">
             <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-fire"></i></div>
-                <h3>Habit Tracker with Streaks</h3>
+                <div class="feature-card-icon"><i class="fas fa-stream"></i></div>
+                <h3>One Timeline for Your Day</h3>
                 <ul class="feature-card-list">
-                    <li>Current & all-time max streak per habit</li>
-                    <li>Schedule habits for specific days of the week</li>
-                    <li>Invite accountability partners by email</li>
+                    <li>Habits, todos, routine blocks, meals, workouts and calendar events, in time order</li>
+                    <li>Tick or skip anything right from the timeline</li>
+                    <li>Switch a day to Light or Disrupted and your streak survives travel and bad days</li>
                 </ul>
             </article>
 
             <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-tasks"></i></div>
-                <h3>Smart Todo Manager</h3>
+                <div class="feature-card-icon"><i class="fas fa-fire"></i></div>
+                <h3>Habits That Stick</h3>
                 <ul class="feature-card-list">
-                    <li>Group tasks and set deadlines</li>
-                    <li>Filter by group, status, or date</li>
-                    <li>5 XP for every task you check off</li>
+                    <li>Schedule on chosen days, with a checklist of what to do</li>
+                    <li>Link a habit to a routine block, or pause it when life gets in the way</li>
+                    <li>Invite an accountability partner who sees when you skip</li>
+                </ul>
+            </article>
+
+            <article class="feature-card">
+                <div class="feature-card-icon"><i class="fas fa-users"></i></div>
+                <h3>Squads</h3>
+                <ul class="feature-card-list">
+                    <li>A shared board for friends, family or your study group</li>
+                    <li>Shared habits, todos and trackers, a squad streak, points and a weekly recap</li>
+                    <li>Schedule focus sessions together, with calendar invites</li>
+                </ul>
+            </article>
+
+            <article class="feature-card">
+                <div class="feature-card-icon"><i class="fas fa-flag-checkered"></i></div>
+                <h3>Challenges</h3>
+                <ul class="feature-card-list">
+                    <li>Streak, daily target, ladder, or squad vs squad</li>
+                    <li>Share by link, or list it publicly on Discover</li>
+                    <li>A finishing card to share when you complete it</li>
+                </ul>
+            </article>
+
+            <article class="feature-card">
+                <div class="feature-card-icon"><i class="fas fa-dumbbell"></i></div>
+                <h3>Fitness Plan &amp; Workouts</h3>
+                <ul class="feature-card-list">
+                    <li>A few questions build a plan around your goal, equipment and injuries</li>
+                    <li>Daily targets for calories, protein, water, steps and sleep</li>
+                    <li>3D exercise demos and a workout player that counts sets, reps and rest</li>
                 </ul>
             </article>
 
             <article class="feature-card">
                 <div class="feature-card-icon"><i class="fas fa-stopwatch"></i></div>
-                <h3>Built-in Pomodoro Timer</h3>
+                <h3>Focus Mode</h3>
                 <ul class="feature-card-list">
-                    <li>Configurable focus, break & long-break lengths</li>
-                    <li>Focus minutes logged to your daily record</li>
-                    <li>15 XP per session + optional sound alerts</li>
-                </ul>
-            </article>
-
-            <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-book-open"></i></div>
-                <h3>Daily Journal</h3>
-                <ul class="feature-card-list">
-                    <li>One distraction-free journal entry per day</li>
-                    <li>Monthly calendar highlights days you wrote</li>
-                    <li>Timeline nudge if you haven't written yet</li>
-                </ul>
-            </article>
-
-            <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-robot"></i></div>
-                <h3>AI Productivity Assistant</h3>
-                <ul class="feature-card-list">
-                    <li>Context-aware: reads your habits, tasks & sleep</li>
-                    <li>Open via <code style="font-size:0.78rem;">/ai</code> in the search bar or the AI pane</li>
-                    <li>Can create todos and reflect on your week</li>
-                </ul>
-            </article>
-
-            <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-trophy"></i></div>
-                <h3>Gamification &amp; Achievements</h3>
-                <ul class="feature-card-list">
-                    <li>8 named ranks: Newcomer → Legend</li>
-                    <li>Streak multiplier kicks in at 7 days</li>
-                    <li>29 achievement badges across 6 categories</li>
-                </ul>
-            </article>
-
-            <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-stream"></i></div>
-                <h3>Daily Timeline</h3>
-                <ul class="feature-card-list">
-                    <li>10 event types: habits, todos, routines, sleep & more</li>
-                    <li>Mark items done directly from the timeline</li>
-                    <li>Includes meetings, friend activity & journal prompts</li>
-                </ul>
-            </article>
-
-            <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-bookmark"></i></div>
-                <h3>Bookmarks &amp; Smart Search</h3>
-                <ul class="feature-card-list">
-                    <li>Pin favourite sites to your home screen grid</li>
-                    <li>Search with Google, DuckDuckGo, Bing, YouTube, ChatGPT or Claude</li>
-                    <li>Type <code style="font-size:0.78rem;">/ai</code> in search to open the AI assistant instantly</li>
+                    <li>A full-screen focus timer you can shrink to the footer</li>
+                    <li>Synced across your devices, so start on the laptop, finish on the phone</li>
+                    <li>Every session counts towards your score and streak</li>
                 </ul>
             </article>
 
             <article class="feature-card">
                 <div class="feature-card-icon"><i class="fas fa-chart-line"></i></div>
-                <h3>Routine &amp; Sleep Tracker</h3>
+                <h3>Trackers &amp; Journals</h3>
                 <ul class="feature-card-list">
-                    <li>Separate workday & holiday routines with timed entries</li>
-                    <li>Log sleep hours each morning — earns 5 XP</li>
-                    <li>14-day sleep pattern chart at a glance</li>
+                    <li>Track anything: a counter, a running total, or one value a day</li>
+                    <li>Charts, reminders, notes, and a journal for each tracker</li>
+                    <li>Lock private habits, trackers and journals behind a PIN</li>
                 </ul>
             </article>
 
             <article class="feature-card">
-                <div class="feature-card-icon"><i class="fas fa-palette"></i></div>
-                <h3>Themes with Personality</h3>
+                <div class="feature-card-icon"><i class="fas fa-tasks"></i></div>
+                <h3>Todos &amp; Bookmarks</h3>
                 <ul class="feature-card-list">
-                    <li>9 themes: Ink, Terminal, Tech, Aurora, Sensei, Coach, Garden, Orbit &amp; Quest</li>
-                    <li>Each has its own font, greeting voice and celebration effect</li>
-                    <li>A one-line greeting that reads your day and nudges what's next</li>
+                    <li>Group tasks and set deadlines</li>
+                    <li>Reschedule overdue tasks to any date you pick</li>
+                    <li>Pin favourite sites and search from your board</li>
+                </ul>
+            </article>
+
+            <article class="feature-card">
+                <div class="feature-card-icon"><i class="fas fa-trophy"></i></div>
+                <h3>Levels, Badges &amp; Themes</h3>
+                <ul class="feature-card-list">
+                    <li>XP for every rep, 8 ranks from Newcomer to Legend, and a streak bonus after 7 days</li>
+                    <li>Share posters with stickers when you finish a workout or challenge</li>
+                    <li>9 themes, each with its own font, greeting voice and celebration</li>
                 </ul>
             </article>
 
@@ -975,26 +966,25 @@
     <!-- ── Pricing ── -->
     <section class="pricing-section" id="pricing" aria-label="Pricing">
         <h2>Simple, honest pricing</h2>
-        <p class="section-sub">Start free. Upgrade when you're ready — no pressure, no gotchas.</p>
+        <p class="section-sub">Everything is free during early access. Paid plans add room for bigger squads and longer history.</p>
 
         <div class="pricing-grid">
 
-            <!-- Starter -->
+            <!-- Free -->
             <div class="pricing-card featured">
                 <span class="pricing-badge">Early Access</span>
-                <p class="pricing-plan-name">Starter</p>
-                <p class="pricing-tagline">Build the habit of habits</p>
+                <p class="pricing-plan-name">Free</p>
+                <p class="pricing-tagline">Your whole board, free</p>
                 <div class="pricing-price">
                     <span class="amount">Free</span>
                 </div>
                 <hr class="pricing-divider">
                 <ul class="pricing-features">
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> <strike>5 active habits</strike>Unlimited habits</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> <strike>Basic Gamification</strike> Fully gamified</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> <strike>No reminders</strike> Smart reminders</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> <strike>No Accountability</strike> Accountability Partners</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> <strike>No Integrations</strike> Integrations</li>
-                    <li><span class="feat-icon cross"><i class="fas fa-minus"></i></span> Offline Support</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Unlimited habits, todos, trackers &amp; journals</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Fitness plan &amp; workout player</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Focus mode synced across devices</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Squads &amp; challenges</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Strava, Google Calendar &amp; AI apps</li>
                 </ul>
                 {% if user.is_authenticated %}
                     <a href="{% url 'dashboard' %}" class="pricing-cta-btn primary">Go to Board</a>
@@ -1006,23 +996,21 @@
                 {% endif %}
             </div>
 
-            <!-- Athlete -->
+            <!-- Pro -->
             <div class="pricing-card coming-soon">
-                <p class="pricing-plan-name">Athlete</p>
-                <p class="pricing-tagline">Serious about habits</p>
+                <p class="pricing-plan-name">Pro</p>
+                <p class="pricing-tagline">For when one squad isn't enough</p>
                 <div class="pricing-price">
                     <span class="amount">$2</span>
                     <span class="period">/ month</span>
                 </div>
                 <hr class="pricing-divider">
                 <ul class="pricing-features">
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Unlimited habits</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Fully gamified</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Smart reminders</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Accountability Partners</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Integrations</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Offline Support</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> AI Assistant</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Everything in Free</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> More squads, with more members each</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Public challenges on Discover</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> More squad focus sessions every week</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> A full year of history</li>
                 </ul>
                 <span class="pricing-badge coming" style="position:static;transform:none;display:inline-block;margin-bottom:12px;text-align:center;">Coming Soon</span>
                 <button class="pricing-cta-btn disabled" disabled>Notify Me</button>
@@ -1038,11 +1026,11 @@
                 </div>
                 <hr class="pricing-divider">
                 <ul class="pricing-features">
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Min 5 members — family or team</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Shared habit boards</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Group streak tracking</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Leaderboard</li>
-                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> All Athlete features per seat</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> For a family, team or gym crew</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Everything in Pro, for every member</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> The biggest squads, as many as you like</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Unlimited challenges &amp; focus sessions</li>
+                    <li><span class="feat-icon check"><i class="fas fa-check"></i></span> Your full history, kept forever</li>
                 </ul>
                 <span class="pricing-badge coming" style="position:static;transform:none;display:inline-block;margin-bottom:12px;text-align:center;">Coming Soon</span>
                 <button class="pricing-cta-btn disabled" disabled>Notify Me</button>
@@ -1051,30 +1039,33 @@
         </div>
 
         <p class="pricing-free-note">
-            <strong>Everything is free right now</strong> — Lock in early access by signing up today. Early access is going to end soon.
+            <strong>Everything is free right now.</strong> Sign up during early access and keep your board when paid plans arrive.
         </p>
     </section>
 
     <!-- ── Integrations ── -->
     <section class="integrations-section" id="integrations" aria-label="Integrations">
         <h2>Connects with your tools</h2>
-        <p class="section-sub">Bring your existing workflow into the board — more integrations on the way.</p>
+        <p class="section-sub">Your calendar, your runs and your AI assistant, all feeding one board. More on the way.</p>
 
         <div class="integrations-grid">
-            <div class="integration-card">
+            <div class="integration-card" title="Google Calendar: events on your timeline, focus sessions on your calendar">
                 <img src="https://cdn.simpleicons.org/googlecalendar/ffffff" alt="Google Calendar">
+            </div>
+            <div class="integration-card" title="Strava: habits tick themselves when an activity syncs">
+                <img src="https://cdn.simpleicons.org/strava/ffffff" alt="Strava">
+            </div>
+            <a class="integration-card" href="/mcp-docs" title="Claude and other MCP apps: read your board and propose changes">
+                <img src="https://cdn.simpleicons.org/claude/ffffff" alt="Claude and other MCP apps">
+            </a>
+            <div class="integration-card inactive">
+                <img src="https://cdn.simpleicons.org/gmail/ffffff" alt="Gmail (coming soon)">
             </div>
             <div class="integration-card inactive">
                 <i class="fa-brands fa-slack fa-2x"></i>
             </div>
             <div class="integration-card inactive">
-                <img src="https://cdn.simpleicons.org/notion/000000" alt="Notion">
-            </div>
-            <div class="integration-card inactive">
-                <img src="https://cdn.simpleicons.org/todoist" alt="Todoist">
-            </div>
-            <div class="integration-card inactive">
-                <img src="https://cdn.simpleicons.org/zapier" alt="Zapier">
+                <img src="https://cdn.simpleicons.org/notion/000000" alt="Notion (coming soon)">
             </div>
         </div>
     </section>
@@ -1082,7 +1073,7 @@
     <!-- ── Bottom CTA ── -->
     <section class="cta-section" aria-label="Call to action">
         <h2>Start your change today</h2>
-        <p>Free to use. No credit card. Sign in with Google and your board is ready in seconds.</p>
+        <p>Free to use. No credit card. Sign in with Google or email and your board is ready in seconds.</p>
         {% if user.is_authenticated %}
             <a href="{% url 'dashboard' %}" class="btn btn-paper btn-primary" style="padding: 12px 32px; font-size: 1rem;">
                 Open Your Board <i class="fas fa-arrow-right ms-2"></i>
