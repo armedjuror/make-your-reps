@@ -64,7 +64,14 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
     metrics = {m.fitness_key: m for m in mx.Metric.objects.filter(user_id=user_id, domain='fitness')
                .exclude(id__in=hidden_metrics)}
     wake = _t(times['wake']) or time(6)
-    bed_dt = _at(d, wake) + timedelta(days=1) - timedelta(hours=SLEEP_HOURS)   # tonight's bedtime
+    # Tonight's bedtime: your sleep time from Settings when set (the app already reminds you
+    # then, so no second item), else wake time minus 7.5 h
+    from board.metrics import get_detail
+    sleep_at = getattr(get_detail(user_id), 'sleep_time', None)
+    if sleep_at:
+        bed_dt = _at(d, sleep_at) + (timedelta(days=1) if sleep_at <= wake else timedelta())
+    else:
+        bed_dt = _at(d, wake) + timedelta(days=1) - timedelta(hours=SLEEP_HOURS)
     out = []
 
     activity = habits.get(HabitKind.ACTIVITY)
@@ -193,9 +200,10 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
                           action={'log': True}, done=logged, metric=weight.id, waist=waist.id if waist else None))
 
     # Bedtime: wake time minus 7.5 h (the Sleep tracker logs the night in the morning)
-    bed = bed_dt if bed_dt.date() == d else _at(d, time(23, 59))
-    out.append(_event('bedtime', d, bed, 'Bedtime · aim for 7–8 h of sleep', 'bedtime', 'fas fa-bed',
-                      time=bed_dt.strftime('%H:%M')))
+    if not sleep_at:
+        bed = bed_dt if bed_dt.date() == d else _at(d, time(23, 59))
+        out.append(_event('bedtime', d, bed, 'Bedtime · aim for 7–8 h of sleep', 'bedtime', 'fas fa-bed',
+                          time=bed_dt.strftime('%H:%M')))
     return out
 
 

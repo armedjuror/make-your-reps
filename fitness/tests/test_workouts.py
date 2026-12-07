@@ -501,6 +501,15 @@ class TimelineTest(FitnessBase):
         self.assertEqual(block['fit_meal']['action']['protein'], [10, 20, 30])
         self.assertEqual(block['fit_meal']['date'], WED.isoformat())
 
+    def test_bedtime_follows_the_sleep_time_in_settings(self):
+        from board.models import UserDetail
+        self.assertIn('bedtime', self.items(WED)[0])                 # no sleep time: wake minus 7.5 h
+        UserDetail.objects.update_or_create(user=self.user, defaults={'sleep_time': time(22, 30)})
+        by_kind, all_ = self.items(WED)
+        self.assertNotIn('bedtime', by_kind)                         # the app's own sleep reminder covers it
+        water = [datetime.fromisoformat(e['timestamp']) for e in all_ if e['fit']['kind'] == 'water']
+        self.assertLessEqual(timezone.localtime(max(water)).time(), time(20, 30))   # last water 2 h before bed
+
     def test_workout_item_done_after_finishing(self):
         wk.manual_log(self.user.id, WED)
         by_kind, _ = self.items(WED)
