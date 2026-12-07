@@ -30,6 +30,21 @@ def privacy_policy(request):
     return render(request, 'board/privacy.html', context=context)
 
 
+def mcp_docs(request):
+    """Public docs for the MCP server. Tools and prompts come from the server's own definitions."""
+    from integrations import mcp_prompts, mcp_tools
+    from integrations.oauth import resource_url
+    context = get_config().get_all()
+    tools = []
+    for t in mcp_tools.tool_list():
+        a = t['annotations']
+        kind = 'Changes data' if a['destructiveHint'] else ('Read-only' if a['readOnlyHint'] else 'Writes')
+        tools.append({'name': t['name'], 'description': t['description'], 'kind': kind,
+                      'args': sorted((t['inputSchema'].get('properties') or {}).keys())})
+    context.update({'mcp_url': resource_url(), 'tools': tools, 'prompts': mcp_prompts.prompt_list()})
+    return render(request, 'board/mcp_docs.html', context=context)
+
+
 def release_log(request):
     config = get_config()
     context = config.get_all()

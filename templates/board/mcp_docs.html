@@ -1,0 +1,169 @@
+{% load static %}
+{% load socialaccount %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect AI apps (MCP) | {{ title | title }}</title>
+    <meta name="description" content="Connect Claude or any MCP client to your Make Your Reps board: server URL, sign-in, tools, prompts and how changes are approved and undone.">
+    <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'board/css/style.css' %}">
+    <link rel="stylesheet" href="{% static 'board/css/bootstrap-social.css' %}">
+    <style>
+        .privacy-content {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            color: rgba(152, 117, 63, 1);
+            line-height: 1.6;
+        }
+        .privacy-content h2 {
+            color: rgba(152, 117, 63, 1);
+            margin-top: 30px;
+            margin-bottom: 15px;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600;
+        }
+        .privacy-content h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            margin-top: 70px;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 600;
+            font-size: 2.5rem;
+        }
+        .privacy-content p {
+            margin-bottom: 15px;
+        }
+        .privacy-content ul {
+            margin-bottom: 15px;
+            padding-left: 30px;
+        }
+        .privacy-content li {
+            margin-bottom: 8px;
+        }
+        .back-btn {
+            position: fixed;
+            top: 30px;
+            left: 30px;
+            z-index: 1000;
+        }
+        .last-updated {
+            font-style: italic;
+            text-align: center;
+            margin-bottom: 40px;
+            opacity: 0.8;
+        }
+        .highlight-box {
+            background: rgba(152, 117, 63, 0.1);
+            border-left: 4px solid rgba(152, 117, 63, 1);
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .privacy-content code { color: inherit; background: rgba(152, 117, 63, 0.12); padding: 1px 5px; border-radius: 4px; }
+        .tool-table { width: 100%; border-collapse: collapse; margin-bottom: 15px; font-size: 0.95em; }
+        .tool-table th, .tool-table td { border-bottom: 1px solid rgba(152, 117, 63, 0.3); padding: 8px 6px; vertical-align: top; text-align: left; }
+        .tool-kind { white-space: nowrap; font-size: 0.85em; opacity: 0.85; }
+        .url-box { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .url-box code { font-size: 1.05em; padding: 6px 10px; }
+    </style>
+</head>
+<body data-theme="dark" data-font="Jetbrains Mono" data-clock="12h">
+    <a href="{% url 'index' %}" class="btn btn-paper btn-primary back-btn">
+        <i class="fas fa-arrow-left"></i> Back to Home
+    </a>
+
+    <div class="privacy-content">
+        <h1>Connect AI apps (MCP)</h1>
+        <p class="last-updated">Make Your Reps MCP server</p>
+
+        <div class="highlight-box">
+            <p>Connect Claude, or any app that supports the Model Context Protocol (MCP), to your Make Your Reps board. The AI app can read your habits, todos, routine, trackers, fitness plan and focus sessions, and propose changes. A change is applied only when the app applies its proposal, and you can undo it for 7 days.</p>
+        </div>
+
+        <h2>Server URL</h2>
+        <div class="url-box"><code>{{ mcp_url }}</code></div>
+        <p>Remote server, Streamable HTTP transport. Sign-in uses OAuth 2.1 with dynamic client registration, so no API key is needed.</p>
+
+        <h2>Connect</h2>
+        <p><strong>Claude (claude.ai, desktop and mobile apps)</strong></p>
+        <ol>
+            <li>Open Settings → Connectors, choose <em>Add custom connector</em>, and paste the server URL above. If Make Your Reps is listed in the connectors directory, you can add it from there instead.</li>
+            <li>Choose <em>Connect</em>. A Make Your Reps window opens: sign in and allow access.</li>
+            <li>In a chat, turn on the Make Your Reps connector and ask about your board, or pick one of the prompts below.</li>
+        </ol>
+        <p><strong>Other MCP clients</strong></p>
+        <p>Add a remote (HTTP) MCP server with the URL above. The client discovers the sign-in endpoints from <code>/.well-known/oauth-protected-resource</code> and opens the Make Your Reps sign-in page.</p>
+        <p>You need a Make Your Reps account. <a href="{% url 'index' %}" style="color: rgba(152, 117, 63, 1);">Sign up free</a> with Google or an email code.</p>
+
+        <h2>Tools</h2>
+        <table class="tool-table">
+            <thead><tr><th>Tool</th><th>What it does</th><th>Type</th></tr></thead>
+            <tbody>
+            {% for t in tools %}
+                <tr>
+                    <td><code>{{ t.name }}</code>{% if t.args %}<div class="tool-kind">args: {{ t.args|join:", " }}</div>{% endif %}</td>
+                    <td>{{ t.description }}</td>
+                    <td class="tool-kind">{{ t.kind }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <p>There are no tools for logging: you log habits, workouts and trackers in the app.</p>
+
+        <h2>Prompts</h2>
+        <p>The server ships these prompts. In Claude they appear in the prompt menu once the connector is on.</p>
+        <ul>
+            {% for p in prompts %}
+                <li><strong>{{ p.title }}</strong> (<code>{{ p.name }}</code>): {{ p.description }}</li>
+            {% endfor %}
+        </ul>
+
+        <h2>How changes work</h2>
+        <ol>
+            <li><code>propose_changes</code> validates the changes and returns a proposal ID with a plain-English summary. Nothing on your board changes, and the proposal expires after 30 minutes.</li>
+            <li>The AI app shows you the summary and asks you to confirm. <code>apply_proposal</code> is marked as a destructive tool, so Claude asks for your approval before calling it.</li>
+            <li><code>apply_proposal</code> applies the whole proposal or none of it, once.</li>
+            <li>Every applied change is listed in the app under Settings → Integrations → AI changes, with an <em>Undo</em> button for 7 days. The AI app can also undo it with <code>undo_proposal</code>.</li>
+        </ol>
+        <p>Changes are limited to: fitness plan (swap an exercise, move a day, set a dose, repeat a phase), todos (create, update, delete), habits (create, update, pause) and routine blocks (move, resize, add, remove).</p>
+
+        <h2>What's shared</h2>
+        <ul>
+            <li>Shared with the AI app: habits, todos, routine blocks and their logs; trackers and entries, including weight and waist; your fitness questionnaire answers, health flags, targets, program and workouts; focus sessions; and summaries of these.</li>
+            <li>Never shared: journals, and items you've made private with your PIN.</li>
+        </ul>
+        <p>Data sent to an AI app is handled by that app's provider under its own policy. See our <a href="{% url 'privacy-policy' %}" style="color: rgba(152, 117, 63, 1);">Privacy Policy</a> for details.</p>
+
+        <h2>Disconnect</h2>
+        <p>Open your board, go to Settings → Integrations → AI apps (MCP), and choose <em>Disconnect</em> next to the app. Access stops right away. You can also remove the connector in the AI app.</p>
+
+        <h2>Troubleshooting</h2>
+        <ul>
+            <li><strong>"Authorization required" or the connector shows as disconnected:</strong> sign-in tokens refresh automatically for 60 days. After that, or after you disconnect, connect again.</li>
+            <li><strong>"Proposal expired":</strong> proposals last 30 minutes. Ask the AI to propose the changes again.</li>
+            <li><strong>An item is missing:</strong> private items are hidden from AI apps. Paused habits appear only when the app asks for them.</li>
+        </ul>
+
+        <h2>Support</h2>
+        <div class="highlight-box">
+            <p><strong>Email:</strong> <a href="mailto:armedjuror@gmail.com" style="color: rgba(152, 117, 63, 1);">armedjuror@gmail.com</a><br>
+            Source code: <a href="https://github.com/armedjuror/make-your-reps" target="_blank" rel="noopener" style="color: rgba(152, 117, 63, 1);">github.com/armedjuror/make-your-reps</a></p>
+        </div>
+
+        <hr style="margin: 40px 0; border-color: rgba(152, 117, 63, 0.3);">
+    </div>
+
+    <div class="copyright">
+        © <span id="year"></span> {{ copyright_text }}
+    </div>
+    <script>document.getElementById('year').innerText = `${new Date().getFullYear()}`;</script>
+</body>
+</html>

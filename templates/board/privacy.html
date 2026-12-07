@@ -75,82 +75,108 @@
 
     <div class="privacy-content">
         <h1>Privacy Policy</h1>
-        <p class="last-updated">Last updated: <span id="current-date"></span></p>
+        <p class="last-updated">Last updated: 8 December 2026</p>
 
         <div class="highlight-box">
-            <p><strong>Quick Summary:</strong> We only collect your basic Google account information for verification purposes. We never share your data with anyone else. Your privacy is our priority.</p>
+            <p><strong>Quick summary:</strong> Make Your Reps stores what you put on your board, including fitness and health answers, body measurements, journals and the activity data you sync from Strava. We use it to run the app. We don't sell it or use it for ads. If you connect an AI app (MCP), the parts of your board described in section 4 are sent to that app when it asks. You can delete your account and everything in it at any time.</p>
         </div>
 
-        <h2>1. Information We Collect</h2>
-        <p>When you sign in with Google, we collect only the following information:</p>
-        <ul>
-            <li>Your name</li>
-            <li>Your email address</li>
-            <li>Your Google profile picture (if available)</li>
-            <li>Basic account verification status</li>
-        </ul>
-        <p>This information is collected solely for the purpose of creating and managing your account on our platform.</p>
+        <h2>1. Who we are</h2>
+        <p>Make Your Reps (makeyourreps.com) is run by Ajwad Juman in Bengaluru, India. He is responsible for the personal data described here. Contact details are in section 11.</p>
 
-        <h2>2. How We Use Your Information</h2>
-        <p>We use your personal information exclusively for:</p>
+        <h2>2. What we collect</h2>
+        <p><strong>Account and sign-in</strong></p>
         <ul>
-            <li><strong>Account Verification:</strong> To verify your identity and create your account</li>
-            <li><strong>Platform Access:</strong> To provide you access to your personalized dashboard</li>
-            <li><strong>Account Management:</strong> To maintain and manage your user profile</li>
-            <li><strong>Service Improvement:</strong> To understand how our platform is used and improve our services</li>
+            <li>Your name, email address and Google profile picture when you sign in with Google, or your email address when you sign in with a one-time email code (we keep only a hash of the code, and it expires within minutes).</li>
+            <li>For each signed-in device: device name and type, operating system, browser, app version, IP address and user agent, plus a log of logins, logouts and token refreshes.</li>
+        </ul>
+        <p><strong>What you put on your board</strong></p>
+        <ul>
+            <li>Habits, subtasks and their logs; todos; routine (timeline) blocks and whether you did them; day plans; reading list, bookmarks and settings.</li>
+            <li>Trackers and the numbers you log in them, such as sleep, weight and waist measurements, with any notes you add to an entry.</li>
+            <li>Journals and journal entries.</li>
+            <li>Focus sessions and their interruptions.</li>
+            <li>Squads and challenges: memberships, contributions, reactions, nudges, invites, and any reports or blocks you make.</li>
+            <li>Feedback you send us, and the reason you give if you uninstall the Chrome extension.</li>
+        </ul>
+        <p><strong>Fitness and health</strong></p>
+        <ul>
+            <li>Your answers to the fitness questionnaire: age, sex, height, weight, activity level, goal, your reason for training, equipment, and health flags such as injuries, pains or conditions (for example a knee problem or a heart condition) that the plan should work around.</li>
+            <li>The targets computed from those answers (calories, protein, water, steps, sleep), your fitness program, and your workouts with the sets and reps you log.</li>
+        </ul>
+        <p>We treat this as sensitive health data. It is used only to build and adjust your plan inside the app and, if you connect one, to answer your AI app (section 4).</p>
+        <p><strong>Privacy mode</strong></p>
+        <p>Items you mark private stay hidden until you enter your PIN. We store only a hash of the PIN. Private items are never sent to AI apps.</p>
+
+        <h2>3. Integrations you choose to connect</h2>
+        <ul>
+            <li><strong>Google Calendar:</strong> we store access and refresh tokens and the Google account email for each calendar you link. We use them to read your events onto your timeline and to add events you ask for, such as squad focus sessions.</li>
+            <li><strong>Strava:</strong> we store your Strava athlete ID and name and your access tokens (encrypted). For each activity we keep only its ID, sport type, start time and elapsed time, which is enough to tick the matching habit. We do not store distance, pace, heart rate, power, calories, GPS routes or photos. If you choose to save a workout to Strava, we send it its name, start time, duration and a description of the exercises. Disconnecting Strava deletes the connection, the activity records and your sport-to-habit mappings.</li>
+            <li><strong>Push notifications:</strong> if you allow them, we store your browser's or device's push subscription so we can send reminders.</li>
         </ul>
 
-        <h2>3. Data Sharing and Disclosure</h2>
+        <h2>4. AI apps connected through MCP</h2>
+        <p>You can connect Claude or another AI app that supports the Model Context Protocol (MCP) to your board. Nothing is shared until you sign in and allow access. After that, the app can read:</p>
+        <ul>
+            <li>your habits, todos, routine blocks and their logs;</li>
+            <li>trackers and their entries, including weight and waist measurements;</li>
+            <li>your fitness questionnaire answers, health flags, targets, program and workouts;</li>
+            <li>focus sessions, and summaries computed from all of the above.</li>
+        </ul>
+        <p>Journals and private (PIN-protected) items are never sent. The app can also propose changes to your habits, todos, routine and fitness plan. A change is made only when the app applies a proposal. We keep each proposal (the changes, a plain summary, and which app made it) so you can see it under Settings → Integrations → AI changes and undo it within 7 days.</p>
+        <p>Data sent to an AI app is then handled by that app's provider under its own privacy policy. Access tokens last 1 hour and refresh tokens 60 days. You can disconnect an app at any time under Settings → Integrations, which stops all further access.</p>
+
+        <h2>5. How we use your data</h2>
+        <ul>
+            <li>To run the app: show your board, compute streaks, targets and plans, send reminders, and run squads and challenges.</li>
+            <li>To send email: sign-in codes, invites, reminders, and product announcements (you can turn announcement and marketing emails off from the unsubscribe link in any email).</li>
+            <li>To understand how the app is used and fix problems (section 6).</li>
+        </ul>
+        <p>We don't sell your data, rent it, or use it for advertising.</p>
+
+        <h2>6. Service providers</h2>
+        <p>We use these providers to run the service. They process data only on our behalf:</p>
+        <ul>
+            <li><strong>Oracle Cloud:</strong> hosts the servers and database.</li>
+            <li><strong>Resend:</strong> delivers our emails, so it receives your email address and the email content.</li>
+            <li><strong>PostHog:</strong> product analytics. Our server sends it your account ID, name and email, and events such as "habit logged" or "page viewed", with the client used and your IP address for location. It does not receive the contents of your habits, journals, trackers or fitness answers.</li>
+            <li><strong>Google:</strong> sign-in and Calendar, when you use them.</li>
+            <li><strong>Strava:</strong> when you connect it.</li>
+            <li><strong>Browser push services</strong> (run by your browser's maker, such as Google, Mozilla or Apple): deliver push notifications.</li>
+        </ul>
+        <p>Some of these providers process data outside India, including in the United States. We may also disclose data if the law requires it, or to protect the safety of users or the service.</p>
+
+        <h2>7. How long we keep data</h2>
+        <ul>
+            <li><strong>Your account and board data</strong> (including fitness, health and journal data): until you delete your account.</li>
+            <li><strong>Activity feed events</strong> on your timeline: 30 days.</li>
+            <li><strong>AI proposals:</strong> until you delete your account. Undo is available for 7 days after a proposal is applied.</li>
+            <li><strong>Strava data:</strong> until you disconnect Strava or delete your account.</li>
+            <li><strong>Sign-in codes:</strong> expire within minutes and can be used only once.</li>
+            <li><strong>When you delete your account</strong> (Settings → Data → Delete Account), we permanently delete your account and everything linked to it from our database right away. One exception: squad point totals you contributed stay in the squad under the label "Former member", without your name. Squads you own pass to another member.</li>
+        </ul>
+
+        <h2>8. Security</h2>
+        <p>Data travels over HTTPS. Strava tokens are encrypted at rest, and PINs, sign-in codes and session tokens are stored as hashes. Access to the production database is limited to the operator.</p>
+
+        <h2>9. Your rights</h2>
+        <p>You can:</p>
+        <ul>
+            <li>see and edit your data in the app;</li>
+            <li>download your squad history (Settings → Data), or email us for a copy of all your data;</li>
+            <li>disconnect Google Calendar, Strava or any AI app at any time;</li>
+            <li>delete your account and all its data at any time.</li>
+        </ul>
+        <p>For anything else, such as a correction you can't make in the app, email us and we'll reply within 30 days.</p>
+
+        <h2>10. Children and changes</h2>
+        <p>Make Your Reps is not meant for children under 13. If we change this policy, we'll update the date at the top and, for significant changes, tell you by email or in the app.</p>
+
+        <h2>11. Contact</h2>
         <div class="highlight-box">
-            <p><strong>We do not share, sell, rent, or trade your personal information with any third parties.</strong></p>
+            <p><strong>Ajwad Juman</strong>, Make Your Reps, Bengaluru, India<br>
+            <strong>Email:</strong> <a href="mailto:armedjuror@gmail.com" style="color: rgba(152, 117, 63, 1);">armedjuror@gmail.com</a></p>
         </div>
-        <p>Your personal data remains private and is used exclusively within our platform. We may only disclose your information if:</p>
-        <ul>
-            <li>Required by law or legal process</li>
-            <li>Necessary to protect our rights, property, or safety</li>
-            <li>You provide explicit consent for a specific purpose</li>
-        </ul>
-
-        <h2>4. Data Security</h2>
-        <p>We implement appropriate technical and organizational security measures to protect your personal information against unauthorized access, alteration, disclosure, or destruction. Your data is stored securely and access is limited to authorized personnel only.</p>
-
-        <h2>5. Data Retention</h2>
-        <p>We retain your personal information only as long as necessary to provide our services and fulfill the purposes outlined in this privacy policy. You may request deletion of your account and associated data at any time.</p>
-
-        <h2>6. Your Rights</h2>
-        <p>You have the right to:</p>
-        <ul>
-            <li>Access the personal information we hold about you</li>
-            <li>Request correction of any inaccurate information</li>
-            <li>Request deletion of your account and personal data</li>
-        </ul>
-
-        <h2>7. Google OAuth Integration</h2>
-        <p>Our platform uses Google OAuth for authentication. When you sign in with Google:</p>
-        <ul>
-            <li>You are redirected to Google's secure authentication servers</li>
-            <li>Google validates your credentials</li>
-            <li>Google provides us with only the basic profile information you authorize</li>
-            <li>We do not store or have access to your Google password</li>
-        </ul>
-        <p>Please review <a href="https://policies.google.com/privacy" target="_blank" style="color: rgba(152, 117, 63, 1);">Google's Privacy Policy</a> for information about how Google handles your data.</p>
-
-        <h2>8. Cookies and Tracking</h2>
-        <p>We use essential cookies to maintain your login session and provide basic functionality. We do not use tracking cookies or analytics that collect personal information beyond what is necessary for the service.</p>
-
-        <h2>9. Changes to This Privacy Policy</h2>
-        <p>We may update this privacy policy from time to time. Any changes will be posted on this page with an updated "Last updated" date. We encourage you to review this privacy policy periodically for any changes.</p>
-
-        <h2>10. Contact Us</h2>
-        <p>If you have any questions about this privacy policy or our data practices, please contact us:</p>
-        <div class="highlight-box">
-            <p><strong>Email:</strong> armedjuror@gmail.com<br>
-        </div>
-
-
-        <p style="text-align: center; font-size: 0.9em; opacity: 0.8;">
-            By using our service, you acknowledge that you have read and understood this privacy policy and agree to our data practices as described herein.
-        </p>
 
         <hr style="margin: 40px 0; border-color: rgba(152, 117, 63, 0.3);">
 
@@ -164,18 +190,11 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             updateYear();
-            updateCurrentDate();
         });
 
         function updateYear() {
             const span = document.getElementById('year');
             span.innerText = `${new Date().getFullYear()}`;
-        }
-
-        function updateCurrentDate() {
-            const dateSpan = document.getElementById('current-date');
-            const options = { year: 'numeric', month: 'long', day: 'numeric' };
-            dateSpan.innerText = new Date().toLocaleDateString('en-US', options);
         }
     </script>
 </body>

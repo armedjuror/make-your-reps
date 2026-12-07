@@ -66,7 +66,7 @@ def protected_resource(request, suffix=''):
         'scopes_supported': [SCOPE],
         'bearer_methods_supported': ['header'],
         'resource_name': 'Make Your Reps',
-        'resource_documentation': site() + '/board/?pane=settings',
+        'resource_documentation': site() + '/mcp-docs',
     }))
 
 

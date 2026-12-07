@@ -405,19 +405,23 @@ TOOLS = [
      'Pre-computed aggregates for a range (default 28 days): habit completion by weekday, streaks, weight and waist '
      'trend, exercise progression, focus minutes by hour, routine-block adherence.',
      {'type': 'object', 'properties': {'from': DATE, 'to': DATE}}),
-    ('propose_changes', propose_changes, False,
-     'Validate a list of changes and return a proposal id with a plain-English summary. Changes nothing. '
-     'Show the summary to the user and get an explicit yes before calling apply_proposal.',
+    ('propose_changes', propose_changes, True,
+     'Validate a list of changes and return a proposal id with a plain-English summary. Changes nothing; '
+     'a proposal expires after 30 minutes.',
      {'type': 'object', 'properties': {'changes': {'type': 'array', 'items': CHANGE_SCHEMA, 'maxItems': P.MAX_CHANGES}},
       'required': ['changes']}),
     ('apply_proposal', apply_proposal, False,
-     'Apply a proposal the user explicitly approved in this conversation. All or nothing, once, within 30 minutes. '
-     'Never call it without the user saying yes to the summary.',
+     'Apply a pending proposal to the board. All or nothing, once, within 30 minutes of proposing; '
+     'shows in the app under AI changes with Undo for 7 days.',
      {'type': 'object', 'properties': {'proposal_id': {'type': 'string'}}, 'required': ['proposal_id']}),
     ('undo_proposal', undo_proposal, False, 'Revert an applied proposal (within 7 days).',
      {'type': 'object', 'properties': {'proposal_id': {'type': 'string'}}, 'required': ['proposal_id']}),
 ]
 TOOL_MAP = {name: (fn, ro) for name, fn, ro, _, _ in TOOLS}
+# Tools that take the calling OAuth client (to record which app proposed a change).
+# propose_changes is one of them even though it is read-only: it only stores a pending proposal.
+CLIENT_TOOLS = {'propose_changes', 'apply_proposal', 'undo_proposal'}
+DESTRUCTIVE_TOOLS = {'apply_proposal', 'undo_proposal'}
 
 
 def tool_list():
@@ -425,13 +429,14 @@ def tool_list():
     for name, _, read_only, desc, schema in TOOLS:
         out.append({'name': name, 'title': name.replace('_', ' ').capitalize(), 'description': desc,
                     'inputSchema': schema,
-                    'annotations': {'readOnlyHint': read_only, 'destructiveHint': name == 'apply_proposal',
-                                    'idempotentHint': read_only, 'openWorldHint': False}})
+                    'annotations': {'readOnlyHint': read_only, 'destructiveHint': name in DESTRUCTIVE_TOOLS,
+                                    'idempotentHint': read_only and name not in CLIENT_TOOLS,
+                                    'openWorldHint': False}})
     return out
 
 
 def call(name, user_id, args, client=None):
     if name not in TOOL_MAP:
         raise KeyError(name)
-    fn, read_only = TOOL_MAP[name]
-    return fn(user_id, args or {}) if read_only else fn(user_id, args or {}, client=client)
+    fn, _ = TOOL_MAP[name]
+    return fn(user_id, args or {}, client=client) if name in CLIENT_TOOLS else fn(user_id, args or {})

@@ -1,12 +1,13 @@
 from django.urls import path
 
 from board.views import accept_invite_by_token
-from main.views import index, logout_view, refresh, privacy_policy, manifest, release_log, delete_account, unsubscribe, \
+from main.views import index, logout_view, refresh, privacy_policy, mcp_docs, manifest, release_log, delete_account, unsubscribe, \
     assetlinks, ext_auth_success, ext_auth_logout, extension_uninstall_feedback, track
 
 urlpatterns = [
     path('', index, name='index'),
     path('privacy-policy', privacy_policy, name='privacy-policy'),
+    path('mcp-docs', mcp_docs, name='mcp-docs'),
     path('refresh/', refresh, name='refresh_token'),
     path('logout/', logout_view, name='logout'),
     path('manifest.json', manifest, name='manifest'),

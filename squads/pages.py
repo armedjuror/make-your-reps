@@ -272,7 +272,8 @@ def robots_txt(request):
 
 def sitemap_xml(request):
     urls = [(share.absolute('/'), None, '1.0'), (share.absolute('/discover/'), None, '0.9'),
-            (share.absolute('/release-log'), None, '0.4'), (share.absolute('/privacy-policy'), None, '0.2')]
+            (share.absolute('/release-log'), None, '0.4'), (share.absolute('/privacy-policy'), None, '0.2'),
+            (share.absolute('/mcp-docs'), None, '0.3')]
     if flags.enabled('challenges'):
         for slug, created, end in (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC)
                                    .order_by('-start_date').values_list('slug', 'created_at', 'end_date')[:5000]):

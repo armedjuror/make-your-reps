@@ -63,6 +63,17 @@ class MCPBase(FitnessBase):
 
 
 class OAuthTest(MCPBase):
+    def test_public_docs_page(self):
+        self.client.logout()
+        r = self.client.get('/mcp-docs')
+        self.assertEqual(r.status_code, 200)
+        body = r.content.decode()
+        self.assertIn('/mcp</code>', body)
+        for name in ('propose_changes', 'apply_proposal', 'undo_proposal', 'get_fitness_profile', 'analyse_habits'):
+            self.assertIn(name, body)
+        meta = self.client.get('/.well-known/oauth-protected-resource').json()
+        self.assertTrue(meta['resource_documentation'].endswith('/mcp-docs'))
+
     def test_discovery_documents(self):
         pr = self.client.get('/.well-known/oauth-protected-resource').json()
         self.assertTrue(pr['resource'].endswith('/mcp'))
@@ -161,6 +172,21 @@ class TransportTest(MCPBase):
         self.assertEqual(self.rpc('nope').json()['error']['code'], -32601)
         self.assertEqual(self.rpc('tools/call', {'name': 'nope'}).json()['error']['code'], -32602)
 
+    def test_tool_annotations_and_descriptions(self):
+        tools = {t['name']: t for t in self.rpc('tools/list').json()['result']['tools']}
+        hints = {n: (t['annotations']['readOnlyHint'], t['annotations']['destructiveHint']) for n, t in tools.items()}
+        self.assertEqual(hints['propose_changes'], (True, False))
+        self.assertEqual(hints['apply_proposal'], (False, True))
+        self.assertEqual(hints['undo_proposal'], (False, True))
+        self.assertFalse(tools['propose_changes']['annotations']['idempotentHint'])   # each call stores a proposal
+        for name, (read_only, destructive) in hints.items():
+            if name not in ('propose_changes', 'apply_proposal', 'undo_proposal'):
+                self.assertEqual((read_only, destructive), (True, False), name)
+        # Descriptions say what the tool does; they don't instruct the model
+        for t in tools.values():
+            for phrase in ('Never call', 'Show the summary', 'get an explicit yes', 'user saying yes'):
+                self.assertNotIn(phrase, t['description'], t['name'])
+
     def test_batch(self):
         body = [{'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}, {'jsonrpc': '2.0', 'method': 'notifications/x'}]
         r = self.client.post('/mcp', json.dumps(body), content_type='application/json',
@@ -237,6 +263,7 @@ class ProposalTest(MCPBase):
         self.assertIn('Add todo “Book dentist”', p['summary'])
         self.assertIn('Mon, Wed, Fri', p['summary'])
         self.assertFalse(Task.objects.filter(task_name='Book dentist').exists())     # nothing changed yet
+        self.assertIsNotNone(Proposal.objects.get(pk=p['proposal_id']).client_id)   # proposing app recorded
         out, _ = self.tool('apply_proposal', {'proposal_id': p['proposal_id']})
         self.assertTrue(out['applied'])
         self.habit.refresh_from_db()
