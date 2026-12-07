@@ -163,7 +163,7 @@ def expand_activity(habit, target_date):
 def expand_health(habit, target_date):
     from fitness.models import FitnessProfile
     profile = FitnessProfile.objects.filter(user_id=habit.user_id).first()
-    targets = (profile.targets if profile else {}) or {}
+    targets = (profile.targets_on(target_date) if profile else {}) or {}
     weigh_day = int(((profile.times if profile else {}) or {}).get('weigh_in_day', 0))
     items = []
     water = targets.get('water_ml')
@@ -174,7 +174,7 @@ def expand_health(habit, target_date):
     protein = targets.get('protein_g')
     items.append(Item('protein', f'Hit {protein} g protein' if protein else 'Hit protein',
                       metric_key='protein', rule={'cmp': 'gte', 'value': 'target'}))
-    if profile and profile.track_calories:
+    if profile and profile.tracks_calories_on(target_date):
         items.append(Item('kcal', 'Stay within calories', metric_key='kcal',
                           rule={'cmp': 'within_pct', 'value': 'target', 'pct': 10}))
     items.append(Item('sleep', 'Sleep 7–8 h', metric_key='sleep', rule={'cmp': 'gte', 'value': 7}))

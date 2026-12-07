@@ -195,6 +195,46 @@ class FitnessProfile(models.Model):
     def latest_answers(self):
         return (self.answers[-1] or {}).get('answers', {}) if self.answers else {}
 
+    def version_on(self, d):
+        """The answers version in force on day d. A change made by re-onboarding applies
+        from the day it was made, so earlier days keep what they had. None when the
+        plan was never changed (the profile itself is the answer)."""
+        from datetime import datetime, timedelta
+        from django.utils import timezone
+        from board.metrics import get_detail
+        versions = self.answers or []
+        if len(versions) < 2:
+            return None
+        day_start = get_detail(self.user_id).day_start
+        found = None
+        for v in versions:
+            try:
+                local = timezone.localtime(datetime.fromisoformat(v['at']))
+            except (KeyError, TypeError, ValueError):
+                continue
+            made = local.date() - timedelta(days=1) if local.time() < day_start else local.date()
+            if made <= d or found is None:
+                found = v           # a day before the first answers: the first answers apply
+            if made > d:
+                break
+        return None if found is self.answers[-1] else found
+
+    def tracks_calories_on(self, d):
+        v = self.version_on(d)
+        return self.track_calories if v is None else bool((v.get('answers') or {}).get('track_calories', False))
+
+    def times_on(self, d):
+        """Wake, workout and meal times on day d (weigh-in day stays the current one)."""
+        v = self.version_on(d)
+        t = (v.get('answers') or {}).get('times') if v else None
+        if not t:
+            return self.times or {}
+        return {**(self.times or {}), **t, 'meals': {**((self.times or {}).get('meals') or {}), **(t.get('meals') or {})}}
+
+    def targets_on(self, d):
+        v = self.version_on(d)
+        return (v.get('targets') if v else None) or self.targets or {}
+
 
 # ── Workouts ───────────────────────────────────────────────
 

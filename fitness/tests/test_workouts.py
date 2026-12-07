@@ -1,6 +1,6 @@
 """Step lists, the workout player API, finish rules, progression, manual logging, focus mode, timeline items."""
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest import mock
 
 from board.models import (
@@ -12,7 +12,9 @@ from fitness.models import Exercise, SessionStatus, SetLog, WorkoutSession
 from focus.models import FocusSession
 from fitness.steps import build_focus_steps, build_workout_steps, est_total, planned_sets
 
-from .base import WED, FitnessBase, aware
+from django.utils import timezone
+
+from .base import START, TARGETS, WED, FitnessBase, aware
 
 
 def post(client, url, body=None):
@@ -468,7 +470,81 @@ class TimelineTest(FitnessBase):
         mx.log_entry(self.trackers['protein'], value=45, at=aware(WED, 13, 50))   # 65 g covers two meals' share
         self.assertEqual(meals(), {'breakfast': True, 'lunch': True, 'snack': False, 'dinner': False})
 
+    def test_logging_from_a_meal_ticks_that_meal_whatever_the_time(self):
+        from board import metrics as mx
+        mx.log_entry(self.trackers['protein'], value=10, at=aware(WED, 22, 30))   # late, in dinner's window
+        post(self.client, '/board/api/fitness/ticks/', {'key': 'meal-snack', 'date': WED.isoformat()})
+        meals = {e['fit']['meal']: e for e in self.items(WED)[1] if e['fit']['kind'] == 'meal'}
+        self.assertTrue(meals['snack']['action_response'])
+        self.assertTrue(meals['snack']['action'])          # more can still be logged
+        self.assertFalse(meals['lunch']['action_response'])
+        self.assertNotIn('kcal', meals['snack']['action'])
+        self.assertEqual(post(self.client, '/board/api/fitness/ticks/', {'key': 'meal-x'}).status_code, 400)
+
+    def test_walk_can_be_skipped(self):
+        self.assertIn('skip', self.items(WED)[0]['walk']['action'])
+        post(self.client, '/board/api/fitness/ticks/', {'key': 'walk-skip', 'date': WED.isoformat()})
+        walk = self.items(WED)[0]['walk']
+        self.assertTrue(walk['action_response'])
+        self.assertEqual(walk['fit']['status'], 'skipped')
+
+    def test_routine_block_named_after_a_meal_takes_over_its_logging(self):
+        from board.models import RoutineEntry, Tier
+        e = RoutineEntry.objects.create(user=self.user, routine_type='workday', title='Duhr, Lunch and walk',
+                                        time=time(12, 30), tier=Tier.ESSENTIAL)
+        RoutineEntry.objects.filter(pk=e.pk).update(created_at=aware(START - timedelta(days=30)))
+        data = self.client.get(f'/board/api/timeline/?date={WED}').json()['data']
+        meals = {x['fit']['meal'] for x in data if x['event_type'] == 'fitness' and x['fit']['kind'] == 'meal'}
+        self.assertEqual(meals, {'breakfast', 'snack', 'dinner'})          # lunch moved onto the block
+        block = next(x for x in data if x['event_type'] == 'routine' and x['event'].startswith('Duhr'))
+        self.assertEqual(block['fit_meal']['fit']['meal'], 'lunch')
+        self.assertEqual(block['fit_meal']['action']['protein'], [10, 20, 30])
+        self.assertEqual(block['fit_meal']['date'], WED.isoformat())
+
     def test_workout_item_done_after_finishing(self):
         wk.manual_log(self.user.id, WED)
         by_kind, _ = self.items(WED)
         self.assertEqual(by_kind['workout']['action_response'], {'done': True})
+
+
+class TimelineCaloriesTest(FitnessBase):
+    def test_meals_offer_calories_when_tracked(self):
+        self.install_plan(track_calories=True)
+        data = self.client.get(f'/board/api/timeline/?date={WED}').json()['data']
+        meal = next(e for e in data if e['event_type'] == 'fitness' and e['fit']['kind'] == 'meal')
+        self.assertEqual(meal['action']['kcal'], [100, 250, 500])
+        self.assertEqual(meal['fit']['kcal_metric'], self.trackers['kcal'].id)
+        self.assertIn('kcal', meal['fit']['progress'])
+
+    def test_turning_calories_off_applies_from_that_day(self):
+        from fitness.models import FitnessProfile
+        self.install_plan(track_calories=True)
+        p = FitnessProfile.objects.get(user=self.user)
+        p.answers = [{'v': 1, 'at': aware(START).isoformat(), 'answers': {'track_calories': True}},
+                     {'v': 2, 'at': aware(WED).isoformat(), 'answers': {'track_calories': False}}]
+        p.track_calories = False
+        p.save()
+        def kcal_on(d):
+            data = self.client.get(f'/board/api/timeline/?date={d}').json()['data']
+            return any('kcal' in (e.get('action') or {}) for e in data if e['event_type'] == 'fitness')
+        self.assertTrue(kcal_on(WED - timedelta(days=1)))     # tracked before: stays
+        self.assertFalse(kcal_on(WED))                         # off from the day it changed
+        self.assertTrue(p.tracks_calories_on(WED - timedelta(days=1)))
+        self.assertFalse(p.tracks_calories_on(WED))
+
+    def test_plan_edits_apply_from_the_day_they_are_made(self):
+        from fitness.models import FitnessProfile
+        self.install_plan()
+        p = FitnessProfile.objects.get(user=self.user)
+        old = {'times': {'wake': '06:00', 'workout': '18:00', 'meals': {'breakfast': '08:00', 'lunch': '13:00', 'snack': '17:00', 'dinner': '20:30'}}}
+        new = {'times': {'wake': '05:00', 'workout': '07:00', 'meals': {'breakfast': '09:00', 'lunch': '14:00', 'snack': '17:00', 'dinner': '21:00'}}}
+        p.answers = [{'v': 1, 'at': aware(START).isoformat(), 'answers': old, 'targets': {**TARGETS, 'protein_g': 100}},
+                     {'v': 2, 'at': aware(WED).isoformat(), 'answers': new, 'targets': TARGETS}]
+        p.times = {**new['times'], 'weigh_in_day': 0}
+        p.save()
+        def lunch(d):
+            data = self.client.get(f'/board/api/timeline/?date={d}').json()['data']
+            e = next(e for e in data if e['event_type'] == 'fitness' and e['id'].startswith('fit-meal-lunch'))
+            return timezone.localtime(datetime.fromisoformat(e['timestamp'])).strftime('%H:%M'), e['event']
+        self.assertEqual(lunch(WED - timedelta(days=1)), ('13:00', 'Lunch · aim for 25 g protein'))   # before the edit
+        self.assertEqual(lunch(WED), ('14:00', 'Lunch · aim for 30 g protein'))

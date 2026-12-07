@@ -288,12 +288,12 @@ class ExerciseListView(APIView):
 
 
 class TickView(APIView):
-    """Tick a timeline-only fitness item (the pre-workout snack)."""
+    """Tick a timeline-only fitness item (the pre-workout snack, or a meal you logged from)."""
 
     @auth
     def post(self, request, user_id):
         key = request.data.get('key')
-        if key not in ('snack',):
+        if key not in ('snack', 'walk-skip', 'meal-breakfast', 'meal-lunch', 'meal-snack', 'meal-dinner'):
             return fail('Unknown item')
         d = parse_date(request.data.get('date')) or logical_today(user_id)
         if request.data.get('done', True):

@@ -460,6 +460,11 @@ const Timeline = {
     },
 
     renderAction(event) {
+        const html = this._renderAction(event);
+        return event.fit_meal && typeof FitnessTimeline !== 'undefined' ? FitnessTimeline.withMeal(html, event) : html;
+    },
+
+    _renderAction(event) {
         // Only the resilient-day items (blocks, check-in, reset, tracker reminders) are handled there
         if (typeof FitnessTimeline !== 'undefined' && FitnessTimeline.owns(event)) return FitnessTimeline.actions(event);
         if (Resilient.owns(event)) return Resilient.actions(event);

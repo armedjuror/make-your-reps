@@ -44,7 +44,7 @@ def confirm(user_id, answers):
     profile, _ = FitnessProfile.objects.get_or_create(user_id=user_id)
     versions = list(profile.answers or [])
     versions.append({'v': len(versions) + 1, 'at': timezone.now().isoformat(), 'answers': a,
-                     'rules_version': rules.RULES_VERSION})
+                     'targets': t.as_dict(), 'rules_version': rules.RULES_VERSION})
     profile.answers = versions          # versioned: re-onboarding never loses history
     profile.health_flags = [k for k, v in a['health'].items() if v is True] + a['health']['joints']
     profile.equipment = a['equipment']

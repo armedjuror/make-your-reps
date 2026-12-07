@@ -4,6 +4,7 @@ targets and the onboarding times. They are timeline items, not routine blocks,
 so they never move the user's own routine. Ticking here or in the Fitness tab
 ticks the same trackers and subtasks.
 """
+import re
 from datetime import datetime, time, timedelta
 from django.utils import timezone
 
@@ -20,8 +21,9 @@ SNACK_BEFORE_MIN = 75
 WATER_EVERY_H = 2
 
 
-def times_for(profile):
-    t = {**DEFAULT_TIMES, **((profile.times if profile else {}) or {})}
+def times_for(profile, d=None):
+    own = (profile.times_on(d) if d else profile.times) if profile else {}
+    t = {**DEFAULT_TIMES, **(own or {})}
     t['meals'] = {**DEFAULT_TIMES['meals'], **(t.get('meals') or {})}
     return t
 
@@ -56,8 +58,9 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
     if not habits:
         return []
     profile = FitnessProfile.objects.filter(user_id=user_id).first()
-    times = times_for(profile)
-    targets = (profile.targets if profile else {}) or {}
+    # A plan edited later changes this day only if the edit was made on or before it
+    times = times_for(profile, d)
+    targets = (profile.targets_on(d) if profile else {}) or {}
     metrics = {m.fitness_key: m for m in mx.Metric.objects.filter(user_id=user_id, domain='fitness')
                .exclude(id__in=hidden_metrics)}
     wake = _t(times['wake']) or time(6)
@@ -94,25 +97,38 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
         out.append(_event('snack', d, _at(d, wt, -SNACK_BEFORE_MIN), 'Eat something light before your workout',
                           'snack', 'fas fa-apple-alt', action={'done': True}, done=snack_done or done))
 
-    # Meals with a protein goal each
+    # Meals with a protein goal each (and calories, when you track them)
     protein = metrics.get('protein')
+    kcal = metrics.get('kcal')
+    if kcal and not (profile and profile.tracks_calories_on(d)) \
+            and not MetricEntry.objects.filter(metric=kcal, date=d).exists():
+        kcal = None                         # not tracked that day (a day with calories logged keeps them)
     if protein:
         goal = targets.get('protein_g') or (protein.target and float(protein.target)) or 0
         per = round(goal / 4) if goal else None
         today_g = mx.day_value(protein, d)
-        logged_at = list(MetricEntry.objects.filter(metric=protein, date=d).values_list('at', flat=True))
+        kcal_goal = kcal and (targets.get('kcal') or (kcal.target and float(kcal.target)))
+        logged_at = list(MetricEntry.objects.filter(metric__in=[m for m in (protein, kcal) if m], date=d)
+                         .values_list('at', flat=True))
+        ticked = set(FitnessTick.objects.filter(user_id=user_id, date=d, key__startswith='meal-')
+                     .values_list('key', flat=True))
         meals = [(k, label, _at(d, mt)) for k, label in MEAL_LABELS.items() if (mt := _t(times['meals'].get(k)))]
         for i, (key, label, at) in enumerate(meals):
-            # A meal is done once protein is logged around it (halfway from the meal before to
-            # halfway to the next), or the day's total has reached this meal's share of the goal
+            # Done when you log from this meal's item, log around it (halfway from the meal
+            # before to halfway to the next), or the day's protein reaches this meal's share
             lo = at - (at - meals[i - 1][2]) / 2 if i else None
             hi = at + (meals[i + 1][2] - at) / 2 if i + 1 < len(meals) else None
-            done = any((lo is None or a >= lo) and (hi is None or a < hi) for a in logged_at) \
+            done = f'meal-{key}' in ticked \
+                or any((lo is None or a >= lo) and (hi is None or a < hi) for a in logged_at) \
                 or bool(per and float(today_g) >= per * (i + 1))
             text = f'{label} · aim for {per} g protein' if per else label
-            out.append(_event(f'meal-{key}', d, at, text, 'meal', 'fas fa-utensils',
-                              action={'protein': [10, 20, 30]}, done=done, metric=protein.id,
-                              progress=f'{_fmt(today_g)} / {_fmt(goal)} g today' if goal else None))
+            progress = [f'{_fmt(today_g)} / {_fmt(goal)} g' if goal else None,
+                        f'{_fmt(mx.day_value(kcal, d))} / {_fmt(kcal_goal)} kcal' if kcal and kcal_goal else None]
+            action = {'protein': [10, 20, 30], **({'kcal': [100, 250, 500]} if kcal else {})}
+            out.append(_event(f'meal-{key}', d, at, text, 'meal', 'fas fa-utensils', action=action, done=done,
+                              meal=key, metric=protein.id, kcal_metric=kcal.id if kcal else None,
+                              progress=' · '.join(x for x in progress if x) + ' today' if any(progress) else None))
+            out[-1]['action'] = action          # still loggable once done: a meal can take more than one entry
             out[-1]['completable'] = False      # a skipped meal is never flagged as undone
 
     # Water every 2 h from wake to 2 h before bed
@@ -142,6 +158,7 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
             from board.models import HabitStep
             step = HabitStep.objects.filter(habit=activity, key=key).first()
             done = bool(step and HabitStepLog.objects.filter(step=step, date=d, done=True).exists())
+            skipped = not done and FitnessTick.objects.filter(user_id=user_id, date=d, key='walk-skip').exists()
             lunch = _t(times['meals'].get('lunch')) or time(13)
             steps_m = metrics.get('steps')
             prog = None
@@ -149,7 +166,8 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
                 st = mx.effective_target(steps_m, user_id, d)
                 prog = f'{_fmt(mx.day_value(steps_m, d))} / {_fmt(st)} steps' if st else None
             out.append(_event('walk', d, _at(d, lunch, 30), items[key].name, 'walk', 'fas fa-walking',
-                              action={'done': True}, done=done, step=step.id if step else None,
+                              action={'done': True, 'skip': True}, done=done or skipped,
+                              status='skipped' if skipped else None, step=step.id if step else None,
                               metric=steps_m.id if steps_m and key == 'walk' else None, progress=prog))
         elif kind == DayKind.REST:
             # Rest day: a walk is welcome but optional, so nothing to tick
@@ -178,4 +196,31 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
     bed = bed_dt if bed_dt.date() == d else _at(d, time(23, 59))
     out.append(_event('bedtime', d, bed, 'Bedtime · aim for 7–8 h of sleep', 'bedtime', 'fas fa-bed',
                       time=bed_dt.strftime('%H:%M')))
+    return out
+
+
+MEAL_WORDS = {'breakfast': ('breakfast',), 'lunch': ('lunch',), 'snack': ('snack',), 'dinner': ('dinner', 'supper')}
+
+
+def merge_meals_into_routine(events):
+    """A routine block named after a meal ("Breakfast", "Duhr, Lunch and walk") takes over
+    that meal's protein (and calorie) logging, so the day shows one item per meal, not two.
+    The block keeps its own time, tier and done/skip; meals with no such block stay as they are."""
+    blocks = [e for e in events if e.get('event_type') == 'routine']
+    if not blocks:
+        return events
+    out = []
+    for e in events:
+        fit = e.get('fit') if e.get('event_type') == 'fitness' else None
+        if fit and fit.get('kind') == 'meal':
+            words = MEAL_WORDS.get(fit.get('meal'), ())
+            named = [b for b in blocks if 'fit_meal' not in b
+                     and any(re.search(rf'\b{w}', b.get('event') or '', re.I) for w in words)]
+            if named:
+                at = datetime.fromisoformat(e['timestamp'])
+                block = min(named, key=lambda b: abs(datetime.fromisoformat(b['timestamp']) - at))
+                block['fit_meal'] = {'fit': fit, 'action': e['action'], 'done': bool(e['action_response']),
+                                     'date': e['id'][-10:], 'aim': e['event'].split(' · ', 1)[1] if ' · ' in e['event'] else ''}
+                continue
+        out.append(e)
     return out

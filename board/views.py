@@ -1309,9 +1309,10 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
                 })
 
             # Fitness items: workout, snack, meals, water, walk, weigh-in, bedtime (computed, never stored)
-            from fitness.timeline import fitness_events
+            from fitness.timeline import fitness_events, merge_meals_into_routine
             _hh, _hm = _hidden_ids(request, user_id)
             data.extend(fitness_events(user_id, parsed_date, _hh, _hm))
+            data = merge_meals_into_routine(data)
 
             # Journal card is done once the day has a journal entry
             _dd = DailyData.objects.filter(user_id=user_id, date=parsed_date).first()

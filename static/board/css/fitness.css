@@ -156,3 +156,7 @@
 .fit-day-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8rem; color: var(--ink-gray); margin-bottom: 8px; }
 .fit-day-stats b { color: var(--ink-black); }
 .fit-day-workout + .fit-day-workout { border-top: 1px solid var(--coffee-stain); margin-top: 10px; padding-top: 10px; }
+
+/* A routine block that took over a meal: its protein / calorie buttons under the block's own */
+.fit-meal-merge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.fit-meal-merge .fit-tl-prog { margin-right: 4px; }

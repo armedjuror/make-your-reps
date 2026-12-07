@@ -636,9 +636,18 @@ const Fitness = {
             if (r.status === 'success') this.afterChange();
             return;
         }
-        if (k === 'add') return this.logMetric(metric, +b.dataset.val);
+        if (k === 'add') {
+            // Logged from a meal: that meal counts as done whatever the time
+            if (b.dataset.meal) await apiClient.post('board/api/fitness/ticks/', { key: `meal-${b.dataset.meal}`, date: b.dataset.date }, { silent: true });
+            return this.logMetric(metric, +b.dataset.val);
+        }
         if (k === 'snack') {
             const r = await Resilient._call('post', 'board/api/fitness/ticks/', { key: 'snack', date: b.dataset.date });
+            if (r.status === 'success') Resilient._refresh();
+            return;
+        }
+        if (k === 'walk-skip') {
+            const r = await Resilient._call('post', 'board/api/fitness/ticks/', { key: 'walk-skip', date: b.dataset.date });
             if (r.status === 'success') Resilient._refresh();
             return;
         }
@@ -655,26 +664,43 @@ const Fitness = {
 const FitnessTimeline = {
     owns(e) { return e.event_type === 'fitness'; },
 
+    mealButtons(f, action, date) {
+        const btn = (metric, val, label) =>
+            `<button type="button" class="btn btn-paper btn-sm ms-1" data-fit-tl="add" data-date="${date}" data-metric="${metric}" data-val="${val}" data-meal="${f.meal}">${label}</button>`;
+        return ((action && action.protein) || []).map(g => btn(f.metric, g, `+${g} g`)).join('')
+            + (f.kcal_metric ? ((action && action.kcal) || []).map(c => btn(f.kcal_metric, c, `+${c} kcal`)).join('') : '');
+    },
+
+    /** A routine block named after a meal carries that meal's logging (merged on the server). */
+    withMeal(html, e) {
+        const m = e.fit_meal;
+        const esc = (x) => Fitness.esc(x);
+        const line = [m.aim, m.fit.progress].filter(Boolean).map(esc).join(' · ');
+        const extra = `<div class="fit-meal-merge">${line ? `<span class="fit-tl-prog">${m.done ? '<i class="fas fa-check me-1"></i>' : ''}${line}</span>` : ''}${this.mealButtons(m.fit, m.action, m.date)}</div>`;
+        return html + extra;
+    },
+
     actions(e) {
         const f = e.fit || {};
         const esc = (x) => Fitness.esc(x);
         const date = String(e.id).slice(-10);
         const prog = f.progress ? `<span class="fit-tl-prog">${esc(f.progress)}</span>` : '';
-        if (e.action_response) {
-            const label = f.kind === 'workout' && f.status === 'skipped' ? '<span class="badge-skipped">Skipped</span>' : '<span class="badge-done"><i class="fas fa-check"></i> Done</span>';
-            return `<div class="timeline-actions">${prog}${label}</div>`;
-        }
-        if (!e.action) return prog ? `<div class="timeline-actions">${prog}</div>` : '';
         const btn = (k, label, extra = '', primary = false) =>
             `<button type="button" class="btn btn-paper btn-sm ${primary ? 'btn-primary' : ''} ms-1" data-fit-tl="${k}" data-date="${date}" ${extra}>${label}</button>`;
+        const mealBtns = () => this.mealButtons(f, e.action, date);
+        if (e.action_response) {
+            const label = f.status === 'skipped' ? '<span class="badge-skipped">Skipped</span>' : '<span class="badge-done"><i class="fas fa-check"></i> Done</span>';
+            return `<div class="timeline-actions">${prog}${label}${f.kind === 'meal' && e.action ? mealBtns() : ''}</div>`;
+        }
+        if (!e.action) return prog ? `<div class="timeline-actions">${prog}</div>` : '';
         let html = '';
         if (f.kind === 'workout') {
             html = f.status === 'in_progress' ? btn('start', '<i class="fas fa-play me-1"></i>Resume', '', true)
                 : btn('start', '<i class="fas fa-play me-1"></i>Start', '', true) + btn('log', 'Log') + btn('skip', 'Skip');
         } else if (f.kind === 'snack') html = btn('snack', '<i class="fas fa-check"></i>', 'aria-label="Done"', true);
-        else if (f.kind === 'meal') html = (e.action.protein || []).map(g => btn('add', `+${g} g`, `data-metric="${f.metric}" data-val="${g}"`)).join('');
+        else if (f.kind === 'meal') html = mealBtns();
         else if (f.kind === 'water') html = (e.action.water || []).map(ml => btn('add', `+${ml} ml`, `data-metric="${f.metric}" data-val="${ml}"`)).join('');
-        else if (f.kind === 'walk') html = f.step ? btn('walk', '<i class="fas fa-check"></i>', `data-step="${f.step}" aria-label="Done"`, true) : '';
+        else if (f.kind === 'walk') html = f.step ? btn('walk', '<i class="fas fa-check"></i>', `data-step="${f.step}" aria-label="Done"`, true) + btn('walk-skip', 'Skip') : '';
         else if (f.kind === 'weighin') html = btn('weigh', '<i class="fas fa-plus me-1"></i>Log', `data-metric="${f.metric}"`, true);
         return `<div class="timeline-actions">${prog}${html}</div>`;
     },
