@@ -69,8 +69,11 @@ class OAuthTest(MCPBase):
         self.assertEqual(r.status_code, 200)
         body = r.content.decode()
         self.assertIn('/mcp</code>', body)
-        for name in ('propose_changes', 'apply_proposal', 'undo_proposal', 'get_fitness_profile', 'analyse_habits'):
+        for name in ('propose_changes', 'apply_proposal', 'undo_proposal', 'get_fitness_profile', 'Analyse my habits'):
             self.assertIn(name, body)
+        self.assertNotIn('href="/login/', body)
+        for path in ('/privacy-policy', '/release-log'):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
         meta = self.client.get('/.well-known/oauth-protected-resource').json()
         self.assertTrue(meta['resource_documentation'].endswith('/mcp-docs'))
 

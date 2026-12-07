@@ -1,212 +1,114 @@
-{% load static %}
-{% load socialaccount %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy | {{ title | title }}</title>
-    <script>
-        (function () {
-            var ok = ['ink','terminal','tech','aurora','sensei','coach','garden','orbit','quest'], t = null;
-            try { t = localStorage.getItem('mr_theme'); } catch (e) {}
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' };
-            t = map[t] || t;
-            document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
-        })();
-    </script>
-    <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'board/css/style.css' %}">
-    <link rel="stylesheet" href="{% static 'board/css/bootstrap-social.css' %}">
-    <style>
-        .privacy-content {
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 40px 20px;
-            color: var(--ink-black);
-            line-height: 1.6;
-        }
-        .privacy-content h2 {
-            color: var(--ink-brown);
-            margin-top: 30px;
-            margin-bottom: 15px;
-            font-family: 'Montserrat', sans-serif;
-            font-weight: 600;
-        }
-        .privacy-content h1 {
-            color: var(--ink-brown);
-            text-align: center;
-            margin-bottom: 30px;
-            margin-top: 70px;
-            font-family: 'Montserrat', sans-serif;
-            font-weight: 600;
-            font-size: 2.5rem;
-        }
-        .privacy-content p {
-            margin-bottom: 15px;
-        }
-        .privacy-content ul {
-            margin-bottom: 15px;
-            padding-left: 30px;
-        }
-        .privacy-content li {
-            margin-bottom: 8px;
-        }
-        .back-btn {
-            position: fixed;
-            top: 30px;
-            left: 30px;
-            z-index: 1000;
-        }
-        .last-updated {
-            font-style: italic;
-            text-align: center;
-            margin-bottom: 40px;
-            opacity: 0.8;
-        }
-        .highlight-box {
-            background: rgba(var(--accent-rgb), 0.1);
-            border-left: 4px solid var(--ink-brown);
-            padding: 20px;
-            margin: 20px 0;
-            border-radius: 0 8px 8px 0;
-        }
-        .privacy-content a { color: var(--ink-brown); }
-    </style>
-</head>
-<body data-font="Jetbrains Mono" data-clock="12h">
-    <a href="{% url 'index' %}" class="btn btn-paper btn-primary back-btn">
-        <i class="fas fa-arrow-left"></i> Back to Home
-    </a>
-
-    <div class="privacy-content">
-        <h1>Privacy Policy</h1>
-        <p class="last-updated">Last updated: 8 December 2026</p>
-
-        <div class="highlight-box">
-            <p><strong>Quick summary:</strong> Make Your Reps stores what you put on your board, including fitness and health answers, body measurements, journals and the activity data you sync from Strava. We use it to run the app. We don't sell it or use it for ads. If you connect an AI app (MCP), the parts of your board described in section 4 are sent to that app when it asks. You can delete your account and everything in it at any time.</p>
+{% extends "board/public_base.html" %}
+{% block title %}Privacy policy{% endblock %}
+{% block description %}What Make Your Reps collects, including fitness and health data, how it is used and shared with AI apps you connect, how long it is kept, and how to delete it.{% endblock %}
+{% block eyebrow %}Legal{% endblock %}
+{% block heading %}Privacy policy{% endblock %}
+{% block lead %}What we collect, why, who we share it with, and how to delete it.{% endblock %}
+{% block meta %}<p class="pub-meta">Last updated 8 December 2026</p>{% endblock %}
+{% block body %}
+<div class="pub-grid">
+    <article class="prose">
+        <div class="callout">
+            <div class="callout-title">In short</div>
+            <p>Make Your Reps stores what you put on your board, including fitness and health answers, body measurements, journals and the activity data you sync from Strava. We use it to run the app. We don't sell it or use it for ads. If you connect an AI app, the parts of your board listed under <a href="#ai-apps-connected-through-mcp">AI apps</a> are sent to that app when it asks. You can delete your account and everything in it at any time.</p>
         </div>
+        <h2 id="who-we-are">Who we are</h2>
+        <p>Make Your Reps (makeyourreps.com) is run by Ajwad Juman in Bengaluru, India. He is responsible for the personal data described here. See <a href="#contact">Contact</a>.</p>
 
-        <h2>1. Who we are</h2>
-        <p>Make Your Reps (makeyourreps.com) is run by Ajwad Juman in Bengaluru, India. He is responsible for the personal data described here. Contact details are in section 11.</p>
-
-        <h2>2. What we collect</h2>
-        <p><strong>Account and sign-in</strong></p>
+        <h2 id="what-we-collect">What we collect</h2>
+        <h3>Account and sign-in</h3>
         <ul>
-            <li>Your name, email address and Google profile picture when you sign in with Google, or your email address when you sign in with a one-time email code (we keep only a hash of the code, and it expires within minutes).</li>
-            <li>For each signed-in device: device name and type, operating system, browser, app version, IP address and user agent, plus a log of logins, logouts and token refreshes.</li>
+        <li>Your name, email address and Google profile picture when you sign in with Google, or your email address when you sign in with a one-time email code (we keep only a hash of the code, and it expires within minutes).</li>
+        <li>For each signed-in device: device name and type, operating system, browser, app version, IP address and user agent, plus a log of logins, logouts and token refreshes.</li>
         </ul>
-        <p><strong>What you put on your board</strong></p>
+        <h3>What you put on your board</h3>
         <ul>
-            <li>Habits, subtasks and their logs; todos; routine (timeline) blocks and whether you did them; day plans; reading list, bookmarks and settings.</li>
-            <li>Trackers and the numbers you log in them, such as sleep, weight and waist measurements, with any notes you add to an entry.</li>
-            <li>Journals and journal entries.</li>
-            <li>Focus sessions and their interruptions.</li>
-            <li>Squads and challenges: memberships, contributions, reactions, nudges, invites, and any reports or blocks you make.</li>
-            <li>Feedback you send us, and the reason you give if you uninstall the Chrome extension.</li>
+        <li>Habits, subtasks and their logs; todos; routine (timeline) blocks and whether you did them; day plans; reading list, bookmarks and settings.</li>
+        <li>Trackers and the numbers you log in them, such as sleep, weight and waist measurements, with any notes you add to an entry.</li>
+        <li>Journals and journal entries.</li>
+        <li>Focus sessions and their interruptions.</li>
+        <li>Squads and challenges: memberships, contributions, reactions, nudges, invites, and any reports or blocks you make.</li>
+        <li>Feedback you send us, and the reason you give if you uninstall the Chrome extension.</li>
         </ul>
-        <p><strong>Fitness and health</strong></p>
+        <h3>Fitness and health</h3>
         <ul>
-            <li>Your answers to the fitness questionnaire: age, sex, height, weight, activity level, goal, your reason for training, equipment, and health flags such as injuries, pains or conditions (for example a knee problem or a heart condition) that the plan should work around.</li>
-            <li>The targets computed from those answers (calories, protein, water, steps, sleep), your fitness program, and your workouts with the sets and reps you log.</li>
+        <li>Your answers to the fitness questionnaire: age, sex, height, weight, activity level, goal, your reason for training, equipment, and health flags such as injuries, pains or conditions (for example a knee problem or a heart condition) that the plan should work around.</li>
+        <li>The targets computed from those answers (calories, protein, water, steps, sleep), your fitness program, and your workouts with the sets and reps you log.</li>
         </ul>
-        <p>We treat this as sensitive health data. It is used only to build and adjust your plan inside the app and, if you connect one, to answer your AI app (section 4).</p>
-        <p><strong>Privacy mode</strong></p>
+        <p>We treat this as sensitive health data. It is used only to build and adjust your plan inside the app and, if you connect one, to answer your AI app (see <a href="#ai-apps-connected-through-mcp">AI apps</a>).</p>
+        <h3>Privacy mode</h3>
         <p>Items you mark private stay hidden until you enter your PIN. We store only a hash of the PIN. Private items are never sent to AI apps.</p>
 
-        <h2>3. Integrations you choose to connect</h2>
+        <h2 id="integrations-you-choose-to-connect">Integrations you choose to connect</h2>
         <ul>
-            <li><strong>Google Calendar:</strong> we store access and refresh tokens and the Google account email for each calendar you link. We use them to read your events onto your timeline and to add events you ask for, such as squad focus sessions.</li>
-            <li><strong>Strava:</strong> we store your Strava athlete ID and name and your access tokens (encrypted). For each activity we keep only its ID, sport type, start time and elapsed time, which is enough to tick the matching habit. We do not store distance, pace, heart rate, power, calories, GPS routes or photos. If you choose to save a workout to Strava, we send it its name, start time, duration and a description of the exercises. Disconnecting Strava deletes the connection, the activity records and your sport-to-habit mappings.</li>
-            <li><strong>Push notifications:</strong> if you allow them, we store your browser's or device's push subscription so we can send reminders.</li>
+        <li><strong>Google Calendar:</strong> we store access and refresh tokens and the Google account email for each calendar you link. We use them to read your events onto your timeline and to add events you ask for, such as squad focus sessions.</li>
+        <li><strong>Strava:</strong> we store your Strava athlete ID and name and your access tokens (encrypted). For each activity we keep only its ID, sport type, start time and elapsed time, which is enough to tick the matching habit. We do not store distance, pace, heart rate, power, calories, GPS routes or photos. If you choose to save a workout to Strava, we send it its name, start time, duration and a description of the exercises. Disconnecting Strava deletes the connection, the activity records and your sport-to-habit mappings.</li>
+        <li><strong>Push notifications:</strong> if you allow them, we store your browser's or device's push subscription so we can send reminders.</li>
         </ul>
 
-        <h2>4. AI apps connected through MCP</h2>
+        <h2 id="ai-apps-connected-through-mcp">AI apps connected through MCP</h2>
         <p>You can connect Claude or another AI app that supports the Model Context Protocol (MCP) to your board. Nothing is shared until you sign in and allow access. After that, the app can read:</p>
         <ul>
-            <li>your habits, todos, routine blocks and their logs;</li>
-            <li>trackers and their entries, including weight and waist measurements;</li>
-            <li>your fitness questionnaire answers, health flags, targets, program and workouts;</li>
-            <li>focus sessions, and summaries computed from all of the above.</li>
+        <li>your habits, todos, routine blocks and their logs;</li>
+        <li>trackers and their entries, including weight and waist measurements;</li>
+        <li>your fitness questionnaire answers, health flags, targets, program and workouts;</li>
+        <li>focus sessions, and summaries computed from all of the above.</li>
         </ul>
         <p>Journals and private (PIN-protected) items are never sent. The app can also propose changes to your habits, todos, routine and fitness plan. A change is made only when the app applies a proposal. We keep each proposal (the changes, a plain summary, and which app made it) so you can see it under Settings → Integrations → AI changes and undo it within 7 days.</p>
         <p>Data sent to an AI app is then handled by that app's provider under its own privacy policy. Access tokens last 1 hour and refresh tokens 60 days. You can disconnect an app at any time under Settings → Integrations, which stops all further access.</p>
 
-        <h2>5. How we use your data</h2>
+        <h2 id="how-we-use-your-data">How we use your data</h2>
         <ul>
-            <li>To run the app: show your board, compute streaks, targets and plans, send reminders, and run squads and challenges.</li>
-            <li>To send email: sign-in codes, invites, reminders, and product announcements (you can turn announcement and marketing emails off from the unsubscribe link in any email).</li>
-            <li>To understand how the app is used and fix problems (section 6).</li>
+        <li>To run the app: show your board, compute streaks, targets and plans, send reminders, and run squads and challenges.</li>
+        <li>To send email: sign-in codes, invites, reminders, and product announcements (you can turn announcement and marketing emails off from the unsubscribe link in any email).</li>
+        <li>To understand how the app is used and fix problems (see <a href="#service-providers">Service providers</a>).</li>
         </ul>
         <p>We don't sell your data, rent it, or use it for advertising.</p>
 
-        <h2>6. Service providers</h2>
+        <h2 id="service-providers">Service providers</h2>
         <p>We use these providers to run the service. They process data only on our behalf:</p>
         <ul>
-            <li><strong>Oracle Cloud:</strong> hosts the servers and database.</li>
-            <li><strong>Resend:</strong> delivers our emails, so it receives your email address and the email content.</li>
-            <li><strong>PostHog:</strong> product analytics. Our server sends it your account ID, name and email, and events such as "habit logged" or "page viewed", with the client used and your IP address for location. It does not receive the contents of your habits, journals, trackers or fitness answers.</li>
-            <li><strong>Google:</strong> sign-in and Calendar, when you use them.</li>
-            <li><strong>Strava:</strong> when you connect it.</li>
-            <li><strong>Browser push services</strong> (run by your browser's maker, such as Google, Mozilla or Apple): deliver push notifications.</li>
+        <li><strong>Oracle Cloud:</strong> hosts the servers and database.</li>
+        <li><strong>Resend:</strong> delivers our emails, so it receives your email address and the email content.</li>
+        <li><strong>PostHog:</strong> product analytics. Our server sends it your account ID, name and email, and events such as "habit logged" or "page viewed", with the client used and your IP address for location. It does not receive the contents of your habits, journals, trackers or fitness answers.</li>
+        <li><strong>Google:</strong> sign-in and Calendar, when you use them.</li>
+        <li><strong>Strava:</strong> when you connect it.</li>
+        <li><strong>Browser push services</strong> (run by your browser's maker, such as Google, Mozilla or Apple): deliver push notifications.</li>
         </ul>
         <p>Some of these providers process data outside India, including in the United States. We may also disclose data if the law requires it, or to protect the safety of users or the service.</p>
 
-        <h2>7. How long we keep data</h2>
+        <h2 id="how-long-we-keep-data">How long we keep data</h2>
         <ul>
-            <li><strong>Your account and board data</strong> (including fitness, health and journal data): until you delete your account.</li>
-            <li><strong>Activity feed events</strong> on your timeline: 30 days.</li>
-            <li><strong>AI proposals:</strong> until you delete your account. Undo is available for 7 days after a proposal is applied.</li>
-            <li><strong>Strava data:</strong> until you disconnect Strava or delete your account.</li>
-            <li><strong>Sign-in codes:</strong> expire within minutes and can be used only once.</li>
-            <li><strong>When you delete your account</strong> (Settings → Data → Delete Account), we permanently delete your account and everything linked to it from our database right away. One exception: squad point totals you contributed stay in the squad under the label "Former member", without your name. Squads you own pass to another member.</li>
+        <li><strong>Your account and board data</strong> (including fitness, health and journal data): until you delete your account.</li>
+        <li><strong>Activity feed events</strong> on your timeline: 30 days.</li>
+        <li><strong>AI proposals:</strong> until you delete your account. Undo is available for 7 days after a proposal is applied.</li>
+        <li><strong>Strava data:</strong> until you disconnect Strava or delete your account.</li>
+        <li><strong>Sign-in codes:</strong> expire within minutes and can be used only once.</li>
+        <li><strong>When you delete your account</strong> (Settings → Data → Delete Account), we permanently delete your account and everything linked to it from our database right away. One exception: squad point totals you contributed stay in the squad under the label "Former member", without your name. Squads you own pass to another member.</li>
         </ul>
 
-        <h2>8. Security</h2>
+        <h2 id="security">Security</h2>
         <p>Data travels over HTTPS. Strava tokens are encrypted at rest, and PINs, sign-in codes and session tokens are stored as hashes. Access to the production database is limited to the operator.</p>
 
-        <h2>9. Your rights</h2>
+        <h2 id="your-rights">Your rights</h2>
         <p>You can:</p>
         <ul>
-            <li>see and edit your data in the app;</li>
-            <li>download your squad history (Settings → Data), or email us for a copy of all your data;</li>
-            <li>disconnect Google Calendar, Strava or any AI app at any time;</li>
-            <li>delete your account and all its data at any time.</li>
+        <li>see and edit your data in the app;</li>
+        <li>download your squad history (Settings → Data), or email us for a copy of all your data;</li>
+        <li>disconnect Google Calendar, Strava or any AI app at any time;</li>
+        <li>delete your account and all its data at any time.</li>
         </ul>
         <p>For anything else, such as a correction you can't make in the app, email us and we'll reply within 30 days.</p>
 
-        <h2>10. Children and changes</h2>
+        <h2 id="children-and-changes">Children and changes</h2>
         <p>Make Your Reps is not meant for children under 13. If we change this policy, we'll update the date at the top and, for significant changes, tell you by email or in the app.</p>
 
-        <h2>11. Contact</h2>
-        <div class="highlight-box">
-            <p><strong>Ajwad Juman</strong>, Make Your Reps, Bengaluru, India<br>
-            <strong>Email:</strong> <a href="mailto:armedjuror@gmail.com" style="color: var(--ink-brown);">armedjuror@gmail.com</a></p>
+        <h2 id="contact">Contact</h2>
+        <div class="callout">
+        <p><strong>Ajwad Juman</strong>, Make Your Reps, Bengaluru, India<br>
+        <strong>Email:</strong> <a href="mailto:armedjuror@gmail.com">armedjuror@gmail.com</a></p>
         </div>
-
-        <hr style="margin: 40px 0; border-color: rgba(var(--accent-rgb), 0.3);">
-
-    </div>
-
-    <div class="copyright">
-        © <span id="year"></span> {{ copyright_text }}
-    </div>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            updateYear();
-        });
-
-        function updateYear() {
-            const span = document.getElementById('year');
-            span.innerText = `${new Date().getFullYear()}`;
-        }
-    </script>
-</body>
-</html>
+    </article>
+    <aside class="pub-toc" aria-label="On this page"><div class="pub-toc-title">On this page</div><ol></ol></aside>
+</div>
+{% endblock %}

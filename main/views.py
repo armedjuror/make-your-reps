@@ -48,7 +48,13 @@ def mcp_docs(request):
 def release_log(request):
     config = get_config()
     context = config.get_all()
-    context['releases'] = ReleaseLog.objects.filter(is_public=True)
+    releases = list(ReleaseLog.objects.filter(is_public=True))
+    for r in releases:
+        # Descriptions are written as "- item" lines; other lines are kept as paragraphs
+        lines = [ln.strip() for ln in (r.description or '').splitlines() if ln.strip()]
+        r.paragraphs = [ln for ln in lines if not ln.startswith(('- ', '* ', '• '))]
+        r.points = [ln[2:].strip() for ln in lines if ln.startswith(('- ', '* ', '• '))]
+    context['releases'] = releases
     return render(request, 'board/release_log.html', context=context)
 
 @csrf_exempt
