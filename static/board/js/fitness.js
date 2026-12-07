@@ -491,16 +491,19 @@ const Fitness = {
         const time = (k, v) => `<input type="time" class="form-input" data-q="${k}" value="${v || ''}">`;
         const check = (k, label, on) => `<label class="fit-q-check"><input type="checkbox" data-q="${k}" ${on ? 'checked' : ''}> ${label}</label>`;
         const eq = new Set(a.equipment || ['band_tube', 'door_anchor', 'mat']);
+        // First time through, each part of a sentence waits for the one before it; editing shows everything
+        const fresh = !a.goal;
+        const L = (html) => (fresh ? { step: true, html } : html);
         const pages = [
             { msg: 'What do you want from this?', lines: [
-                `I want to ${S('goal', a.goal || 'lean_muscle', [['lean_muscle', 'build lean muscle'], ['lose_fat', 'lose fat'], ['general', 'get fit and active'], ['strength', 'build strength']])}`,
-                `because <input type="text" class="form-input" data-q="why" maxlength="200" value="${this.esc(a.why || '')}" placeholder="I want to keep up with my kids">.
-                <div class="fit-muted mt-1">Your reason shows at the start of every workout.</div>`] },
+                L(`I want to ${S('goal', a.goal || 'lean_muscle', [['lean_muscle', 'build lean muscle'], ['lose_fat', 'lose fat'], ['general', 'get fit and active'], ['strength', 'build strength']])}`),
+                L(`because <input type="text" class="form-input" data-q="why" maxlength="200" value="${this.esc(a.why || '')}" placeholder="I want to keep up with my kids">.
+                <div class="fit-muted mt-1">Your reason shows at the start of every workout.</div>`)] },
             { msg: 'The numbers for your targets. They stay private.', lines: [
                 { need: true, html: `I weigh ${num('weight_kg', a.weight_kg, 'step="0.1" min="30" max="300"')} kg,` },
                 { need: true, html: `I&rsquo;m ${num('height_cm', a.height_cm, 'min="120" max="230"')} cm tall,` },
                 { need: true, html: `${num('age', a.age, 'min="16" max="90"')} years old,` },
-                `and ${S('sex', a.sex || 'male', [['male', 'male'], ['female', 'female']])}.`] },
+                L(`and ${S('sex', a.sex || 'male', [['male', 'male'], ['female', 'female']])}.`)] },
             { msg: 'A quick health check. Any yes gives you a gentler start.', html: `<div class="fit-q-list">
                 ${check('heart', 'A heart condition, or a doctor told me to limit activity', h.heart)}
                 ${check('chest_pain', 'Chest pain during activity or at rest', h.chest_pain)}
@@ -515,15 +518,15 @@ const Fitness = {
                 <div class="fit-q-list fit-q-cols">${[['band_tube', 'bands with handles'], ['band_loop', 'loop bands'], ['door_anchor', 'a door anchor'], ['dumbbell', 'dumbbells'], ['kettlebell', 'a kettlebell'], ['bench', 'a bench'], ['pullup_bar', 'a pull-up bar'], ['mat', 'a mat']]
                     .map(([k, l]) => check('eq_' + k, l, eq.has(k))).join('')}</div>` },
             { msg: 'When does training fit your day?', lines: [
-                `I can train ${S('days_per_week', a.days_per_week || 3, [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']])} days a week for
-                ${S('minutes', a.minutes || 25, [[15, '15'], [25, '20–30'], [45, '45'], [60, '60']])} minutes, around ${time('workout', t.workout || '18:00')}.`,
-                `I wake at ${time('wake', t.wake || '06:00')}`,
-                `and eat breakfast at ${time('breakfast', m.breakfast || '08:00')}, lunch at ${time('lunch', m.lunch || '13:00')},`,
-                `a snack at ${time('snack', m.snack || '17:00')} and dinner at ${time('dinner', m.dinner || '20:30')}.`] },
+                L(`I can train ${S('days_per_week', a.days_per_week || 3, [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']])} days a week for
+                ${S('minutes', a.minutes || 25, [[15, '15'], [25, '20–30'], [45, '45'], [60, '60']])} minutes, around ${time('workout', t.workout || '18:00')}.`),
+                L(`I wake at ${time('wake', t.wake || '06:00')}`),
+                L(`and eat breakfast at ${time('breakfast', m.breakfast || '08:00')}, lunch at ${time('lunch', m.lunch || '13:00')},`),
+                L(`a snack at ${time('snack', m.snack || '17:00')} and dinner at ${time('dinner', m.dinner || '20:30')}.`)] },
             { msg: 'Outside workouts, how active is your day?', html: `Most days I&rsquo;m ${S('daily_activity', a.daily_activity || 'sitting', [['sitting', 'mostly sitting'], ['some', 'on my feet some of the time'], ['most', 'on my feet most of the day']])}.` },
             { msg: 'Last one.', lines: [
-                `I eat ${S('diet', a.diet || 'nonveg', [['veg', 'vegetarian'], ['egg', 'vegetarian with eggs'], ['nonveg', 'non-vegetarian']])} food,`,
-                `${S('track_calories', a.track_calories ? '1' : '0', [['0', 'don&rsquo;t want'], ['1', 'want']])} to track calories,`,
+                L(`I eat ${S('diet', a.diet || 'nonveg', [['veg', 'vegetarian'], ['egg', 'vegetarian with eggs'], ['nonveg', 'non-vegetarian']])} food,`),
+                L(`${S('track_calories', a.track_calories ? '1' : '0', [['0', 'don&rsquo;t want'], ['1', 'want']])} to track calories,`),
                 { need: true, html: `and sleep about ${num('sleep_hours', a.sleep_hours || 7, 'step="0.5" min="3" max="12"')} hours.
                 <div class="fit-muted mt-1">Calorie logging is optional: protein and water do most of the work.</div>` }] },
         ];

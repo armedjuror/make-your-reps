@@ -343,7 +343,7 @@ const Resilient = {
     say(...lines) {
         const out = lines.filter(Boolean).map(l => {
             const o = typeof l === 'string' ? { html: l } : l;
-            return `<div class="convo-line"${o.msg ? ` data-msg="${this.esc(o.msg)}"` : ''}${o.need ? ' data-need' : ''}>${o.html}</div>`;
+            return `<div class="convo-line"${o.msg ? ` data-msg="${this.esc(o.msg)}"` : ''}${o.need ? ' data-need' : ''}${o.step ? ' data-step' : ''}>${o.html}</div>`;
         });
         return `<div class="conversational-form" data-rs-convo>${out.join('')}</div>`;
     },
@@ -369,7 +369,9 @@ const Resilient = {
                 const wasHidden = line.hidden;
                 line.hidden = !open && !revealAll;
                 if (wasHidden && !line.hidden) { line.classList.add('rs-new'); firstNew = firstNew || line; }
-                const passed = this._filled(line) || (!('need' in line.dataset) && line.dataset.touched === '1');
+                // step lines come with defaults, so they pass once you've been on them, not when filled
+                const passed = 'step' in line.dataset ? line.dataset.touched === '1'
+                    : this._filled(line) || (!('need' in line.dataset) && line.dataset.touched === '1');
                 if (!passed) open = false;
             });
             if (focusNew && firstNew) {
@@ -382,7 +384,11 @@ const Resilient = {
         if (!form.dataset.rsBound) {
             form.dataset.rsBound = '1';
             form.addEventListener('input', () => update(false));
-            form.addEventListener('change', () => update(false));
+            form.addEventListener('change', (e) => {
+                const line = e.target.closest('.convo-line');
+                if (line && 'step' in line.dataset) line.dataset.touched = '1';
+                update(false);
+            });
             form.addEventListener('focusin', (e) => {
                 const line = e.target.closest('.convo-line');
                 if (msgEl && line && line.dataset.msg) msgEl.innerHTML = line.dataset.msg;
