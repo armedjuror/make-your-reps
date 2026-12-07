@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard | Make Your Reps</title>
+    <!-- The browser/PWA edges take the theme's background (set below and by Theme.apply) -->
+    <meta name="theme-color" content="#040404">
     <script>
         // Apply the saved theme before first paint to avoid a flash.
         (function () {
@@ -13,7 +15,13 @@
             t = map[t] || t;
             if (ok.indexOf(t) < 0) t = '{{ user_detail.default_theme|default:"ink" }}';
             t = map[t] || t;
-            document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
+            t = ok.indexOf(t) < 0 ? 'ink' : t;
+            document.documentElement.setAttribute('data-theme', t);
+            // Each theme's --paper-bg-end (style.css), before the CSS is in
+            var edge = { ink: '#040404', terminal: '#050806', tech: '#040712', aurora: '#f4f3ff', sensei: '#ece5d6',
+                         coach: '#050505', garden: '#e2edd6', orbit: '#04030a', quest: '#bfe8ff' };
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', edge[t]);
         })();
     </script>
     <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
@@ -33,7 +41,6 @@
     <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
     <!-- PWA -->
     <link rel="manifest" href="{% static 'manifest.json' %}">
-    <meta name="theme-color" content="#98753f">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

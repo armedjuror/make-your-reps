@@ -52,7 +52,15 @@ const Theme = {
         document.documentElement.setAttribute('data-theme', t);
         try { localStorage.setItem(this.storageKey, t); } catch (e) { /* storage unavailable */ }
         this.syncPicker();
+        this.syncEdges();
         return t;
+    },
+
+    /** The browser bar and the PWA's top and bottom edges take the theme's background. */
+    syncEdges() {
+        const m = document.querySelector('meta[name="theme-color"]');
+        const c = getComputedStyle(document.documentElement).getPropertyValue('--paper-bg-end').trim();
+        if (m && c) m.setAttribute('content', c);
     },
 
     /** Apply a theme and save it to the user's account. */
