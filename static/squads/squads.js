@@ -123,16 +123,16 @@ const Squads = {
     },
 
     // ── mobile pager: Squads | Bookmarks ──
-    PAGE_MAX: 8,   // 5 x 2 grid; the last two cells are All squads and New squad
+    // The pages stack vertically (swipe up/down, or tap a label); each page is one
+    // row of tiles that scrolls sideways, faded at the edges that have more.
 
     renderPager() {
         const el = document.getElementById('dock-page-squads');
         if (!el) return;
-        const shown = this.boards.slice(0, this.PAGE_MAX);
-        const extra = this.boards.length - shown.length;
-        el.innerHTML = shown.map(b => this.tileHtml(b, false)).join('')
-            + `<button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads">${extra > 0 ? `+${extra}` : '<i class="fas fa-grip"></i>'}</button>`
+        el.innerHTML = this.boards.map(b => this.tileHtml(b, false)).join('')
+            + `<button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads" data-squads-entry><i class="fas fa-grip"></i></button>`
             + `<button class="squad-tile add" onclick="Squads.openCreate()" title="New squad" aria-label="New squad"><i class="fas fa-plus"></i></button>`;
+        this.syncFades(el);
         const alerting = this.boards.some(b => b.at_risk && b.pending_me);
         const pages = document.getElementById('dock-pages');
         if (!this._pagerPlaced && pages) {
@@ -159,45 +159,46 @@ const Squads = {
         pages.addEventListener('scroll', () => {
             clearTimeout(this._pagerT);
             this._pagerT = setTimeout(() => {
-                const page = Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
-                try { localStorage.setItem('mr_dock_page', String(page)); } catch (e) {}
+                try { localStorage.setItem('mr_dock_page', String(this.pageNow())); } catch (e) {}
                 this.syncPagerLabels();
             }, 80);
         }, { passive: true });
-        // Bookmarks page: 5 x 2 grid with a +N tile, no horizontal scroll inside a page
-        const bm = document.getElementById('dock-page-bookmarks');
-        if (bm) new MutationObserver(() => this.trimBookmarks(bm)).observe(bm, { childList: true });
+        pages.querySelectorAll('.dock-page').forEach(page => {
+            page.addEventListener('scroll', () => this.syncFades(page), { passive: true });
+            // Bookmarks are rendered by the reading list; refresh the fades when they change
+            new MutationObserver(() => this.syncFades(page)).observe(page, { childList: true });
+        });
+        window.addEventListener('resize', () => pages.querySelectorAll('.dock-page').forEach(p => this.syncFades(p)));
     },
 
-    trimBookmarks(bm) {
-        if (this._trimming) return;
-        this._trimming = true;
-        const tiles = [...bm.querySelectorAll('.reading-list-item')];
-        if (tiles.length > this.PAGE_MAX) {
-            tiles.slice(this.PAGE_MAX).forEach(t => t.remove());
-            bm.querySelector('.reading-list-add-btn')?.remove();
-            const more = document.createElement('button');
-            more.className = 'reading-list-add-btn';
-            more.textContent = `+${tiles.length - this.PAGE_MAX}`;
-            more.onclick = () => switchPane('reading-list');
-            bm.appendChild(more);
-        }
-        this._trimming = false;
+    /** Fade the left/right edge only while there is more to scroll to on that side. */
+    syncFades(page) {
+        requestAnimationFrame(() => {
+            const max = page.scrollWidth - page.clientWidth;
+            page.classList.toggle('fade-l', page.scrollLeft > 2);
+            page.classList.toggle('fade-r', max - page.scrollLeft > 2);
+        });
+    },
+
+    pageNow() {
+        const pages = document.getElementById('dock-pages');
+        return pages ? Math.round(pages.scrollTop / Math.max(1, pages.clientHeight)) : 0;
     },
 
     goPage(n, instant) {
         const pages = document.getElementById('dock-pages');
         if (!pages) return;
-        pages.scrollTo({ left: n * pages.clientWidth, behavior: instant ? 'auto' : 'smooth' });
+        pages.scrollTo({ top: n * pages.clientHeight, behavior: instant ? 'auto' : 'smooth' });
         setTimeout(() => this.syncPagerLabels(), instant ? 0 : 350);
     },
 
     syncPagerLabels() {
-        const pages = document.getElementById('dock-pages');
-        if (!pages) return;
-        const page = Math.round(pages.scrollLeft / Math.max(1, pages.clientWidth));
-        document.querySelectorAll('.dock-pager-labels button').forEach(b =>
-            b.classList.toggle('on', parseInt(b.dataset.page, 10) === page));
+        const page = this.pageNow();
+        document.querySelectorAll('.dock-pager-labels button').forEach(b => {
+            const on = parseInt(b.dataset.page, 10) === page;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', on);
+        });
         const dot = document.querySelector('.dock-pager-labels button[data-page="0"] .label-dot');
         if (dot) dot.hidden = !(this._alerting && page === 1);
     },

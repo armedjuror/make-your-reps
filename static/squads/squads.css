@@ -98,14 +98,32 @@
     .dock-pager-labels button { background: none; border: 0; padding: 0; color: var(--ink-gray); font-weight: 700; position: relative; }
     .dock-pager-labels button.on { color: var(--ink-brown); }
     .dock-pager-labels .label-dot { position: absolute; top: -2px; right: -8px; width: 6px; height: 6px; border-radius: 50%; background: #e0524a; }
-    .dock-pages { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+    /* Pages stack vertically (swipe up/down or tap a label); each page is one row that scrolls sideways */
+    .dock-pages { height: 72px; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory; scrollbar-width: none; }
     .dock-pages::-webkit-scrollbar { display: none; }
-    .dock-page { flex: 0 0 100%; scroll-snap-align: start; display: grid; grid-template-columns: repeat(5, 48px); grid-auto-rows: 48px; gap: 10px; justify-content: center; padding: 6px 0 8px; }
+    .dock-pages .dock-page {
+        height: 72px; scroll-snap-align: start; scroll-snap-stop: always;
+        display: flex; flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 10px;
+        overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+    }
+    .dock-pages .dock-page::-webkit-scrollbar { display: none; }
+    .dock-pages .dock-page > * { flex: 0 0 48px; }
+    /* Centred when it fits, scrollable from the first tile when it doesn't */
+    .dock-pages .dock-page > :first-child { margin-left: auto; }
+    .dock-pages .dock-page > :last-child { margin-right: auto; }
     .dock-page .reading-list-item, .dock-page .reading-list-add-btn { width: 48px; height: 48px; padding: 0; }
+    /* Fade the side that has more to scroll to */
+    .dock-page.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
+    .dock-page.fade-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px); mask-image: linear-gradient(to left, transparent, #000 32px); }
+    .dock-page.fade-l.fade-r {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+        mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+    }
+    .dock-pager-labels button:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 3px; border-radius: 2px; }
     .dock-pages.peek { animation: sq-peek 1.2s ease 0.4s 1; }
     .today-head { padding-top: 22px; }
 }
-@keyframes sq-peek { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(-36px); } }
+@keyframes sq-peek { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-18px); } }
 
 /* ── Slide-over ── */
 .sq-slideover-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 1040; opacity: 0; pointer-events: none; transition: opacity .2s; }
