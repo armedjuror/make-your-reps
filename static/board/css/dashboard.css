@@ -3079,3 +3079,18 @@ html:not([data-theme="ink"]):not([data-theme="dark"]) .timeline-chip { border-ra
 [data-theme="quest"] #greeting-text::before { content: "▶ "; color: #e4372c; text-shadow: none; }
 [data-theme="quest"] .timeline-now-line { height: 4px; background: repeating-linear-gradient(90deg, #1a1a2e 0 8px, transparent 8px 14px); }
 [data-theme="quest"] .copyright { border: 3px solid #1a1a2e; box-shadow: 3px 3px 0 #1a1a2e; border-radius: 6px; color: #1a1a2e; }
+
+/* Settings > Integrations: a calendar account folds to one line with a summary */
+.cal-account-toggle {
+    display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+    padding: 4px 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.cal-account-text { display: flex; flex-direction: column; min-width: 0; }
+.cal-account-text strong { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-account-text small { font-size: .75rem; color: var(--ink-gray); }
+.cal-account-chev { font-size: .7rem; color: var(--ink-gray); transition: transform .15s; margin-left: 2px; }
+.cal-account-toggle:hover .cal-account-chev { color: var(--ink-brown); }
+.cal-account-toggle[aria-expanded="true"] .cal-account-chev { transform: rotate(180deg); }
+.cal-account-toggle:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 3px; border-radius: var(--radius-sm); }
+.cal-list { margin-top: 14px; }
+.cal-list[hidden] { display: none; }

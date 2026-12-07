@@ -152,6 +152,25 @@ window.GoogleCalendar = {
         await this.load();
     },
 
+    // Accounts whose calendar list is open; kept across re-renders (each toggle reloads the list)
+    _open: new Set(),
+
+    _esc(v) {
+        const d = document.createElement('div');
+        d.textContent = v == null ? '' : String(v);
+        return d.innerHTML;
+    },
+
+    toggleList(id) {
+        const key = String(id);
+        if (this._open.has(key)) this._open.delete(key); else this._open.add(key);
+        const btn = document.querySelector(`[data-cal-action="toggle-list"][data-cal-id="${key}"]`);
+        const list = document.getElementById(`cal-list-${key}`);
+        const open = this._open.has(key);
+        if (btn) btn.setAttribute('aria-expanded', open);
+        if (list) list.hidden = !open;
+    },
+
     _render(accounts) {
         const container = document.getElementById('calendar-accounts-list');
         if (!container) return;
@@ -159,15 +178,26 @@ window.GoogleCalendar = {
             container.innerHTML = '<p class="text-brown small">No Google accounts connected yet.</p>';
             return;
         }
-        container.innerHTML = accounts.map(account => `
-            <div class="settings-card mb-3">
-                <div class="d-flex align-items-center justify-content-between mb-3">
-                    <div>
-                        <i class="fab fa-google me-2" style="color:var(--ink-brown)"></i>
-                        <strong style="font-size:0.9rem">${account.google_email}</strong>
-                    </div>
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-paper btn-sm" data-cal-action="refresh" data-cal-id="${account.id}" title="Refresh calendar list">
+        const esc = (v) => this._esc(v);
+        container.innerHTML = accounts.map(account => {
+            const cals = account.calendars || [];
+            const shown = cals.filter(c => c.is_enabled).length;
+            const pushing = cals.filter(c => c.sync_habits || c.sync_tasks).length;
+            const open = this._open.has(String(account.id));
+            const summary = `${shown} of ${cals.length} calendar${cals.length === 1 ? '' : 's'} in your timeline`
+                + (pushing ? ` &middot; ${pushing} getting reminders` : '');
+            return `
+            <div class="settings-card mb-3 cal-account">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <button type="button" class="cal-account-toggle" data-cal-action="toggle-list" data-cal-id="${account.id}"
+                        aria-expanded="${open}" aria-controls="cal-list-${account.id}">
+                        <i class="fab fa-google" style="color:var(--ink-brown)"></i>
+                        <span class="cal-account-text"><strong>${esc(account.google_email)}</strong>
+                            <small>${summary}</small></span>
+                        <i class="fas fa-chevron-down cal-account-chev" aria-hidden="true"></i>
+                    </button>
+                    <div class="d-flex gap-2 flex-shrink-0">
+                        <button class="btn btn-paper btn-sm" data-cal-action="refresh" data-cal-id="${account.id}" title="Refresh calendar list" aria-label="Refresh calendar list">
                             <i class="fas fa-sync-alt"></i>
                         </button>
                         <button class="btn btn-paper btn-sm" data-cal-action="disconnect" data-cal-id="${account.id}">
@@ -175,11 +205,12 @@ window.GoogleCalendar = {
                         </button>
                     </div>
                 </div>
-                ${account.calendars.map(cal => `
+                <div class="cal-list" id="cal-list-${account.id}" ${open ? '' : 'hidden'}>
+                ${cals.map(cal => `
                     <div class="d-flex align-items-start gap-3 mb-3 pb-3" style="border-bottom:1px solid rgba(152,117,63,0.1)">
-                        <span style="width:12px;height:12px;border-radius:50%;background:${cal.color || '#98753f'};flex-shrink:0;margin-top:3px"></span>
+                        <span style="width:12px;height:12px;border-radius:50%;background:${esc(cal.color || '#98753f')};flex-shrink:0;margin-top:3px"></span>
                         <div style="flex:1;min-width:0">
-                            <div style="font-size:0.88rem;font-weight:600;color:var(--ink-brown)">${cal.name}</div>
+                            <div style="font-size:0.88rem;font-weight:600;color:var(--ink-brown)">${esc(cal.name)}</div>
                             <div class="d-flex flex-wrap gap-3 mt-2">
                                 <label class="d-flex align-items-center gap-2" style="font-size:0.8rem;cursor:pointer">
                                     <input type="checkbox" ${cal.is_enabled ? 'checked' : ''}
@@ -200,8 +231,9 @@ window.GoogleCalendar = {
                         </div>
                     </div>
                 `).join('')}
-            </div>
-        `).join('');
+                </div>
+            </div>`;
+        }).join('');
     },
 };
 
@@ -231,6 +263,7 @@ window.GoogleCalendar = {
             const id = btn.dataset.calId;
             if (action === 'disconnect') window.GoogleCalendar.disconnect(id);
             if (action === 'refresh') window.GoogleCalendar.refresh(id);
+            if (action === 'toggle-list') window.GoogleCalendar.toggleList(id);
         });
         accountsList.addEventListener('change', e => {
             const input = e.target.closest('[data-cal-toggle]');
