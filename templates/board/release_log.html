@@ -5,6 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Release Log | {{ title | title }}</title>
+    <script>
+        (function () {
+            var ok = ['ink','terminal','tech','aurora','sensei','coach','garden','orbit','quest'], t = null;
+            try { t = localStorage.getItem('mr_theme'); } catch (e) {}
+            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' };
+            t = map[t] || t;
+            document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
+        })();
+    </script>
     <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -17,10 +26,11 @@
             max-width: 800px;
             margin: 0 auto;
             padding: 40px 20px 80px;
-            color: rgba(152, 117, 63, 1);
+            color: var(--ink-black);
             line-height: 1.6;
         }
         .release-content h1 {
+            color: var(--ink-brown);
             text-align: center;
             margin-bottom: 10px;
             margin-top: 70px;
@@ -46,24 +56,24 @@
             font-family: 'Montserrat', sans-serif;
         }
         .release-table thead th {
-            border-bottom: 2px solid rgba(152, 117, 63, 0.5);
+            border-bottom: 2px solid rgba(var(--accent-rgb), 0.5);
             padding: 12px 16px;
             text-align: left;
             font-weight: 600;
             font-size: 0.85rem;
             text-transform: uppercase;
             letter-spacing: 0.05em;
-            color: rgba(152, 117, 63, 0.8);
+            color: rgba(var(--accent-rgb), 0.8);
         }
         .release-table tbody tr {
-            border-bottom: 1px solid rgba(152, 117, 63, 0.15);
+            border-bottom: 1px solid rgba(var(--accent-rgb), 0.15);
             transition: background 0.15s;
         }
         .release-table tbody tr:last-child {
             border-bottom: none;
         }
         .release-table tbody tr:hover {
-            background: rgba(152, 117, 63, 0.06);
+            background: rgba(var(--accent-rgb), 0.06);
         }
         .release-table td {
             padding: 14px 16px;
@@ -86,7 +96,7 @@
         }
         .type-major   { background: rgba(239, 68,  68,  0.15); color: #c0392b; border: 1px solid rgba(239,68,68,0.3); }
         .type-minor   { background: rgba(16,  185, 129, 0.15); color: #10b981; border: 1px solid rgba(16,185,129,0.3); }
-        .type-patch   { background: rgba(152, 117, 63,  0.15); color: rgba(152,117,63,1); border: 1px solid rgba(152,117,63,0.3); }
+        .type-patch   { background: rgba(var(--accent-rgb), 0.15); color: var(--ink-brown); border: 1px solid rgba(var(--accent-rgb), 0.3); }
         .type-hotfix  { background: rgba(245, 158, 11,  0.15); color: #d97706; border: 1px solid rgba(245,158,11,0.3); }
         .release-date {
             font-size: 0.85rem;
@@ -123,9 +133,10 @@
                 padding: 4px 0;
             }
         }
+        .release-content a { color: var(--ink-brown); }
     </style>
 </head>
-<body data-theme="dark" data-font="Jetbrains Mono" data-clock="12h">
+<body data-font="Jetbrains Mono" data-clock="12h">
     <a href="{% url 'index' %}" class="btn btn-paper btn-primary back-btn">
         <i class="fas fa-arrow-left"></i> Back to Home
     </a>

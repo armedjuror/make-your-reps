@@ -6,6 +6,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Privacy Policy | {{ title | title }}</title>
+    <script>
+        (function () {
+            var ok = ['ink','terminal','tech','aurora','sensei','coach','garden','orbit','quest'], t = null;
+            try { t = localStorage.getItem('mr_theme'); } catch (e) {}
+            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' };
+            t = map[t] || t;
+            document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
+        })();
+    </script>
     <link rel="icon" type="image/x-icon" href="{% static 'images/logo.png' %}">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -19,17 +28,18 @@
             max-width: 800px;
             margin: 0 auto;
             padding: 40px 20px;
-            color: rgba(152, 117, 63, 1);
+            color: var(--ink-black);
             line-height: 1.6;
         }
         .privacy-content h2 {
-            color: rgba(152, 117, 63, 1);
+            color: var(--ink-brown);
             margin-top: 30px;
             margin-bottom: 15px;
             font-family: 'Montserrat', sans-serif;
             font-weight: 600;
         }
         .privacy-content h1 {
+            color: var(--ink-brown);
             text-align: center;
             margin-bottom: 30px;
             margin-top: 70px;
@@ -60,15 +70,16 @@
             opacity: 0.8;
         }
         .highlight-box {
-            background: rgba(152, 117, 63, 0.1);
-            border-left: 4px solid rgba(152, 117, 63, 1);
+            background: rgba(var(--accent-rgb), 0.1);
+            border-left: 4px solid var(--ink-brown);
             padding: 20px;
             margin: 20px 0;
             border-radius: 0 8px 8px 0;
         }
+        .privacy-content a { color: var(--ink-brown); }
     </style>
 </head>
-<body data-theme="dark" data-font="Jetbrains Mono" data-clock="12h">
+<body data-font="Jetbrains Mono" data-clock="12h">
     <a href="{% url 'index' %}" class="btn btn-paper btn-primary back-btn">
         <i class="fas fa-arrow-left"></i> Back to Home
     </a>
@@ -175,10 +186,10 @@
         <h2>11. Contact</h2>
         <div class="highlight-box">
             <p><strong>Ajwad Juman</strong>, Make Your Reps, Bengaluru, India<br>
-            <strong>Email:</strong> <a href="mailto:armedjuror@gmail.com" style="color: rgba(152, 117, 63, 1);">armedjuror@gmail.com</a></p>
+            <strong>Email:</strong> <a href="mailto:armedjuror@gmail.com" style="color: var(--ink-brown);">armedjuror@gmail.com</a></p>
         </div>
 
-        <hr style="margin: 40px 0; border-color: rgba(152, 117, 63, 0.3);">
+        <hr style="margin: 40px 0; border-color: rgba(var(--accent-rgb), 0.3);">
 
     </div>
 
