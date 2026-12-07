@@ -103,7 +103,7 @@
     .dock-pages::-webkit-scrollbar { display: none; }
     .dock-pages .dock-page {
         height: 72px; scroll-snap-align: start; scroll-snap-stop: always;
-        display: flex; flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 10px;
+        position: static; display: flex; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; align-items: center; gap: 10px; padding: 0 10px;
         overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
     }
     .dock-pages .dock-page::-webkit-scrollbar { display: none; }
