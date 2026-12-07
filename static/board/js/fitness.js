@@ -679,3 +679,6 @@ const FitnessTimeline = {
         return `<div class="timeline-actions">${prog}${html}</div>`;
     },
 };
+
+// Timeline buttons (pre-workout snack, water, meals, walk, weigh-in) work before the Fitness tab is ever opened
+Fitness.bind();
