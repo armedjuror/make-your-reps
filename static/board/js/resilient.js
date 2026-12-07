@@ -217,6 +217,14 @@ const Resilient = {
     },
 
     _blockActions(event) {
+        const html = this._blockButtons(event);
+        if (!event.habit) return html;
+        // A block linked to a habit says so: Done ticks the habit too
+        const chip = `<span class="rs-habit-chip" title="Marking this done also ticks the habit"><i class="fas fa-link me-1"></i>${this.esc(event.habit)}</span>`;
+        return html ? html.replace('<div class="timeline-actions">', `<div class="timeline-actions">${chip}`) : `<div class="timeline-actions">${chip}</div>`;
+    },
+
+    _blockButtons(event) {
         const st = event.status;
         const entry = event.reference && event.reference.id;
         if (st === 'dropped') return '<div class="timeline-actions"><span class="badge-skipped">Dropped</span></div>';
@@ -747,12 +755,22 @@ const Resilient = {
             const host = document.getElementById('rs-habit-sections') || modal.querySelector('.modal-body');
             host.appendChild(box);
         }
-        const [hres, sres, mres] = await Promise.all([
+        const [hres, sres, mres, wres, ores] = await Promise.all([
             apiClient.get(`board/api/habits/${habit.id}/`, { silent: true }),
             apiClient.get(`board/api/habits/${habit.id}/steps/`, { silent: true }),
             apiClient.get('board/api/metrics/', { silent: true }),
+            apiClient.get('board/api/routine_entries/?type=workday', { silent: true }),
+            apiClient.get('board/api/routine_entries/?type=holiday', { silent: true }),
         ]);
-        const h = hres.status === 'success' ? hres.data : {};
+        // Routine blocks this habit can ride on: marking one done logs the habit
+        const blocks = (r, rtype) => {
+            const list = r.status === 'success' ? r.data : [];
+            const mine = ((h.routine_links || {})[rtype] || {}).id;
+            return P(`link_${rtype}`, mine || '', [['', 'no block'], ...list.map(b => [b.id,
+                `${this.esc(String(b.time).slice(0, 5))} ${this.esc(b.title)}${b.habit_name && b.id !== mine ? ` (logs ${this.esc(b.habit_name)})` : ''}`])]);
+        };
+        // The habit detail comes back as the bare object (its own 'status' is active / paused)
+        const h = hres && hres.id ? hres : (hres.status === 'success' && hres.data ? hres.data : {});
         const steps = sres.status === 'success' ? sres.data.steps : [];
         const metrics = mres.status === 'success' ? mres.data : [];
         const freq = (h.frequency && h.frequency.length) ? h.frequency : [0, 1, 2, 3, 4, 5, 6];
@@ -770,6 +788,9 @@ const Resilient = {
                 `Remind me at <input type="time" class="form-input" data-hopt="notify_at" value="${this.esc((h.notify_at || '').slice(0, 5))}"> ${this.hint('(empty for none)')}`,
                 `on every <span class="freq-days">${days.map((d, i) => `<button type="button" class="freq-day-btn ${freq.includes(i) ? 'active' : ''}" data-hday="${i}">${d}</button>`).join('')}</span>`,
                 `and log it in ${P('metric', h.metric ?? '', [['', 'no tracker'], ...metrics.map(m => [m.id, this.esc(m.name)])])}.`,
+            ) + `<div class="rs-habit-or">or tie it to your routine</div>` + this.say(
+                `Tick it when I mark ${blocks(wres, 'workday')} done on workdays`,
+                `and ${blocks(ores, 'holiday')} on holidays. ${this.hint('No reminder needed then: the block is your cue.')}`,
             )) +
             section('On hard days:', this.say(
                 `On Light days this habit is ${P('on_light', h.on_light || 'required', [['required', 'still required'], ['excused', 'excused']])}`,
@@ -837,6 +858,12 @@ const Resilient = {
         if (key === 'is_private' || key === 'private_reminder') value = value === 'true';
         if (key === 'metric') value = value ? Number(value) : null;
         if (key === 'notify_at') value = value || null;
+        if (key.startsWith('link_')) {
+            const rtype = key.slice(5);
+            const r = await this._call('put', `board/api/habits/${id}/routine_links/`, { [rtype]: value ? Number(value) : null });
+            if (r.status === 'success') { this.habitMessage(value ? 'Linked: marking that block done ticks this habit.' : 'Unlinked.'); this.renderHabitOptions(); }
+            return;
+        }
         const res = await this._call('patch', `board/api/habits/${id}/`, { [key]: value });
         if (res.status === 'success') {
             this.habitMessage('Saved.');

@@ -40,11 +40,21 @@ const Integrations = {
         if (a.status === 'success') { this.ai = a.data; this.renderAI(); }
     },
 
+    /** The line next to a folded card's title: what it's connected to, at a glance. */
+    foldStatus(id, text, on) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = text;
+        el.classList.toggle('on', !!on);
+    },
+
     // ── Strava ───────────────────────────────────────────
     renderStrava() {
         const box = document.getElementById('strava-body');
         if (!box) return;
         const d = this.strava || {};
+        this.foldStatus('fold-strava', !d.configured ? 'Not available' : d.connected ? `Connected as ${d.athlete || 'you'}`
+            : d.limited ? 'Beta full' : 'Not connected', d.connected);
         if (!d.configured) {
             box.innerHTML = '<p class="text-brown small mb-0">Strava isn’t set up on this server yet.</p>';
             return;
@@ -121,6 +131,11 @@ const Integrations = {
         const box = document.getElementById('ai-body');
         const log = document.getElementById('ai-changes');
         const d = this.ai || {};
+        const apps = (d.apps || []).length;
+        this.foldStatus('fold-ai', apps ? `${apps} app${apps === 1 ? '' : 's'} connected` : 'Not connected', apps);
+        const changes = d.changes || [];
+        const undoable = changes.filter(c => c.can_undo).length;
+        this.foldStatus('fold-ai-changes', changes.length ? `${changes.length} change${changes.length === 1 ? '' : 's'}${undoable ? ` · ${undoable} can be undone` : ''}` : 'None yet', false);
         if (box) {
             const card = (key, icon, title, text) => `
                 <div class="ai-card">

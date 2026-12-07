@@ -351,6 +351,8 @@ class RoutineEntry(models.Model):
     tier = models.CharField(max_length=10, choices=Tier.choices, default=Tier.ANCHOR)
     fixed_time = models.BooleanField(default=False)  # True: running late never shifts it
     duration_min = models.PositiveSmallIntegerField(null=True, blank=True)  # null: ends at next block
+    # Marking this block done also logs the habit (one block per routine type per habit)
+    habit = models.ForeignKey('Habit', null=True, blank=True, on_delete=models.SET_NULL, related_name='routine_blocks')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

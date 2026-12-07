@@ -858,8 +858,8 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                     </div>
                     <!-- Integrations -->
                     <div class="tab-pane fade" id="sp-integrations">
-                        <div class="settings-card">
-                            <h6 class="settings-card-title"><i class="fab fa-google me-2"></i>Google Calendar</h6>
+                        <details class="settings-card settings-fold">
+                            <summary class="settings-card-title"><i class="fab fa-google me-2"></i>Google Calendar<span class="fold-status" id="fold-gcal" aria-live="polite"></span></summary>
                             <p class="text-brown small mb-3">
                                 Connect your Google Calendar to see events in your timeline, get a Join button for meetings, and push habit reminders and task deadlines to your calendar.
                             </p>
@@ -867,20 +867,20 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                                 <i class="fab fa-google me-1"></i> Connect a Google Account
                             </button>
                             <div id="calendar-accounts-list"></div>
-                        </div>
-                        <div class="settings-card mt-4">
-                            <h6 class="settings-card-title"><i class="fab fa-strava me-2"></i>Strava</h6>
+                        </details>
+                        <details class="settings-card settings-fold mt-3">
+                            <summary class="settings-card-title"><i class="fab fa-strava me-2"></i>Strava<span class="fold-status" id="fold-strava" aria-live="polite"></span></summary>
                             <p class="text-brown small mb-3">Strava activities tick the matching habit, and finished workouts can be saved to Strava.</p>
                             <div id="strava-body"><div class="notebook-spinner"></div></div>
-                        </div>
-                        <div class="settings-card mt-4">
-                            <h6 class="settings-card-title"><i class="fas fa-robot me-2"></i>AI apps (MCP)</h6>
+                        </details>
+                        <details class="settings-card settings-fold mt-3">
+                            <summary class="settings-card-title"><i class="fas fa-robot me-2"></i>AI apps (MCP)<span class="fold-status" id="fold-ai" aria-live="polite"></span></summary>
                             <div id="ai-body"><div class="notebook-spinner"></div></div>
-                        </div>
-                        <div class="settings-card mt-4">
-                            <h6 class="settings-card-title"><i class="fas fa-clock-rotate-left me-2"></i>AI changes</h6>
+                        </details>
+                        <details class="settings-card settings-fold mt-3">
+                            <summary class="settings-card-title"><i class="fas fa-clock-rotate-left me-2"></i>AI changes<span class="fold-status" id="fold-ai-changes" aria-live="polite"></span></summary>
                             <div id="ai-changes"></div>
-                        </div>
+                        </details>
                     </div>
                     <!-- Data -->
                     <div class="tab-pane fade" id="sp-data">

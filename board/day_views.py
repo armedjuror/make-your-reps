@@ -221,6 +221,15 @@ class DayPlanDetailView(APIView):
         return ok(day_payload(resolve_day(user_id, target, detail=detail)))
 
 
+def _sync_linked_habit(entry, day, user_id, done):
+    """A block linked to a habit logs it when done, and takes it back when undone."""
+    habit = entry.habit
+    if not habit or habit.status != HabitStatus.ACTIVE.value or day < habit.created_at.date():
+        return
+    from board.views import set_habit_done
+    set_habit_done(habit, day, done, user_id)
+
+
 class BlockLogView(APIView):
     """PUT marks a routine block done or skipped; DELETE undoes it. Open until the date closes."""
 
@@ -245,11 +254,14 @@ class BlockLogView(APIView):
         if status not in ('done', 'skipped'):
             return fail('status must be done or skipped')
         reason = str(request.data.get('reason', ''))[:120]
+        was_done = BlockLog.objects.filter(user_id=user_id, date=target, entry=entry, status='done').exists()
         BlockLog.objects.update_or_create(
             user_id=user_id, date=target, entry=entry,
             defaults={'title': entry.title, 'scheduled_time': entry.time, 'tier': entry.tier,
                       'status': status, 'reason': reason if status == 'skipped' else ''},
         )
+        if status == 'done' or was_done:        # skipping never unticks a habit you logged yourself
+            _sync_linked_habit(entry, target, user_id, status == 'done')
         refresh_streak(user_id)
         return ok(day_payload(resolve_day(user_id, target)))
 
@@ -258,7 +270,11 @@ class BlockLogView(APIView):
         target = parse_date(date)
         if not target or target != logical_today(user_id):
             return fail('Only today can be changed', http.HTTP_409_CONFLICT)
-        BlockLog.objects.filter(user_id=user_id, date=target, entry_id=entry_id).delete()
+        log = BlockLog.objects.filter(user_id=user_id, date=target, entry_id=entry_id).first()
+        if log:
+            if log.status == 'done' and log.entry_id:
+                _sync_linked_habit(log.entry, target, user_id, False)
+            log.delete()
         refresh_streak(user_id)
         return ok(day_payload(resolve_day(user_id, target)))
 

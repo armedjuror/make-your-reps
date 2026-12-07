@@ -125,12 +125,16 @@ def snapshot(client, ids):
 
 # Keys this branch adds to responses. Parity is checked on everything else.
 ADDED_KEYS = {'squad', 'board', 'completion_mode', 'assignee', 'completed_by',   # tasks, habits
-              'source', 'logged_at', 'late'}                                       # habit logs
+              'source', 'logged_at', 'late',                                        # habit logs
+              'routine_links', 'habit_name', 'month'}                               # habit links, month view
+# Added keys whose name an older key also uses ('habit' is a habit's own name): dropped when empty
+ADDED_IF_EMPTY = {'habit'}
 
 
 def strip_added(obj):
     if isinstance(obj, dict):
-        return {k: strip_added(v) for k, v in obj.items() if k not in ADDED_KEYS}
+        return {k: strip_added(v) for k, v in obj.items()
+                if k not in ADDED_KEYS and not (k in ADDED_IF_EMPTY and v is None)}
     if isinstance(obj, list):
         return [strip_added(v) for v in obj]
     return obj

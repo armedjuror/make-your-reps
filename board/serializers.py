@@ -117,10 +117,18 @@ class HabitSerializer(serializers.ModelSerializer):
         fields = ['id', 'habit', 'detail', 'identity', 'frequency',
                   'notify_at', 'status', 'created_at', 'stats', 'remark',
                   'on_light', 'on_disrupted', 'metric', 'current_stage', 'complete_when',
-                  'is_private', 'private_reminder', 'step_count', 'squad']
+                  'is_private', 'private_reminder', 'step_count', 'squad', 'routine_links']
         read_only_fields = ['created_at', 'user']
 
     squad = serializers.SerializerMethodField()
+    routine_links = serializers.SerializerMethodField()
+
+    def get_routine_links(self, obj):
+        """The routine block per routine type whose Done also logs this habit."""
+        out = {'workday': None, 'holiday': None}
+        for b in obj.routine_blocks.all():
+            out[b.routine_type] = {'id': b.id, 'title': b.title, 'time': b.time.strftime('%H:%M')}
+        return out
 
     def get_squad(self, obj):
         # A personal habit linked to a squad habit shows that squad's tag
@@ -338,10 +346,16 @@ class HabitSerializer(serializers.ModelSerializer):
 # ──────────────────────────────────────
 
 class RoutineEntrySerializer(serializers.ModelSerializer):
+    habit_name = serializers.SerializerMethodField()
+
     class Meta:
         model = RoutineEntry
         exclude = ('user',)
-        read_only_fields = ['created_at', 'updated_at']
+        read_only_fields = ['created_at', 'updated_at', 'habit']   # linked from the habit's settings
+
+    def get_habit_name(self, obj):
+        h = obj.habit
+        return h.habit if h and h.status == 'active' else None
 
 
 class ReadingListItemSerializer(serializers.ModelSerializer):

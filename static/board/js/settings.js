@@ -174,6 +174,14 @@ window.GoogleCalendar = {
     _render(accounts) {
         const container = document.getElementById('calendar-accounts-list');
         if (!container) return;
+        const status = document.getElementById('fold-gcal');
+        if (status) {
+            const shown = accounts.reduce((n, a) => n + (a.calendars || []).filter(c => c.is_enabled).length, 0);
+            status.textContent = accounts.length
+                ? `${accounts.length} account${accounts.length === 1 ? '' : 's'} · ${shown} calendar${shown === 1 ? '' : 's'} shown`
+                : 'Not connected';
+            status.classList.toggle('on', accounts.length > 0);
+        }
         if (!accounts.length) {
             container.innerHTML = '<p class="text-brown small">No Google accounts connected yet.</p>';
             return;

@@ -1395,19 +1395,19 @@
      "habits_due": 2,
      "journaled": true,
      "routine_done": 0,
-     "routine_due": 0,
+     "routine_due": 2,
      "sleep_logged": true,
      "todos_done": 1,
      "todos_due": 1,
      "trackers_done": 1,
-     "trackers_due": 2
+     "trackers_due": 3
     },
     "habit": 2.0,
     "journal": 1.0,
-    "routine": 3.0,
+    "routine": 0.0,
     "todo": 1.0,
-    "total": 7.5,
-    "tracker": 0.5
+    "total": 4.3,
+    "tracker": 0.3
    },
    "status": "success"
   },
@@ -1418,31 +1418,31 @@
    "data": [
     {
      "date": "2026-10-30",
-     "score": 7.0
+     "score": 2.5
     },
     {
      "date": "2026-10-31",
-     "score": 5.0
-    },
-    {
-     "date": "2026-11-01",
-     "score": 9.0
-    },
-    {
-     "date": "2026-11-02",
      "score": 4.0
     },
     {
+     "date": "2026-11-01",
+     "score": 8.0
+    },
+    {
+     "date": "2026-11-02",
+     "score": 0.0
+    },
+    {
      "date": "2026-11-03",
-     "score": 9.0
+     "score": 5.0
     },
     {
      "date": "2026-11-04",
-     "score": 7.0
+     "score": 2.5
     },
     {
      "date": "2026-11-05",
-     "score": 7.5
+     "score": 4.3
     }
    ],
    "status": "success"

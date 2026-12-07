@@ -9,7 +9,7 @@ from django.utils import timezone
 from board import metrics as mx
 from board.days import resolve_day
 from board.models import (
-    BlockLog, DayPlan, DaySummary, Habit, HabitLog, Metric, MetricEntry, RoutineEntry, Tier,
+    BlockLog, DailyData, DayPlan, DaySummary, Habit, HabitLog, Metric, MetricEntry, RoutineEntry, Tier,
     UserDetail,
 )
 from board.streaks import StreakContext, close_day, close_pending_days, compute_global_streak, habit_streaks
@@ -369,6 +369,33 @@ class DayApiTests(Base):
         closed = f'/board/api/day_plans/2026-11-04/blocks/{e.id}/'
         self.assertEqual(self.client.put(closed, {'status': 'done'}, content_type='application/json').status_code, 409)
 
+    def test_block_linked_to_a_habit_logs_it(self):
+        j = 'application/json'
+        work = self.entry('Read', 21, tier=Tier.ANCHOR)
+        off = self.entry('Read', 22, rtype='holiday')
+        theirs = self.entry('Read', 21, user=self.other)
+        h = self.habit(user=self.user, habit='Read a page', identity='x')
+        r = self.client.put(f'/board/api/habits/{h.id}/routine_links/', {'workday': work.id, 'holiday': off.id}, content_type=j).json()
+        self.assertEqual((r['data']['workday']['id'], r['data']['holiday']['id']), (work.id, off.id))
+        self.assertEqual(self.client.put(f'/board/api/habits/{h.id}/routine_links/', {'workday': theirs.id}, content_type=j).status_code, 404)
+        self.assertEqual(self.client.put(f'/board/api/habits/{h.id}/routine_links/', {'workday': off.id}, content_type=j).status_code, 404)
+        links = next(x for x in self.client.get('/board/api/habits/').json()['data'] if x['id'] == h.id)['routine_links']
+        self.assertEqual(links['workday']['title'], 'Read')
+
+        url = f'/board/api/day_plans/2026-11-05/blocks/{work.id}/'
+        self.client.put(url, {'status': 'done'}, content_type=j)
+        self.assertTrue(HabitLog.objects.get(habit=h, date=date(2026, 11, 5)).is_done)
+        self.client.delete(url)
+        self.assertFalse(HabitLog.objects.get(habit=h, date=date(2026, 11, 5)).is_done)
+        # Skipping never unticks a habit you logged yourself
+        HabitLog.objects.filter(habit=h).update(is_done=True)
+        self.client.put(url, {'status': 'skipped'}, content_type=j)
+        self.assertTrue(HabitLog.objects.get(habit=h, date=date(2026, 11, 5)).is_done)
+        # Unlink
+        self.client.put(f'/board/api/habits/{h.id}/routine_links/', {'workday': None}, content_type=j)
+        work.refresh_from_db()
+        self.assertIsNone(work.habit)
+
     def test_cannot_log_another_users_block(self):
         theirs = self.entry('Wake', 5, user=self.other)
         r = self.client.put(f'/board/api/day_plans/2026-11-05/blocks/{theirs.id}/', {'status': 'done'},
@@ -607,7 +634,7 @@ class StreakTests(Base):
             h = self.habit(user=self.user, habit=f'h{i}', identity='x', created_at=at(8, day=TODAY - timedelta(days=30)))
             for n in range(1, 20):
                 HabitLog.objects.create(habit=h, date=TODAY - timedelta(days=n), is_done=True)
-        with self.assertNumQueries(13):   # session + user + context + habits + logs; flat in the number of habits
+        with self.assertNumQueries(14):   # session + user + context + habits + logs; flat in the number of habits
             r = self.client.get('/board/api/habits/')
         self.assertEqual(len(r.json()['data']), 8)
         self.assertEqual(r.json()['data'][0]['stats']['streak'], 19)
@@ -899,18 +926,32 @@ class RoutineScoreTests(Base):
     def score(self):
         return self.client.get('/board/api/productivity_score/?date=2026-11-05').json()['data']
 
-    def test_routine_counts_done_over_due_and_leaves_skipped_out(self):
+    def test_routine_counts_done_over_the_days_blocks_and_leaves_skipped_out(self):
         self.routine()
         self.log(self.read, 'done')
         self.log(self.dsa, 'skipped')
-        # 10:00: Wake (5:00-7:00) missed, DSA skipped, Reading done, Office still running.
+        # Wake, Reading, Office, Games make the day (DSA skipped); Reading is done
         d = self.score()
-        self.assertEqual((d['breakdown']['routine_done'], d['breakdown']['routine_due']), (1, 2))
-        self.assertEqual(d['routine'], 1.5)
+        self.assertEqual((d['breakdown']['routine_done'], d['breakdown']['routine_due']), (1, 4))
 
-    def test_no_routine_due_gives_full_routine_points(self):
-        self.assertEqual(self.score()['routine'], 3.0)
-        self.assertEqual(self.score()['total'], 9.0)   # all but the journal (1)
+    def test_score_starts_at_zero_and_reaches_ten_only_when_the_day_is_done(self):
+        self.assertEqual(self.score()['total'], 0.0)        # nothing to do but the journal, not written
+        self.routine()
+        self.assertEqual(self.score()['total'], 0.0)        # free points for an empty day are gone
+        for e in (self.wake, self.dsa, self.read, self.office, self.game):
+            self.log(e, 'done')
+        self.assertEqual(self.score()['total'], 7.5)        # routine 3 of the 4 available
+        DailyData.objects.create(user=self.user, date=TODAY, journal='good day')
+        self.assertEqual(self.score()['total'], 10.0)
+
+    def test_skipped_workout_and_the_health_habit_stay_out_of_habits(self):
+        from board.models import HabitKind
+        from fitness.models import SessionStatus, WorkoutSession
+        self.habit(user=self.user, habit='Health', identity='x', kind=HabitKind.HEALTH, frequency=[])
+        self.habit(user=self.user, habit='Activity', identity='x', kind=HabitKind.ACTIVITY, frequency=[])
+        self.assertEqual(self.score()['breakdown']['habits_due'], 1)       # Activity only
+        WorkoutSession.objects.create(user=self.user, date=TODAY, status=SessionStatus.SKIPPED, started_at=NOW)
+        self.assertEqual(self.score()['breakdown']['habits_due'], 0)
 
     def test_trackers_count_logged_over_due_and_slips_earn_nothing(self):
         from board.metrics import ensure_slip_metric
@@ -920,10 +961,9 @@ class RoutineScoreTests(Base):
         slip = ensure_slip_metric(self.user.id)
         MetricEntry.objects.create(metric=slip, date=TODAY, at=NOW, value=1)
         d = self.score()
-        self.assertEqual((d['breakdown']['trackers_done'], d['breakdown']['trackers_due']), (0, 1))
-        self.assertEqual(d['tracker'], 0.0)
+        self.assertEqual((d['breakdown']['trackers_done'], d['breakdown']['trackers_due']), (0, 2))   # both are part of the day
         MetricEntry.objects.create(metric=walk, date=TODAY, at=NOW, value=2)
-        self.assertEqual(self.score()['tracker'], 1.0)
+        self.assertEqual(self.score()['breakdown']['trackers_done'], 1)
 
     def test_a_done_routine_block_keeps_the_activity_streak(self):
         self.routine()
@@ -937,9 +977,8 @@ class RoutineScoreTests(Base):
                                      remind_at=time(20))   # reminder not passed at 10:00
         Metric.objects.filter(user=self.user).update(created_at=NOW - timedelta(days=3))
         b = lambda: (self.score()['breakdown']['trackers_done'], self.score()['breakdown']['trackers_due'])
-        self.assertEqual(b(), (1, 1))                      # under the limit; walk not due yet
+        self.assertEqual(b(), (1, 2))                      # under the limit; walk not reached yet
         MetricEntry.objects.create(metric=tea, date=TODAY, at=NOW, value=3)
-        self.assertEqual(b(), (0, 1))                      # over the limit: point taken
+        self.assertEqual(b(), (0, 2))                      # over the limit: point taken
         MetricEntry.objects.create(metric=walk, date=TODAY, at=NOW, value=3)
         self.assertEqual(b(), (1, 2))                      # target reached: walk earns its share
-        self.assertEqual(self.score()['tracker'], 0.5)

@@ -234,3 +234,7 @@ select.form-input option { background: var(--surface-raised, var(--paper-bg)); c
     display: inline-flex; align-items: center; justify-content: center;
     font-size: .78rem; line-height: 1;
 }
+
+/* Habit settings: "or tie it to your routine" between the reminder and the routine-block lines */
+.rs-habit-or { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-gray); margin: 8px 0 2px; }
+.rs-habit-chip { font-size: .7rem; color: var(--ink-gray); margin-right: 6px; white-space: nowrap; }

@@ -150,7 +150,8 @@ def resolve_day(user, target_date, now=None, closing=False, detail=None):
     plan = plan_for(user_id, target_date)
     template, mode, source, is_default = resolved_plan(detail, plan, target_date)
 
-    entries = list(RoutineEntry.objects.filter(user_id=user_id, routine_type=template).order_by('time', 'id'))
+    entries = list(RoutineEntry.objects.filter(user_id=user_id, routine_type=template)
+                   .select_related('habit').order_by('time', 'id'))
     logs = list(BlockLog.objects.filter(user_id=user_id, date=target_date))
     log_by_entry = {l.entry_id: l for l in logs if l.entry_id}
     orphan_logs = [l for l in logs if not l.entry_id]
@@ -207,6 +208,7 @@ def resolve_day(user, target_date, now=None, closing=False, detail=None):
             'status': status,
             'reason': reason,
             'orphan': False,
+            'habit': e.habit.habit if e.habit and e.habit.status == 'active' else None,
         })
 
     # A deleted block's log stays and still counts for the day (tier snapshot).
@@ -280,6 +282,7 @@ def block_event(block, target_date):
         'tier': block['tier'],
         'status': block['status'],
         'reason': block['reason'],
+        'habit': block.get('habit'),          # marking it done also logs this habit
         'shifted_from': block['shifted_from'].strftime('%H:%M') if block['shifted_from'] else None,
         'created_at': ts,
         'updated_at': ts,

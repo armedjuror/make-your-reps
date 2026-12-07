@@ -673,6 +673,63 @@ class DailyDataViewSet(NoDestroyViewSet):
         return Response({'status': 'success', 'data': {'focus_minutes': obj.focus_minutes}, 'gamification': gamification_result})
 
 
+def set_habit_done(habit, day, done, user_id):
+    """Mark a habit done (or not) for a day: the log, points on today, and partner notes.
+    Shared by the habit grid and a linked routine block. Returns (log, gamification)."""
+    habit_log, _ = HabitLog.objects.get_or_create(habit_id=habit.id, date=day)
+    was_done = habit_log.is_done
+    habit_log.is_done = done
+    habit_log.save()
+
+    gamification_result = {}
+    if day == logical_today(user_id):
+        if not was_done and done:
+            update_daily_streak(user_id)
+            gamification_result = award_points(user_id, 'habit')
+        elif was_done and not done:
+            gamification_result = deduct_points(user_id, 'habit')
+    if was_done == done:
+        return habit_log, gamification_result
+
+    # Notify active accountability partners
+    active_partners = AccountabilityPartner.objects.filter(
+        habit=habit, status=AccountabilityPartnerStatus.ACTIVE,
+    ).select_related('partner', 'habit__user')
+    owner_name = habit.user.get_full_name() or habit.user.username
+    today = timezone.localdate()
+    for ap in active_partners:
+        if not ap.partner:
+            continue
+        if habit_log.is_done:
+            exists = TimelineEvent.objects.filter(
+                user=ap.partner,
+                event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
+                reference__model='AccountabilityPartner',
+                reference__id=ap.id,
+                reference__type='done',
+                timestamp__date=today,
+            ).exists()
+            if not exists:
+                TimelineEvent.objects.create(
+                    user=ap.partner,
+                    timestamp=timezone.now(),
+                    event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
+                    event=f"{owner_name} completed: {habit.habit}",
+                    reference={'model': 'AccountabilityPartner', 'id': ap.id, 'type': 'done'},
+                    action=None,
+                )
+        else:
+            TimelineEvent.objects.filter(
+                user=ap.partner,
+                event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
+                reference__model='AccountabilityPartner',
+                reference__id=ap.id,
+                reference__type='done',
+                timestamp__date=today,
+            ).delete()
+    return habit_log, gamification_result
+
+
 class HabitViewSet(AuthenticatedModelViewSet):
     serializer_class = HabitSerializer
 
@@ -730,6 +787,7 @@ class HabitViewSet(AuthenticatedModelViewSet):
             ),
             'habitlog_set',   # full history, one query, for the streak walk
             'steps',
+            'routine_blocks',
         ).order_by('notify_at', 'created_at')
         queryset = list(queryset)
         for h in queryset:
@@ -883,6 +941,35 @@ class HabitViewSet(AuthenticatedModelViewSet):
             'data': HabitLogSerializer(dataset, many=True).data
         })
 
+    @action(detail=True, methods=['put'], url_path='routine_links')
+    def routine_links(self, request, **kwargs):
+        """Link the habit to one routine block per routine type (workday / holiday), or unlink
+        with null. Marking that block done then logs the habit."""
+        user_id = request.session.get('user_id')
+        try:
+            habit = self.get_queryset().get(pk=int(kwargs['pk']))
+        except Habit.DoesNotExist:
+            return Response({'status': 'failed', 'error': 'Habit not found'}, status=status.HTTP_404_NOT_FOUND)
+        for rtype in ('workday', 'holiday'):
+            if rtype not in request.data:
+                continue
+            entry_id = request.data.get(rtype)
+            entry = None
+            if entry_id not in (None, ''):
+                entry = RoutineEntry.objects.filter(pk=entry_id, user_id=user_id, routine_type=rtype).first()
+                if entry is None:
+                    return Response({'status': 'failed', 'error': 'Routine block not found'},
+                                    status=status.HTTP_404_NOT_FOUND)
+            stale = RoutineEntry.objects.filter(habit=habit, routine_type=rtype)
+            if entry:
+                stale = stale.exclude(pk=entry.pk)
+            stale.update(habit=None)
+            if entry:
+                entry.habit = habit                 # a block logs one habit: this replaces any other
+                entry.save(update_fields=['habit'])
+        habit = Habit.objects.get(pk=habit.pk)
+        return Response({'status': 'success', 'data': self.get_serializer(habit).data['routine_links']})
+
     @action(detail=True, methods=['put'])
     def toggle(self, request, **kwargs):
         habit_id = int(kwargs['pk'])
@@ -909,57 +996,9 @@ class HabitViewSet(AuthenticatedModelViewSet):
             return Response({'status': 'failed', 'error': 'Invalid Date'},
                             status=status.HTTP_400_BAD_REQUEST)
 
-        habit_log, _ = HabitLog.objects.get_or_create(habit_id=habit_id, date=toggle_date)
-        was_done = habit_log.is_done
-        habit_log.is_done = not habit_log.is_done
-        habit_log.save()
-
-        # Gamification
         user_id = request.session.get('user_id')
-        gamification_result = {}
-        if parsed_date == logical_today(user_id):
-            if not was_done and habit_log.is_done:
-                update_daily_streak(user_id)
-                gamification_result = award_points(user_id, 'habit')
-            elif was_done and not habit_log.is_done:
-                gamification_result = deduct_points(user_id, 'habit')
-
-        # Notify active accountability partners
-        active_partners = AccountabilityPartner.objects.filter(
-            habit=habit, status=AccountabilityPartnerStatus.ACTIVE,
-        ).select_related('partner', 'habit__user')
-        owner_name = habit.user.get_full_name() or habit.user.username
-        today = timezone.localdate()
-        for ap in active_partners:
-            if not ap.partner:
-                continue
-            if habit_log.is_done:
-                exists = TimelineEvent.objects.filter(
-                    user=ap.partner,
-                    event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
-                    reference__model='AccountabilityPartner',
-                    reference__id=ap.id,
-                    reference__type='done',
-                    timestamp__date=today,
-                ).exists()
-                if not exists:
-                    TimelineEvent.objects.create(
-                        user=ap.partner,
-                        timestamp=timezone.now(),
-                        event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
-                        event=f"{owner_name} completed: {habit.habit}",
-                        reference={'model': 'AccountabilityPartner', 'id': ap.id, 'type': 'done'},
-                        action=None,
-                    )
-            else:
-                TimelineEvent.objects.filter(
-                    user=ap.partner,
-                    event_type=TimelineEventType.ACCOUNTABILITY_HABIT,
-                    reference__model='AccountabilityPartner',
-                    reference__id=ap.id,
-                    reference__type='done',
-                    timestamp__date=today,
-                ).delete()
+        was_done = HabitLog.objects.filter(habit_id=habit_id, date=parsed_date, is_done=True).exists()
+        habit_log, gamification_result = set_habit_done(habit, parsed_date, not was_done, user_id)
 
         return Response({
             'status': 'success',
@@ -1948,58 +1987,59 @@ class FeedbackView(APIView):
         return Response({'status': 'success'})
 
 
+# Category weights out of 10. A day's score is what you've done out of what the day asks
+# of you, so it starts at 0 and only reaches 10 once everything for the day is done.
+# A category with nothing in it that day drops out (its weight is shared by the rest).
+SCORE_WEIGHTS = {'habit': 4, 'routine': 3, 'todo': 1, 'tracker': 1, 'journal': 1}
+
+
 def _compute_productivity_score(user_id, target_date, now=None, include_private=False):
     """Compute productivity score for a given date. Returns a dict."""
-    from datetime import date as date_type
+    from board.models import HabitKind
+    from fitness.models import SessionStatus, WorkoutSession
     weekday = target_date.weekday()
-    is_today = target_date == timezone.localdate()
 
-    active_habits = visible_items(user_id, Habit, squads=False).filter(status=HabitStatus.ACTIVE.value, is_system=False)
+    # Habits: every habit scheduled for the day. The fitness Health habit is left out (its
+    # water / protein / sleep are the trackers below), and so is Activity on a day the
+    # workout was skipped (a deliberate choice, like a skipped routine block).
+    active_habits = visible_items(user_id, Habit, squads=False).filter(status=HabitStatus.ACTIVE.value, is_system=False) \
+        .exclude(kind=HabitKind.HEALTH)
     if not include_private:
         active_habits = active_habits.filter(is_private=False)
-    habits_due = 0
-    habits_done = 0
+    if WorkoutSession.objects.filter(user_id=user_id, date=target_date, status=SessionStatus.SKIPPED).exists():
+        active_habits = active_habits.exclude(kind=HabitKind.ACTIVITY)
+    done_ids = set(HabitLog.objects.filter(habit__in=active_habits, date=target_date, is_done=True)
+                   .values_list('habit_id', flat=True))
+    habits_due = habits_done = 0
     for habit in active_habits:
-        if habit.frequency and weekday not in habit.frequency:
-            continue
-        # For today: respect notify_at; for past days: count all scheduled habits
-        if is_today and now and habit.notify_at and habit.notify_at > timezone.localtime(now).time():
-            pass
-        else:
+        scheduled = not habit.frequency or weekday in habit.frequency
+        if scheduled or habit.id in done_ids:
             habits_due += 1
-        log = HabitLog.objects.filter(habit=habit, date=target_date, is_done=True).first()
-        if log:
-            habits_done += 1
+            habits_done += habit.id in done_ids
 
-    denominator = max(habits_due, habits_done)
-    habit_score = (habits_done / denominator * 4) if denominator > 0 else 4.0
-
-    # Routine: blocks done out of blocks that came due. Skipped and dropped
-    # (running late) blocks are a deliberate choice and stay out of the count;
-    # a block in progress only counts once it is done or missed.
+    # Routine: every block of the day. Skipped and dropped (running late) blocks are a
+    # deliberate choice and stay out.
     from board.days import resolve_day
     blocks = resolve_day(user_id, target_date, now=now)['blocks']
     routine_done = sum(1 for b in blocks if b['status'] == 'done')
-    routine_due = routine_done + sum(1 for b in blocks if b['status'] == 'missed')
-    routine_score = (routine_done / routine_due * 3) if routine_due else 3.0
+    routine_due = sum(1 for b in blocks if b['status'] in ('done', 'missed', 'pending'))
 
     todos_due = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date).count()
     todos_done_deadline = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date, is_done=True).count()
     todos_done_no_deadline = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__isnull=True, is_done=True, updated_at__date=target_date
     ).count()
     total_todos_done = todos_done_deadline + todos_done_no_deadline
-    todo_score = (total_todos_done / max(todos_due, total_todos_done) * 1) if max(todos_due, total_todos_done) > 0 else 1.0
+    todos_count = max(todos_due, total_todos_done)
 
     daily_data = DailyData.objects.filter(user_id=user_id, date=target_date).first()
-    journal_score = 1.0 if (daily_data and daily_data.journal and daily_data.journal.strip()) else 0.0
+    journaled = bool(daily_data and daily_data.journal and daily_data.journal.strip())
     sleep_logged = bool(daily_data and daily_data.sleep_hours is not None)
 
     # Trackers, one share each:
-    #   at most + limit:  counts every day, earned by default, lost once over the limit
-    #   at least + target: earned once the target is reached; counts against the day
-    #                      once its reminder has passed (or the day is over)
-    #   no target:        earned by logging; counts once its reminder has passed
-    # A tracker that hasn't come due and isn't earned stays out. Slips never count.
+    #   at most + limit:  earned while you stay within the limit
+    #   at least + target: earned once the target is reached
+    #   no target:        earned by logging; part of the day when it has a reminder (or is logged)
+    # Slips never count.
     from board.metrics import day_value, effective_target, reminder_time
     from board.models import Metric, MetricEntry
     detail = UserDetail.objects.filter(user_id=user_id).first()
@@ -2008,32 +2048,30 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
         trackers = trackers.filter(is_private=False)
     logged_ids = set(MetricEntry.objects.filter(metric__in=trackers, date=target_date)
                      .values_list('metric_id', flat=True))
-    now_t = timezone.localtime(now).time() if (is_today and now) else None
     trackers_due = trackers_done = 0
     for m in trackers:
-        at = reminder_time(m, detail)
-        came_due = now_t is None or (at is not None and at <= now_t)
         target = effective_target(m, user_id, target_date)
         if target is not None and m.direction == 'at_most':
             due, earned = True, day_value(m, target_date) <= target
         elif target is not None:
-            earned = day_value(m, target_date) >= target
-            due = earned or came_due
+            due, earned = True, day_value(m, target_date) >= target
         else:
             earned = m.id in logged_ids
-            due = earned or (at is not None and came_due)
+            due = earned or reminder_time(m, detail) is not None
         trackers_due += due
         trackers_done += earned and due
-    tracker_score = (trackers_done / trackers_due * 1) if trackers_due else 1.0
 
-    total = round(habit_score + routine_score + todo_score + tracker_score + journal_score, 1)
+    parts = {'habit': (habits_done, habits_due), 'routine': (routine_done, routine_due),
+             'todo': (total_todos_done, todos_count), 'tracker': (trackers_done, trackers_due),
+             'journal': (int(journaled), 1)}
+    available = sum(SCORE_WEIGHTS[k] for k, (_, n) in parts.items() if n)
+    earned = sum(SCORE_WEIGHTS[k] * d / n for k, (d, n) in parts.items() if n)
+    total = round(10 * earned / available, 1) if available else 0.0
+    # Each category's share of the 10, as it stands
+    share = {k: round(10 * SCORE_WEIGHTS[k] * d / n / available, 1) if n else 0.0 for k, (d, n) in parts.items()}
     return {
         'total': total,
-        'habit': round(habit_score, 1),
-        'routine': round(routine_score, 1),
-        'todo': round(todo_score, 1),
-        'tracker': round(tracker_score, 1),
-        'journal': round(journal_score, 1),
+        **share,
         'breakdown': {
             'habits_done': habits_done,
             'habits_due': habits_due,
@@ -2043,7 +2081,7 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
             'todos_due': todos_due,
             'trackers_done': trackers_done,
             'trackers_due': trackers_due,
-            'journaled': bool(journal_score),
+            'journaled': journaled,
             'sleep_logged': sleep_logged,
         }
     }

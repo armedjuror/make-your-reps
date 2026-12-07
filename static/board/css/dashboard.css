@@ -3114,3 +3114,18 @@ html:not([data-theme="ink"]):not([data-theme="dark"]) .timeline-chip { border-ra
 .cal-account-toggle:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 3px; border-radius: var(--radius-sm); }
 .cal-list { margin-top: 14px; }
 .cal-list[hidden] { display: none; }
+
+/* Settings > Integrations: each card folds to its title so all of them fit on first load */
+.settings-fold { padding-top: 14px; padding-bottom: 14px; }
+.settings-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.settings-fold > summary::-webkit-details-marker { display: none; }
+.settings-fold > summary::after { content: ''; width: 7px; height: 7px; margin-left: auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform .15s; }
+.settings-fold[open] > summary { margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--ink-brown); }
+.settings-fold[open] > summary::after { transform: rotate(225deg); }
+.settings-fold > summary:focus-visible { outline: 2px solid var(--ink-brown); outline-offset: 4px; border-radius: 4px; }
+/* What each folded card is up to, shown next to its title */
+.settings-fold .fold-status { margin-left: 12px; font-size: .72rem; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-gray); display: inline-flex; align-items: center; gap: 6px; }
+.settings-fold .fold-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-gray); opacity: .6; }
+.settings-fold .fold-status.on::before { background: var(--accent-green, #4caf50); opacity: 1; }
+.settings-fold .fold-status:empty { display: none; }
+.settings-fold > summary { flex-wrap: wrap; row-gap: 4px; }
