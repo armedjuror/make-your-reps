@@ -459,6 +459,15 @@ class TimelineTest(FitnessBase):
         _, all_ = self.items(WED)
         self.assertTrue(all(e['action_response'] for e in all_ if e['fit']['kind'] == 'water'))
 
+    def test_meal_item_done_once_protein_is_logged_around_it(self):
+        from board import metrics as mx
+        meals = lambda: {e['id'].split('-')[2]: bool(e['action_response']) for e in self.items(WED)[1] if e['fit']['kind'] == 'meal'}
+        self.assertFalse(any(meals().values()))
+        mx.log_entry(self.trackers['protein'], value=20, at=aware(WED, 13, 40))
+        self.assertEqual(meals(), {'breakfast': False, 'lunch': True, 'snack': False, 'dinner': False})
+        mx.log_entry(self.trackers['protein'], value=45, at=aware(WED, 13, 50))   # 65 g covers two meals' share
+        self.assertEqual(meals(), {'breakfast': True, 'lunch': True, 'snack': False, 'dinner': False})
+
     def test_workout_item_done_after_finishing(self):
         wk.manual_log(self.user.id, WED)
         by_kind, _ = self.items(WED)

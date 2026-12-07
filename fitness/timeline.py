@@ -100,15 +100,20 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
         goal = targets.get('protein_g') or (protein.target and float(protein.target)) or 0
         per = round(goal / 4) if goal else None
         today_g = mx.day_value(protein, d)
-        for key, label in MEAL_LABELS.items():
-            mt = _t(times['meals'].get(key))
-            if not mt:
-                continue
+        logged_at = list(MetricEntry.objects.filter(metric=protein, date=d).values_list('at', flat=True))
+        meals = [(k, label, _at(d, mt)) for k, label in MEAL_LABELS.items() if (mt := _t(times['meals'].get(k)))]
+        for i, (key, label, at) in enumerate(meals):
+            # A meal is done once protein is logged around it (halfway from the meal before to
+            # halfway to the next), or the day's total has reached this meal's share of the goal
+            lo = at - (at - meals[i - 1][2]) / 2 if i else None
+            hi = at + (meals[i + 1][2] - at) / 2 if i + 1 < len(meals) else None
+            done = any((lo is None or a >= lo) and (hi is None or a < hi) for a in logged_at) \
+                or bool(per and float(today_g) >= per * (i + 1))
             text = f'{label} · aim for {per} g protein' if per else label
-            out.append(_event(f'meal-{key}', d, _at(d, mt), text, 'meal', 'fas fa-utensils',
-                              action={'protein': [10, 20, 30]}, metric=protein.id,
+            out.append(_event(f'meal-{key}', d, at, text, 'meal', 'fas fa-utensils',
+                              action={'protein': [10, 20, 30]}, done=done, metric=protein.id,
                               progress=f'{_fmt(today_g)} / {_fmt(goal)} g today' if goal else None))
-            out[-1]['completable'] = False      # meals carry a quick log, never an undone item
+            out[-1]['completable'] = False      # a skipped meal is never flagged as undone
 
     # Water every 2 h from wake to 2 h before bed
     water = metrics.get('water')
