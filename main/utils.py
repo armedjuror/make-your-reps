@@ -27,7 +27,11 @@ def get_auth_token(request):
         token = auth_header.split(' ')[1]
         if not token:
             token = request.COOKIES.get('myrt')
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])
+        try:
+            payload = jwt.decode(token, settings.JWT_SECRET, algorithms=['HS256'])
+        except jwt.PyJWTError:
+            # Not one of our JWTs (e.g. an MCP OAuth access token): treat as unauthenticated here
+            return None, None
         return payload, token
     else:
         return None, None

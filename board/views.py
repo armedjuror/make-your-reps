@@ -698,8 +698,10 @@ class HabitViewSet(AuthenticatedModelViewSet):
         start_date = now - timezone.timedelta(days=60)
         streak_ctx = StreakContext(user_id)
         # Health / Activity habits live in the Fitness tab, not on the Habits page
+        # Paused habits stay on the Habits page (with a Resume button) so they are never lost
+        statuses = [habit_status] + ([HabitStatus.PAUSED.value] if habit_status == HabitStatus.ACTIVE.value else [])
         queryset = self.get_queryset().filter(
-            status=habit_status, kind=''
+            status__in=statuses, kind=''
         ).annotate(
             total_reps_count=Count('habitlog', filter=Q(habitlog__is_done=True))
         ).prefetch_related(
