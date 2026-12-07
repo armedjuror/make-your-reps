@@ -96,6 +96,25 @@ const Resilient = {
         const note = document.createElement('div');
         note.id = 'day-note';
         row.insertAdjacentElement('afterend', note);
+        // Chips and the group filter share one strip: on phones it is a single row
+        // that scrolls sideways (faded at the edges with more), leaving room for the timeline
+        const strip = document.createElement('div');
+        strip.id = 'day-strip';
+        strip.innerHTML = '<div class="day-strip-row"></div>';
+        host.insertAdjacentElement('beforebegin', strip);
+        const inner = strip.firstChild;
+        inner.appendChild(host);
+        const group = document.getElementById('timeline-group-filter');
+        if (group) inner.appendChild(group);
+        const sync = () => requestAnimationFrame(() => {
+            const max = strip.scrollWidth - strip.clientWidth;
+            strip.classList.toggle('fade-l', strip.scrollLeft > 2);
+            strip.classList.toggle('fade-r', max - strip.scrollLeft > 2);
+        });
+        strip.addEventListener('scroll', sync, { passive: true });
+        window.addEventListener('resize', sync);
+        new MutationObserver(sync).observe(inner, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+        sync();
     },
 
     // ── Day bar ──────────────────────────────────────────────

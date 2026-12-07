@@ -12,6 +12,7 @@ select.form-control option { background: var(--surface-raised, var(--paper-bg));
 
 /* ── Day chips (sit in the timeline bar, styled as .timeline-chip) ── */
 #day-bar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 0; }
+#day-strip .day-strip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
 #day-bar .timeline-chip i { margin-right: 4px; }
 #day-bar .timeline-chip .fa-chevron-down { font-size: .6rem; margin: 0 0 0 4px; }
 #day-bar .timeline-chip:disabled { opacity: .5; cursor: default; }
@@ -170,8 +171,19 @@ select.form-input option { background: var(--surface-raised, var(--paper-bg)); c
 
 /* ── Phones and tablets ── */
 @media (max-width: 1200px) {
-    /* Day chips centred under the date */
-    #day-bar { justify-content: center; }
+    /* Day chips and the group filter: one row under the date that scrolls sideways,
+       centred when it fits, faded on the side that has more */
+    #day-strip { width: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; padding: 2px 0; }
+    #day-strip::-webkit-scrollbar { display: none; }
+    #day-strip .day-strip-row { flex-wrap: nowrap; width: max-content; margin: 0 auto; padding: 0 12px; }
+    #day-strip #day-bar { flex-wrap: nowrap; }
+    #day-strip .timeline-chip, #day-strip .timeline-group-select { flex: 0 0 auto; white-space: nowrap; }
+    #day-strip.fade-l { -webkit-mask-image: linear-gradient(to right, transparent, #000 32px); mask-image: linear-gradient(to right, transparent, #000 32px); }
+    #day-strip.fade-r { -webkit-mask-image: linear-gradient(to left, transparent, #000 32px); mask-image: linear-gradient(to left, transparent, #000 32px); }
+    #day-strip.fade-l.fade-r {
+        -webkit-mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+        mask-image: linear-gradient(to right, transparent, #000 32px, #000 calc(100% - 32px), transparent);
+    }
     .timeline-bar { justify-content: center; }
     /* Bookmarks on Today are for opening; adding and editing live on the Reading list page */
     .bookmark-strip .rl-edit-btn, .bookmark-strip .reading-list-add-btn { display: none !important; }
