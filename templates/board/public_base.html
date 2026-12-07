@@ -19,7 +19,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}">
     <style>
         body::after { display: none !important; }
@@ -27,24 +27,8 @@
                min-height: 100vh; display: flex; flex-direction: column; }
         body::before { opacity: calc(var(--grid-opacity) * 0.5); }
 
-        /* Header */
-        .pub-nav { position: sticky; top: 0; z-index: 50; background: var(--shell-bg);
-                   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-                   border-bottom: 1px solid rgba(var(--accent-rgb), 0.14); }
-        .pub-nav-inner { max-width: 1120px; margin: 0 auto; padding: 12px 24px;
-                         display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-        .pub-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-        .pub-brand img { width: 28px; height: 28px; border-radius: 6px; }
-        .pub-brand span { white-space: nowrap; font-family: 'Montserrat', sans-serif; font-weight: 700; font-size: 0.98rem; color: var(--ink-brown); }
-        .pub-links { display: flex; align-items: center; gap: 22px; }
-        .pub-links a { white-space: nowrap; font-size: 0.86rem; color: var(--ink-gray); text-decoration: none; }
-        .pub-links a:hover, .pub-links a.active { color: var(--ink-black); }
-        .pub-links .pub-cta { color: var(--on-accent); background: var(--ink-brown); padding: 6px 14px;
-                              border-radius: var(--radius-pill); font-weight: 600; }
-        .pub-links .pub-cta:hover { color: var(--on-accent); filter: brightness(1.08); }
-
         /* Page header */
-        .pub-main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 56px 24px 96px; }
+        .pub-main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 124px 24px 96px; }
         .pub-head { max-width: 760px; margin-bottom: 40px; padding-bottom: 28px;
                     border-bottom: 1px solid rgba(var(--accent-rgb), 0.14); }
         .pub-eyebrow { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
@@ -86,47 +70,19 @@
         .callout p:last-child { margin-bottom: 0; }
         .callout-title { font-weight: 600; color: var(--ink-black); margin-bottom: 6px; }
 
-        /* Footer */
-        .pub-footer { border-top: 1px solid rgba(var(--accent-rgb), 0.14); }
-        .pub-footer-inner { max-width: 1120px; margin: 0 auto; padding: 24px; display: flex; align-items: center;
-                            justify-content: space-between; flex-wrap: wrap; gap: 12px; font-size: 0.82rem; color: var(--ink-gray); }
-        .pub-footer nav { display: flex; gap: 20px; flex-wrap: wrap; }
-        .pub-footer a { color: var(--ink-gray); text-decoration: none; }
-        .pub-footer a:hover { color: var(--ink-black); }
-
         @media (max-width: 960px) {
             .pub-grid { grid-template-columns: minmax(0, 1fr); }
             .pub-toc { display: none; }
         }
         @media (max-width: 640px) {
-            .pub-links a:not(.pub-cta) { display: none; }
-            .pub-nav-inner { padding: 10px 18px; }
-            .pub-main { padding: 36px 18px 72px; }
+            .pub-main { padding: 96px 18px 72px; }
         }
         {% block extra_style %}{% endblock %}
     </style>
+    {% include 'board/partials/site_nav_css.html' %}
 </head>
 <body>
-    <header class="pub-nav">
-        <div class="pub-nav-inner">
-            <a class="pub-brand" href="/">
-                <img src="{% static 'images/logo.png' %}" alt="" width="28" height="28">
-                <span>Make Your Reps</span>
-            </a>
-            <nav class="pub-links" aria-label="Main navigation">
-                {% with p=request.path %}
-                <a href="/release-log" {% if p == '/release-log' %}class="active" aria-current="page"{% endif %}>What's new</a>
-                <a href="/mcp-docs" {% if p == '/mcp-docs' %}class="active" aria-current="page"{% endif %}>AI apps</a>
-                <a href="/privacy-policy" {% if p == '/privacy-policy' %}class="active" aria-current="page"{% endif %}>Privacy</a>
-                {% endwith %}
-                {% if user.is_authenticated %}
-                    <a class="pub-cta" href="{% url 'dashboard' %}">Open board</a>
-                {% else %}
-                    <a class="pub-cta" href="/">Get started</a>
-                {% endif %}
-            </nav>
-        </div>
-    </header>
+{% include 'board/partials/site_header.html' %}
 
     <main class="pub-main">
         <div class="pub-head">
@@ -138,19 +94,9 @@
         {% block body %}{% endblock %}
     </main>
 
-    <footer class="pub-footer">
-        <div class="pub-footer-inner">
-            <span>© <span id="year"></span> {{ copyright_text | safe }}</span>
-            <nav aria-label="Footer navigation">
-                <a href="/discover/">Challenges</a>
-                <a href="/release-log">Release log</a>
-                <a href="/mcp-docs">Connect AI apps</a>
-                <a href="/privacy-policy">Privacy policy</a>
-                <a href="https://github.com/armedjuror/make-your-reps" target="_blank" rel="noopener">GitHub</a>
-            </nav>
-        </div>
-    </footer>
 
+{% include 'board/partials/site_footer.html' %}
+{% include 'board/partials/site_nav_js.html' %}
     <script>
         document.getElementById('year').textContent = new Date().getFullYear();
         // Contents sidebar: list the article's h2s and highlight the one in view

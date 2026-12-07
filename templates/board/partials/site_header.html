@@ -1,0 +1,22 @@
+{% load static %}<header>
+    <nav class="landing-nav" id="landingNav" aria-label="Main navigation">
+        <a class="landing-nav-brand" href="/">
+            <img src="{% static 'images/logo.png' %}" alt="Make Your Reps logo" width="30" height="30">
+            <span>Make Your Reps</span>
+        </a>
+        <button class="nav-hamburger" id="navHamburger" aria-label="Toggle navigation" aria-expanded="false">
+            <span></span><span></span><span></span>
+        </button>
+        <div class="landing-nav-links" id="navLinks">
+            <a href="/discover/">Challenges</a>
+            <a href="/#pricing">Pricing</a>
+            <a href="/release-log">What's New</a>
+            <a href="/mcp-docs">AI apps</a>
+            <a href="/privacy-policy">Privacy</a>
+            <a href="https://chromewebstore.google.com/detail/make-your-reps/hableplapoacddepjphneocgmbcnaegj" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;"><i class="fab fa-chrome"></i> Extension</a>
+            {% if user.is_authenticated %}
+                <a href="{% url 'dashboard' %}" class="btn btn-paper btn-primary btn-sm">Open Board</a>
+            {% endif %}
+        </div>
+    </nav>
+</header>

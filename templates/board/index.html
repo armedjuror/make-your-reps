@@ -109,65 +109,6 @@
         }
 
         /* ── Landing page extras ── */
-        .landing-nav {
-            position: fixed;
-            top: 0; left: 0; right: 0;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 14px 32px;
-            z-index: 100;
-            border-bottom: 1px solid transparent;
-            transition: background 0.25s, border-color 0.25s, backdrop-filter 0.25s;
-        }
-        .landing-nav.scrolled {
-            background: var(--paper-bg-end);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border-bottom-color: var(--ink-brown);
-        }
-        .landing-nav-brand {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            text-decoration: none;
-        }
-        .landing-nav-brand img { width: 30px; height: 30px; border-radius: 6px; }
-        .landing-nav-brand span {
-            font-weight: 700;
-            font-size: 1rem;
-            color: var(--ink-brown);
-        }
-        .landing-nav-links { display: flex; align-items: center; gap: 20px; }
-        .landing-nav-links a {
-            font-size: 0.85rem;
-            color: var(--ink-gray);
-            text-decoration: none;
-            transition: color 0.15s;
-        }
-        .landing-nav-links a:hover { color: var(--ink-brown); }
-
-        /* Hamburger */
-        .nav-hamburger {
-            display: none;
-            background: none;
-            border: none;
-            cursor: pointer;
-            padding: 4px 2px;
-            flex-direction: column;
-            gap: 5px;
-            z-index: 101;
-        }
-        .nav-hamburger span {
-            display: block;
-            width: 22px; height: 2px;
-            background: var(--ink-brown);
-            border-radius: 2px;
-            transition: transform 0.22s, opacity 0.22s;
-        }
-        .nav-hamburger.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
-        .nav-hamburger.open span:nth-child(2) { opacity: 0; }
-        .nav-hamburger.open span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
 
         /* ── Hero: split layout ── */
         .hero {
@@ -379,23 +320,6 @@
             margin-bottom: 32px;
         }
 
-        .landing-footer {
-            border-top: 1px solid rgba(var(--accent-rgb),0.12);
-            padding: 28px 32px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px;
-        }
-        .landing-footer-links { display: flex; gap: 20px; }
-        .landing-footer-links a {
-            font-size: 0.82rem;
-            color: var(--ink-gray);
-            text-decoration: none;
-        }
-        .landing-footer-links a:hover { color: var(--ink-brown); }
-        .landing-footer small { font-size: 0.8rem; color: var(--ink-gray); }
 
         @media (max-width: 860px) {
             .hero {
@@ -503,25 +427,7 @@
         }
 
         @media (max-width: 600px) {
-            .landing-nav { padding: 12px 16px; }
-            .nav-hamburger { display: flex; }
-            .landing-nav-links {
-                display: none;
-                position: fixed;
-                top: 57px; left: 0; right: 0;
-                background: var(--paper-bg-end);
-                backdrop-filter: blur(14px);
-                -webkit-backdrop-filter: blur(14px);
-                border-bottom: 1px solid var(--ink-brown);
-                flex-direction: column;
-                padding: 18px 24px 22px;
-                gap: 18px;
-                z-index: 99;
-            }
-            .landing-nav-links.open { display: flex; }
-            .landing-nav-links a { font-size: 1rem; }
             .features-section { padding: 60px 16px; }
-            .landing-footer { flex-direction: column; align-items: flex-start; }
         }
 
         /* ── Pricing Section ── */
@@ -744,6 +650,7 @@
             .integration-card img { width: 32px; height: 32px; }
         }
     </style>
+    {% include 'board/partials/site_nav_css.html' %}
 </head>
 <body data-font="Jetbrains Mono" data-clock="12h">
 
@@ -763,28 +670,7 @@
 <div class="cursor-glow" id="cursorGlow" aria-hidden="true"></div>
 
 <!-- ── Navigation ── -->
-<header>
-    <nav class="landing-nav" id="landingNav" aria-label="Main navigation">
-        <a class="landing-nav-brand" href="/">
-            <img src="{% static 'images/logo.png' %}" alt="Make Your Reps logo" width="30" height="30">
-            <span>Make Your Reps</span>
-        </a>
-        <button class="nav-hamburger" id="navHamburger" aria-label="Toggle navigation" aria-expanded="false">
-            <span></span><span></span><span></span>
-        </button>
-        <div class="landing-nav-links" id="navLinks">
-            <a href="/discover/">Challenges</a>
-            <a href="#pricing">Pricing</a>
-            <a href="{% url 'release-log' %}">What's New</a>
-            <a href="/mcp-docs">AI apps</a>
-            <a href="/privacy-policy">Privacy</a>
-            <a href="https://chromewebstore.google.com/detail/make-your-reps/hableplapoacddepjphneocgmbcnaegj" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;"><i class="fab fa-chrome"></i> Extension</a>
-            {% if user.is_authenticated %}
-                <a href="{% url 'dashboard' %}" class="btn btn-paper btn-primary btn-sm">Open Board</a>
-            {% endif %}
-        </div>
-    </nav>
-</header>
+{% include 'board/partials/site_header.html' %}
 
 <!-- ── Hero ── -->
 <main>
@@ -1091,15 +977,7 @@
 </main>
 
 <!-- ── Footer ── -->
-<footer class="landing-footer">
-    <small>© <span id="year"></span> {{ copyright_text | safe }}</small>
-    <nav class="landing-footer-links" aria-label="Footer navigation">
-        <a href="/discover/">Challenges</a>
-        <a href="{% url 'release-log' %}">Release Log</a>
-        <a href="/mcp-docs">Connect AI apps</a>
-        <a href="/privacy-policy">Privacy Policy</a>
-    </nav>
-</footer>
+{% include 'board/partials/site_footer.html' %}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
 <script>
@@ -1300,28 +1178,6 @@
             revealObserver.observe(card);
         });
 
-        // Scroll: add background to nav
-        const nav = document.getElementById('landingNav');
-        window.addEventListener('scroll', () => {
-            nav.classList.toggle('scrolled', window.scrollY > 10);
-        }, { passive: true });
-
-        // Hamburger toggle
-        const hamburger = document.getElementById('navHamburger');
-        const navLinks = document.getElementById('navLinks');
-        hamburger.addEventListener('click', () => {
-            const open = hamburger.classList.toggle('open');
-            navLinks.classList.toggle('open', open);
-            hamburger.setAttribute('aria-expanded', String(open));
-        });
-        // Close menu on link click
-        navLinks.querySelectorAll('a').forEach(a => {
-            a.addEventListener('click', () => {
-                hamburger.classList.remove('open');
-                navLinks.classList.remove('open');
-                hamburger.setAttribute('aria-expanded', 'false');
-            });
-        });
 
         // ── Cursor glow ──
         const glow = document.getElementById('cursorGlow');
@@ -1343,5 +1199,6 @@
         })();
     });
 </script>
+{% include 'board/partials/site_nav_js.html' %}
 </body>
 </html>
