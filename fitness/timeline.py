@@ -213,9 +213,20 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
 MEAL_WORDS = {'breakfast': ('breakfast',), 'lunch': ('lunch',), 'snack': ('snack',), 'dinner': ('dinner', 'supper')}
 
 
+# A routine block that IS the workout: its title is made only of these words ("Exercise",
+# "Gym", "Workout / Gym"). "DSA Gym" is something else and keeps its own item.
+WORKOUT_WORDS = {'exercise', 'exercises', 'workout', 'workouts', 'gym'}
+
+
+def _is_workout_block(title):
+    words = re.findall(r'[a-z]+', (title or '').lower())
+    return bool(words) and all(w in WORKOUT_WORDS for w in words)
+
+
 def merge_meals_into_routine(events):
     """A routine block named after a meal ("Breakfast", "Duhr, Lunch and walk") takes over
-    that meal's protein (and calorie) logging, so the day shows one item per meal, not two.
+    that meal's protein (and calorie) logging, so the day shows one item per meal, not two;
+    an "Exercise" / "Gym" / "Workout" block takes over the day's workout the same way.
     The block keeps its own time, tier and done/skip; meals with no such block stay as they are."""
     blocks = [e for e in events if e.get('event_type') == 'routine']
     if not blocks:
@@ -232,6 +243,14 @@ def merge_meals_into_routine(events):
                 block = min(named, key=lambda b: abs(datetime.fromisoformat(b['timestamp']) - at))
                 block['fit_meal'] = {'fit': fit, 'action': e['action'], 'done': bool(e['action_response']),
                                      'date': e['id'][-10:], 'aim': e['event'].split(' · ', 1)[1] if ' · ' in e['event'] else ''}
+                continue
+        if fit and fit.get('kind') == 'workout':
+            # The routine's Exercise / Gym / Workout block carries the day's workout
+            named = [b for b in blocks if 'fit_workout' not in b and _is_workout_block(b.get('event'))]
+            if named:
+                at = datetime.fromisoformat(e['timestamp'])
+                block = min(named, key=lambda b: abs(datetime.fromisoformat(b['timestamp']) - at))
+                block['fit_workout'] = e
                 continue
         out.append(e)
     return out

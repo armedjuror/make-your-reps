@@ -160,3 +160,4 @@
 /* A routine block that took over a meal: its protein / calorie buttons under the block's own */
 .fit-meal-merge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
 .fit-meal-merge .fit-tl-prog { margin-right: 4px; }
+.fit-merge-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }

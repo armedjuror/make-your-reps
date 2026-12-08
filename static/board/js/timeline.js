@@ -460,8 +460,11 @@ const Timeline = {
     },
 
     renderAction(event) {
-        const html = this._renderAction(event);
-        return event.fit_meal && typeof FitnessTimeline !== 'undefined' ? FitnessTimeline.withMeal(html, event) : html;
+        let html = this._renderAction(event);
+        if (typeof FitnessTimeline === 'undefined') return html;
+        if (event.fit_meal) html = FitnessTimeline.withMeal(html, event);
+        if (event.fit_workout) html = FitnessTimeline.withWorkout(html, event);
+        return html;
     },
 
     _renderAction(event) {

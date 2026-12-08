@@ -3,6 +3,8 @@ import json
 from datetime import date, datetime, time, timedelta
 from unittest import mock
 
+from django.test import TestCase
+
 from board.models import (
     AccountabilityPartner, AccountabilityPartnerStatus, DailyData, DayMode, DayPlan, HabitLog, HabitStep,
     HabitStepLog, Task, TimelineEvent, UserDetail,
@@ -518,6 +520,20 @@ class TimelineTest(FitnessBase):
         self.assertFalse(water()[1])
         self.assertEqual(post(self.client, '/board/api/fitness/ticks/', {'key': 'water-x'}).status_code, 400)
 
+    def test_exercise_block_takes_over_the_workout_but_dsa_gym_does_not(self):
+        from board.models import RoutineEntry, Tier
+        from fitness.timeline import _is_workout_block
+        self.assertTrue(all(map(_is_workout_block, ['Exercise', 'Gym', 'Workout / Gym', 'workouts'])))
+        self.assertFalse(any(map(_is_workout_block, ['DSA Gym', 'Gym class with Sam', '', 'Exercise bike repair'])))
+        for title, h in (('DSA Gym', 17), ('Exercise', 18)):
+            e = RoutineEntry.objects.create(user=self.user, routine_type='workday', title=title, time=time(h), tier=Tier.ANCHOR)
+            RoutineEntry.objects.filter(pk=e.pk).update(created_at=aware(START - timedelta(days=30)))
+        data = self.client.get(f'/board/api/timeline/?date={WED}').json()['data']
+        self.assertFalse([x for x in data if x['event_type'] == 'fitness' and x['fit']['kind'] == 'workout'])
+        block = next(x for x in data if x['event_type'] == 'routine' and x['event'] == 'Exercise')
+        self.assertEqual(block['fit_workout']['fit']['kind'], 'workout')
+        self.assertNotIn('fit_workout', next(x for x in data if x['event_type'] == 'routine' and x['event'] == 'DSA Gym'))
+
     def test_workout_item_done_after_finishing(self):
         wk.manual_log(self.user.id, WED)
         by_kind, _ = self.items(WED)
@@ -565,3 +581,15 @@ class TimelineCaloriesTest(FitnessBase):
             return timezone.localtime(datetime.fromisoformat(e['timestamp'])).strftime('%H:%M'), e['event']
         self.assertEqual(lunch(WED - timedelta(days=1)), ('13:00', 'Lunch · aim for 25 g protein'))   # before the edit
         self.assertEqual(lunch(WED), ('14:00', 'Lunch · aim for 30 g protein'))
+
+
+class CombinedBandsTest(TestCase):
+    def test_bands_combine_and_rank_above_either_alone(self):
+        from fitness.workouts import bands_in, load_rank, next_load, prev_load
+        self.assertEqual(bands_in('green + red band'), ['red band', 'green band'])
+        self.assertEqual(bands_in('purple + red band'), [])
+        self.assertGreater(load_rank('red + green band'), load_rank('green band'))
+        self.assertEqual(next_load('red band'), 'green band')
+        self.assertEqual(next_load('red + green band'), 'yellow + red + green band')
+        self.assertEqual(prev_load('red + green band'), 'green band')
+        self.assertEqual(prev_load('red band'), 'yellow band')

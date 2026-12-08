@@ -682,6 +682,13 @@ const FitnessTimeline = {
         return html + extra;
     },
 
+    /** A routine Exercise / Gym / Workout block carries the day's workout (merged on the server). */
+    withWorkout(html, e) {
+        const w = e.fit_workout;
+        const acts = this.actions(w).replace('class="timeline-actions"', 'class="fit-merge-acts"');
+        return html + `<div class="fit-meal-merge"><span class="fit-tl-prog"><i class="fas fa-dumbbell me-1"></i>${Fitness.esc(w.event)}</span>${acts}</div>`;
+    },
+
     actions(e) {
         const f = e.fit || {};
         const esc = (x) => Fitness.esc(x);
