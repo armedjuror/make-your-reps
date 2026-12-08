@@ -335,6 +335,7 @@ class Nudge(models.Model):
     converted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
+        indexes = [models.Index(fields=['board', 'day'], name='nudge_board_day')]
         unique_together = ('from_user', 'to_user', 'day')   # max one per pair per day
 
 
@@ -644,6 +645,7 @@ class NotificationLog(models.Model):
     read = models.BooleanField(default=False)
 
     class Meta:
+        indexes = [models.Index(fields=['status', 'deliver_after'], name='notiflog_queue'), models.Index(fields=['user', 'read'], name='notiflog_user_unread')]
         ordering = ['-created_at']
 
 

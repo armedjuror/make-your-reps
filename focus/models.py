@@ -31,4 +31,5 @@ class FocusSession(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        indexes = [models.Index(fields=['user', 'date'], name='focus_user_date'), models.Index(fields=['user', 'status'], name='focus_user_status')]
         ordering = ['-started_at']

@@ -20,8 +20,8 @@ def get_habit_log(habit, target_month, target_year):
         for x in
         HabitLog.objects.filter(
             habit=habit,
-            date__year=target_year,
-            date__month=target_month,
+            date__gte=date(target_year, target_month, 1),          # a range, so (habit, date) is used
+            date__lte=date(target_year, target_month, days_in_month),
         ).order_by('date')
     }
 

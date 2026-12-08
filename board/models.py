@@ -198,6 +198,7 @@ class Task(BoardScoped):
         return f'{self.user} - {self.task_name}'
 
     class Meta:
+        indexes = [models.Index(fields=['board', 'deadline'], name='task_board_deadline')]
         ordering = ['-created_at']
 
 
@@ -696,4 +697,5 @@ class JournalEntry(models.Model):
     metric_entry = models.OneToOneField(MetricEntry, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
+        indexes = [models.Index(fields=['journal', 'date'], name='journalentry_journal_date')]
         ordering = ['-at', '-id']
