@@ -100,6 +100,20 @@ class StravaUploadView(APIView):
                    'url': f'https://www.strava.com/activities/{activity_id}'})
 
 
+class StravaSyncView(APIView):
+    @auth
+    def post(self, request, user_id):
+        """Pull the last week from Strava, for anything the webhook missed."""
+        try:
+            n = strava.sync_recent(user_id)
+        except StravaError as e:
+            return fail(str(e))
+        except Exception:
+            logger.exception('Strava sync failed for %s', user_id)
+            return fail('Could not reach Strava. Try again in a bit.')
+        return ok(strava.status(user_id), message=f'Checked the last 7 days: {n} activit{"y" if n == 1 else "ies"} looked at.')
+
+
 @csrf_exempt
 def strava_webhook(request):
     """GET: subscription validation. POST: an event; acknowledged at once, processed by Celery."""

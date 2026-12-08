@@ -6,6 +6,7 @@ from integrations import ai_views as av, mcp_server, oauth, strava_views as sv
 urlpatterns = [
     path('strava/', sv.StravaStatusView.as_view(), name='strava-status'),
     path('strava/auth/', sv.StravaAuthView.as_view(), name='strava-auth'),
+    path('strava/sync/', sv.StravaSyncView.as_view(), name='strava-sync'),
     path('strava/workouts/<int:pk>/', sv.StravaUploadView.as_view(), name='strava-upload'),
     path('ai/', av.AIStatusView.as_view(), name='ai-status'),
     path('ai/apps/<str:client_id>/', av.AIAppView.as_view(), name='ai-app'),

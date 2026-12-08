@@ -68,7 +68,11 @@ def ensure_habit(user_id, kind):
 def ensure_fitness(user_id, targets, track_calories=False):
     """Trackers + both habits. Returns (health_habit, activity_habit, trackers)."""
     trackers = ensure_trackers(user_id, targets, track_calories)
-    return ensure_habit(user_id, HabitKind.HEALTH), ensure_habit(user_id, HabitKind.ACTIVITY), trackers
+    out = ensure_habit(user_id, HabitKind.HEALTH), ensure_habit(user_id, HabitKind.ACTIVITY), trackers
+    # Strava connected before the plan existed: walks and workouts now have somewhere to go
+    from integrations.strava import fitness_plan_ready
+    transaction.on_commit(lambda: fitness_plan_ready(user_id))
+    return out
 
 
 @transaction.atomic

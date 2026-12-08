@@ -11,7 +11,7 @@ const Integrations = {
     COMMON: ['Walk', 'Hike', 'Run', 'WeightTraining', 'Workout', 'Yoga'],
     RESULT: {
         ticked: 'Logged', unmapped: 'Not mapped', nothing_today: 'Nothing planned that day', already_done: 'Already done',
-        own_upload: 'Saved from MYR', future: 'In the future', no_date: 'No start time',
+        own_upload: 'Saved from MYR', future: 'In the future', no_date: 'No start time', unavailable: 'Couldn’t read it from Strava',
     },
 
     esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; },
@@ -87,12 +87,13 @@ const Integrations = {
             </div>
             <div class="d-flex gap-2 align-items-center mt-2 flex-wrap">
                 <button class="btn btn-paper btn-sm btn-primary" data-int="strava-save">Save</button>
+                <button class="btn btn-paper btn-sm" data-int="strava-sync"><i class="fas fa-rotate me-1"></i>Sync last 7 days</button>
                 <button class="btn btn-link btn-sm p-0 strava-more" data-int="strava-all">${this.showAll ? 'Show fewer sport types' : 'Show all sport types'}</button>
             </div>
             <div id="strava-note" class="small mt-2"></div>
             ${(d.recent || []).length ? `<h6 class="small fw-bold mt-3 mb-1">Recent</h6><ul class="small text-brown mb-0 ps-3">${d.recent.map(r =>
                 `<li>${this.esc(label(r.sport_type))}${r.date ? ' · ' + this.esc(r.date) : ''} — ${this.esc(this.RESULT[r.result] || r.result)}</li>`).join('')}</ul>` : ''}
-            <p class="small text-brown mt-3 mb-0">MYR keeps only the activity type, start time and duration. Distance, pace, heart rate and maps stay on Strava.</p>`;
+            <p class="small text-brown mt-3 mb-0">MYR keeps only the activity type, start time and duration. Walks and runs also add an estimate to your Steps tracker (about 1,300 steps a km walking); the distance itself, pace, heart rate and maps stay on Strava. Typing the day’s steps from your phone replaces the estimate.</p>`;
     },
 
     async stravaConnect() {
@@ -103,6 +104,17 @@ const Integrations = {
         }
         if (this.isExtension()) window.open(res.data.url, '_blank');
         else window.location.href = res.data.url;
+    },
+
+    async stravaSync(btn) {
+        btn.disabled = true;
+        const res = await apiClient.post('board/api/integrations/strava/sync/', {}, { silent: true });
+        btn.disabled = false;
+        if (res.status !== 'success') return this.note('strava-note', res.error || 'Could not sync', false);
+        this.strava = res.data;
+        this.renderStrava();
+        this.note('strava-note', res.message || 'Synced');
+        if (typeof Resilient !== 'undefined') Resilient._refresh();
     },
 
     async stravaSave() {
@@ -203,6 +215,7 @@ const Integrations = {
         const a = b.dataset.int;
         if (a === 'strava-connect') return this.stravaConnect();
         if (a === 'strava-save') return this.stravaSave();
+        if (a === 'strava-sync') return this.stravaSync(b);
         if (a === 'strava-disconnect') return this.stravaDisconnect();
         if (a === 'strava-all') { this.showAll = !this.showAll; return this.renderStrava(); }
         if (a === 'copy-url') return this.copy(this.ai.mcp_url, 'ai-note', 'MCP URL copied.');

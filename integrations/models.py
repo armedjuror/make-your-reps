@@ -61,7 +61,8 @@ class StravaTypeMap(models.Model):
 class StravaActivity(models.Model):
     """
     One Strava activity MYR has seen. Only what is needed to tick logs is kept: id, sport type,
-    local start and elapsed time (never distance, pace, heart rate, power, calories, GPS or photos).
+    local start and elapsed time, and for walks and runs a step estimate worked out from the
+    distance (the distance itself, pace, heart rate, power, calories, GPS and photos are never kept).
     ``ticks`` lists the logs this activity created, so a delete or a type change can undo them.
     """
     INBOUND, OUTBOUND = 'inbound', 'outbound'
@@ -71,6 +72,7 @@ class StravaActivity(models.Model):
     sport_type = models.CharField(max_length=40, blank=True, default='')
     start_date_local = models.DateTimeField(null=True, blank=True)   # naive athlete-local, stored as given
     elapsed_time = models.PositiveIntegerField(default=0)
+    steps = models.PositiveIntegerField(null=True, blank=True)       # estimate added to the Steps tracker
     date = models.DateField(null=True, blank=True)                   # MYR logical day it counted for
     ticks = models.JSONField(default=list)        # [{"type": "habit", "id": log_id} | {"type": "step", "id": ...}]
     result = models.CharField(max_length=24, blank=True, default='')  # ticked / unmapped / nothing_today / own_upload

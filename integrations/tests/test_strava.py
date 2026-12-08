@@ -315,3 +315,74 @@ class OutboundTest(StravaBase):
         self.assertEqual(r.status_code, 200)
         post.assert_called_once()
         self.assertFalse(StravaConnection.objects.exists())
+
+
+class LateFitnessPlanTest(StravaBase):
+    """Strava connected before the fitness plan existed: nothing was mapped to the plan."""
+
+    def setUp(self):
+        super().setUp()
+        self.connect()
+        self.set_today(THU)
+
+    def test_plan_installed_after_connecting_maps_walks_and_reruns_the_week(self):
+        StravaTypeMap.objects.filter(user=self.user).delete()          # as if connected before the plan
+        StravaTypeMap.objects.create(user=self.user, sport_type='Yoga', habit=self.activity, subtask_key='finish')
+        self.event(1, data=activity(1))
+        self.assertEqual(StravaActivity.objects.get(activity_id=1).result, 'unmapped')
+        strava.fitness_plan_ready(self.user.id)
+        maps = dict(StravaTypeMap.objects.filter(user=self.user).values_list('sport_type', 'subtask_key'))
+        self.assertEqual((maps['Walk'], maps['Yoga']), ('walk', 'finish'))   # added, own choice kept
+        self.assertEqual(StravaActivity.objects.get(activity_id=1).result, 'ticked')
+
+    def test_sync_pulls_activities_the_webhook_missed(self):
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = [activity(7), activity(8, sport='Yoga')]
+        with mock.patch.object(strava.requests, 'get', return_value=resp), \
+                mock.patch.object(strava, 'access_token', return_value='acc'):
+            r = self.client.post('/board/api/integrations/strava/sync/', content_type='application/json').json()
+        self.assertEqual(r['status'], 'success')
+        self.assertEqual(StravaActivity.objects.get(activity_id=7).result, 'ticked')
+        self.assertEqual(StravaActivity.objects.get(activity_id=8).result, 'unmapped')
+        with mock.patch.object(strava.requests, 'get', return_value=resp), \
+                mock.patch.object(strava, 'access_token', return_value='acc'):
+            self.client.post('/board/api/integrations/strava/sync/', content_type='application/json')
+        self.assertEqual(StravaActivity.objects.filter(activity_id__in=[7, 8]).count(), 2)   # no duplicates
+
+
+class StepsFromDistanceTest(StravaBase):
+    def setUp(self):
+        super().setUp()
+        self.connect()
+        self.set_today(THU)
+
+    def steps(self):
+        from board.models import MetricEntry
+        from fitness.program import fitness_metric
+        e = MetricEntry.objects.filter(metric=fitness_metric(self.user.id, 'steps'), date=THU).first()
+        return float(e.value) if e else None
+
+    def test_walk_adds_a_step_estimate_and_delete_takes_it_back(self):
+        self.event(1, data={**activity(1), 'distance': 2210.0})
+        self.assertEqual(self.steps(), 2870)                     # 2.21 km × 1,300, to the nearest 10
+        self.assertEqual(StravaActivity.objects.get(activity_id=1).steps, 2870)
+        self.event(1, data={**activity(1), 'distance': 2210.0}, aspect='update')
+        self.assertEqual(self.steps(), 2870)                     # an update doesn't count it twice
+        self.event(2, data={**activity(2, start='2026-12-03T18:00:00Z'), 'distance': 1000.0})
+        self.assertEqual(self.steps(), 2870 + 1300)
+        self.event(1, aspect='delete')
+        self.assertEqual(self.steps(), 1300)
+        self.event(2, aspect='delete')
+        self.assertIsNone(self.steps())
+
+    def test_steps_typed_in_later_replace_the_estimate(self):
+        from board import metrics as mx
+        from fitness.program import fitness_metric
+        self.event(1, data={**activity(1), 'distance': 2210.0})
+        mx.log_entry(fitness_metric(self.user.id, 'steps'), value=8000)
+        self.event(1, aspect='delete')
+        self.assertEqual(self.steps(), 8000)                     # the phone's count stays
+
+    def test_weight_training_adds_no_steps(self):
+        self.event(3, data={**activity(3, sport='WeightTraining'), 'distance': 0})
+        self.assertIsNone(self.steps())

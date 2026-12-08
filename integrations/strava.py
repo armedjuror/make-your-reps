@@ -2,8 +2,9 @@
 Strava: OAuth tokens, the inbound webhook (activity → MYR log) and the outbound upload
 (MYR workout → Strava activity). PRD "Strava integration".
 
-Inbound keeps only sport_type, start_date_local, elapsed_time and id. Distance, pace, heart rate,
-power, calories, GPS and photos are never read into the database.
+Inbound keeps only sport_type, start_date_local, elapsed_time and id, plus for walks and runs a
+step estimate from the distance, added to the Steps tracker. The distance itself, pace, heart rate,
+power, calories, GPS and photos are never stored.
 """
 import logging
 from datetime import datetime, timedelta
@@ -36,6 +37,8 @@ TIMEOUT = 10
 SPORT_TYPES = ['Walk', 'Hike', 'Run', 'TrailRun', 'WeightTraining', 'Workout', 'Yoga', 'Ride',
                'VirtualRide', 'Swim', 'HighIntensityIntervalTraining', 'Pilates', 'Elliptical',
                'StairStepper', 'RockClimbing', 'Badminton', 'Tennis', 'Soccer']
+# Strava sends distance but rarely steps: walks and runs add an estimate to the Steps tracker
+STEPS_PER_KM = {'Walk': 1300, 'Hike': 1300, 'Run': 1050, 'TrailRun': 1050}
 # Subtasks of the fitness habits that a Strava activity can tick
 SUBTASK_LABELS = {
     'finish': "Finish today's workout",
@@ -163,9 +166,12 @@ def _fitness_habit(user_id, kind):
     return Habit.objects.filter(user_id=user_id, kind=kind, status=HabitStatus.ACTIVE.value).first()
 
 
-def seed_default_maps(user_id):
-    """WeightTraining/Workout → "Finish today's workout"; Walk/Hike → the walk subtask; Run → a Run habit."""
-    if StravaTypeMap.objects.filter(user_id=user_id).exists():
+def seed_default_maps(user_id, fill=False):
+    """WeightTraining/Workout → "Finish today's workout"; Walk/Hike → the walk subtask; Run → a Run habit.
+    On connect only when there is no mapping yet. ``fill`` (a fitness plan arrived after connecting)
+    adds the defaults for sport types that have no mapping, leaving the rest as the user set them."""
+    existing = set(StravaTypeMap.objects.filter(user_id=user_id).values_list('sport_type', flat=True))
+    if existing and not fill:
         return
     from board.models import Habit, HabitStatus
     activity = _fitness_habit(user_id, HabitKind.ACTIVITY)
@@ -178,7 +184,19 @@ def seed_default_maps(user_id):
     if run:
         rows.append(('Run', run, ''))
     for sport, habit, key in rows:
-        StravaTypeMap.objects.create(user_id=user_id, sport_type=sport, habit=habit, subtask_key=key)
+        if sport not in existing:
+            StravaTypeMap.objects.create(user_id=user_id, sport_type=sport, habit=habit, subtask_key=key)
+
+
+def fitness_plan_ready(user_id):
+    """The fitness plan was just installed: map walks and workouts to it, and re-run the week."""
+    if not StravaConnection.objects.filter(user_id=user_id).exists():
+        return
+    try:
+        seed_default_maps(user_id, fill=True)
+        remap_recent(user_id)
+    except Exception:           # never let Strava stand in the way of saving a plan
+        logger.exception('Strava remap after fitness plan failed for %s', user_id)
 
 
 def target_options(user_id):
@@ -285,6 +303,7 @@ def handle_event(event):
         if row:
             date = row.date
             undo_ticks(row)
+            undo_steps(row)
             row.delete()
             if date:
                 reapply_day(conn.user_id, date)
@@ -297,6 +316,12 @@ def handle_event(event):
     data = _get_activity(conn, activity_id)
     if data is None:
         return 'unavailable'
+    return ingest(conn, data)
+
+
+def ingest(conn, data):
+    """Store one Strava activity (from the webhook's fetch or the list) and tick what it maps to."""
+    activity_id = int(data['id'])
     if MYR_MARK in (data.get('description') or ''):
         return 'own_upload'
     start = _parse_local(data.get('start_date_local'))
@@ -305,13 +330,18 @@ def handle_event(event):
     old_date = row.date
     if row.pk:
         undo_ticks(row)
+        undo_steps(row)
     row.direction = StravaActivity.INBOUND
     row.sport_type = str(data.get('sport_type') or data.get('type') or '')[:40]
     row.start_date_local = timezone.make_aware(start, timezone.get_current_timezone()) if start else None
     row.elapsed_time = int(data.get('elapsed_time') or 0)
     row.date = _logical_date(conn.user_id, start) if start else None
     row.ticks, row.result = [], ''
+    per_km = STEPS_PER_KM.get(row.sport_type)
+    distance = float(data.get('distance') or 0)
+    row.steps = int(round(distance / 1000 * per_km, -1)) if per_km and distance > 0 else None
     row.save()
+    apply_steps(row)
     apply_mapping(row)
     if old_date and old_date != row.date:
         reapply_day(conn.user_id, old_date)
@@ -375,6 +405,53 @@ def apply_mapping(row):
     row.result = 'ticked' if ticks else 'already_done'
     row.save(update_fields=['ticks', 'result', 'updated_at'])
     return row
+
+
+def apply_steps(row):
+    """Add the walk's step estimate to the day's Steps tracker (a single value per day: the estimate
+    goes on top of what is there). Typing the day's steps from your phone later replaces it."""
+    if not row.steps or not row.date:
+        return
+    from board import metrics as mx
+    from board.models import MetricEntry
+    from fitness.program import fitness_metric
+    m = fitness_metric(row.user_id, 'steps')
+    if not m:
+        return
+    entry = MetricEntry.objects.filter(metric=m, date=row.date).order_by('-at').first()
+    counted = dict((entry.data or {}).get('strava') or {}) if entry else {}
+    if str(row.activity_id) in counted:
+        return
+    at = row.start_date_local or timezone.now()
+    if mx.logical_date_of(row.user_id, at) != row.date:
+        at = timezone.now()
+    entry = mx.log_entry(m, value=(float(entry.value) if entry else 0) + row.steps, at=at, source='strava')
+    entry.data = {**(entry.data or {}), 'strava': {**counted, str(row.activity_id): row.steps}}
+    entry.save(update_fields=['data'])
+
+
+def undo_steps(row):
+    """Take this activity's estimate back off, unless the day's steps were typed in since."""
+    if not row.steps or not row.date:
+        return
+    from board import metrics as mx
+    from board.models import MetricEntry
+    from fitness.program import fitness_metric
+    m = fitness_metric(row.user_id, 'steps')
+    entry = m and MetricEntry.objects.filter(metric=m, date=row.date).order_by('-at').first()
+    counted = dict((entry.data or {}).get('strava') or {}) if entry else {}
+    est = counted.pop(str(row.activity_id), None)
+    if est is None:
+        return
+    left = float(entry.value) - est
+    if left <= 0 and not counted:
+        mx.delete_entry(entry)
+        return
+    entry.value = max(0, left)
+    entry.data = {**(entry.data or {}), 'strava': counted}
+    entry.save(update_fields=['value', 'data'])
+    mx.sync_metric_habits(m, row.date)
+    mx.sync_linked_steps(m, row.date)
 
 
 def undo_ticks(row):
@@ -475,6 +552,35 @@ def upload_workout(session):
                       start_date_local=session.started_at, elapsed_time=elapsed, date=session.date,
                       result='own_upload'))
     return activity_id
+
+
+def sync_recent(user_id, days=7):
+    """Pull the last ``days`` of activities from Strava: catches anything the webhook missed.
+    Activities already applied are left alone; returns how many were new."""
+    from fitness.models import WorkoutSession
+    conn = StravaConnection.objects.filter(user_id=user_id).first()
+    if not conn:
+        raise StravaError('Connect Strava first')
+    after = int((timezone.now() - timedelta(days=days)).timestamp())
+    resp = requests.get(f'{API}/athlete/activities', params={'after': after, 'per_page': 100},
+                        headers={'Authorization': f'Bearer {access_token(conn)}'}, timeout=TIMEOUT)
+    if resp.status_code in (401, 403):
+        raise StravaError('Strava refused the request. Disconnect and connect again.')
+    resp.raise_for_status()
+    new = 0
+    for data in resp.json() or []:
+        aid = data.get('id')
+        if not aid:
+            continue
+        if WorkoutSession.objects.filter(strava_activity_id=aid).exists() or \
+                StravaActivity.objects.filter(activity_id=aid, direction=StravaActivity.OUTBOUND).exists():
+            continue
+        row = StravaActivity.objects.filter(activity_id=aid, user_id=user_id).first()
+        if row and row.ticks:
+            continue                        # already ticked something: nothing to redo
+        ingest(conn, data)
+        new += 1
+    return new
 
 
 def status(user_id):
