@@ -123,7 +123,7 @@ def _sync_calendar_events(user, today):
     """Pull Google Calendar events for today and upsert into TimelineEvent."""
     try:
         from board.calendar_views import sync_calendar_events_for_user_date
-        sync_calendar_events_for_user_date(user, today)
+        sync_calendar_events_for_user_date(user, today, force=True)
     except Exception:
         pass
 

@@ -268,7 +268,9 @@ class Habit(BoardScoped):
         if cached is None:
             from board.streaks import StreakContext, habit_streaks
             ctx = getattr(self, '_streak_ctx', None) or StreakContext(self.user_id)
-            logs = {x.date: x.is_done for x in self.habitlog_set.all()}
+            logs = getattr(self, '_log_map', None)
+            if logs is None:
+                logs = {x.date: x.is_done for x in self.habitlog_set.all()}
             cached = self._streak_cache = habit_streaks(self, logs, ctx)
         return cached
 

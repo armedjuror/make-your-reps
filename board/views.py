@@ -350,7 +350,10 @@ class TaskGroupViewSet(AuthenticatedModelViewSet):
 
     def list(self, request, **kwargs):
         user_id = request.session.get('user_id')
-        queryset = self.get_queryset().filter(user_id=user_id)
+        queryset = self.get_queryset().filter(user_id=user_id).annotate(
+            n_tasks=Count('tasks', filter=Q(tasks__is_deleted=False)),
+            n_pending=Count('tasks', filter=Q(tasks__is_deleted=False, tasks__is_done=False)),
+        )
         data = self.get_serializer(queryset, many=True).data
         return Response({'status': 'success', 'data': data})
 
@@ -435,7 +438,7 @@ class TaskViewSet(AuthenticatedModelViewSet):
             queryset = queryset.filter(is_done=False)
 
         queryset = queryset.order_by(F('deadline').asc(nulls_last=True), 'created_at')
-        data = self.get_serializer(queryset, many=True).data
+        data = TaskSerializer.fast_list(queryset)
         return Response({
             'status': 'success',
             'data': data
@@ -772,8 +775,6 @@ class HabitViewSet(AuthenticatedModelViewSet):
         statuses = [habit_status] + ([HabitStatus.PAUSED.value] if habit_status == HabitStatus.ACTIVE.value else [])
         queryset = self.get_queryset().filter(
             status__in=statuses, kind=''
-        ).annotate(
-            total_reps_count=Count('habitlog', filter=Q(habitlog__is_done=True))
         ).prefetch_related(
             Prefetch(
                 'habitlog_set',
@@ -785,13 +786,19 @@ class HabitViewSet(AuthenticatedModelViewSet):
                 queryset=HabitLog.objects.filter(date__gte=month_start, date__lte=month_end),
                 to_attr='month_logs_prefetched',
             ),
-            'habitlog_set',   # full history, one query, for the streak walk
             'steps',
             'routine_blocks',
-        ).order_by('notify_at', 'created_at')
+        ).order_by('notify_at', 'created_at', 'id')
         queryset = list(queryset)
+        # Full history for the streak walk and total reps: one light query of
+        # (habit, date, is_done) tuples instead of a model object per log
+        log_maps = {h.id: {} for h in queryset}
+        for hid, d, done in HabitLog.objects.filter(habit_id__in=log_maps).values_list('habit_id', 'date', 'is_done'):
+            log_maps[hid][d] = done
         for h in queryset:
             h._streak_ctx = streak_ctx
+            h._log_map = log_maps[h.id]
+            h.total_reps_count = sum(1 for done in h._log_map.values() if done)
         ctx = self.get_serializer_context()
         ctx['month'] = month
         data = self.serializer_class(queryset, many=True, context=ctx).data
@@ -1205,6 +1212,11 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
         return Response({'status': 'success', 'message': 'Item removed'})
 
 
+def _day_start(d):
+    """Start of a local calendar date as an aware datetime."""
+    return timezone.make_aware(datetime.combine(d, time.min))
+
+
 class TimelineEventViewSet(AuthenticatedModelViewSet):
     serializer_class = TimelineEventSerializer
 
@@ -1269,7 +1281,9 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
         elif target_date:
             try:
                 parsed_date = datetime.strptime(target_date, '%Y-%m-%d').date()
-                queryset = queryset.filter(timestamp__date=parsed_date)
+                # A range, not timestamp__date, so the (user, timestamp) index is used
+                queryset = queryset.filter(timestamp__gte=_day_start(parsed_date),
+                                           timestamp__lt=_day_start(parsed_date + timedelta(days=1)))
             except ValueError:
                 pass
 
@@ -1278,12 +1292,14 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
         if parsed_date:
             try:
                 from board.calendar_views import sync_calendar_events_for_user_date
-                sync_calendar_events_for_user_date(User.objects.get(id=user_id), parsed_date)
+                sync_calendar_events_for_user_date(user_id, parsed_date)
             except Exception:
                 logging.getLogger(__name__).exception('Calendar sync failed for user %s', user_id)
 
-        queryset = queryset.order_by('-timestamp')[:limit]
-        data = list(self.get_serializer(queryset, many=True).data)
+        events = list(queryset.order_by('-timestamp')[:limit])
+        ctx = self.get_serializer_context()
+        TimelineEventSerializer.preload(events, ctx, user_id)
+        data = list(TimelineEventSerializer(events, many=True, context=ctx).data)
         day_info = None
 
         # Answered habit reminders for a masked private habit show as a bare 'Reminder'
@@ -1293,7 +1309,8 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
                 reference__model='Habit', reference__id__in=masked_habit_ids,
             )
             if parsed_date:
-                masked_events = masked_events.filter(timestamp__date=parsed_date)
+                masked_events = masked_events.filter(timestamp__gte=_day_start(parsed_date),
+                                                     timestamp__lt=_day_start(parsed_date + timedelta(days=1)))
             for ev in masked_events:
                 data.append({
                     'id': f'reminder-{ev.id}', 'timestamp': ev.timestamp.isoformat(),
@@ -1329,13 +1346,17 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
             from board import metrics as _mx
             _, hidden_metrics = _hidden_ids(request, user_id)
             _mx.ensure_sleep_metric(user_id)
-            for m in (visible_items(user_id, Metric, squads=False).filter().exclude(id__in=hidden_metrics)
-                      .filter(Q(remind_at__isnull=False) | Q(system_key='sleep'))):
+            reminded = list(visible_items(user_id, Metric, squads=False).exclude(id__in=hidden_metrics)
+                            .filter(Q(remind_at__isnull=False) | Q(system_key='sleep')))
+            day_entries = {}
+            for e in _mx.MetricEntry.objects.filter(metric__in=[m.id for m in reminded], date=parsed_date):
+                day_entries.setdefault(e.metric_id, []).append(e)
+            for m in reminded:
                 m_time = _mx.reminder_time(m, detail)
                 if m_time is None:
                     continue
                 m_ts = timezone.make_aware(datetime.combine(parsed_date, m_time))
-                logged = _mx.day_value(m, parsed_date) > 0
+                logged = _mx.value_of(m, day_entries.get(m.id, [])) > 0
                 data.append({
                     'id': f'metric-{m.id}-{parsed_date}',
                     'timestamp': m_ts.isoformat(),
@@ -1995,96 +2016,142 @@ SCORE_WEIGHTS = {'habit': 4, 'routine': 3, 'todo': 1, 'tracker': 1, 'journal': 1
 
 def _compute_productivity_score(user_id, target_date, now=None, include_private=False):
     """Compute productivity score for a given date. Returns a dict."""
-    from board.models import HabitKind
+    return _productivity_scores(user_id, [target_date], now=now, include_private=include_private)[target_date]
+
+
+def _productivity_scores(user_id, dates, now=None, include_private=False):
+    """
+    Productivity scores for many dates of one user, {date: dict}.
+
+    Every category is loaded once for the whole range and split per date in memory,
+    so 30 days cost about the same number of queries as one.
+    """
+    from board.days import resolve_days
+    from board.metrics import light_dates, reminder_time, target_on, value_of
+    from board.models import HabitKind, Metric, MetricEntry
     from fitness.models import SessionStatus, WorkoutSession
-    weekday = target_date.weekday()
+    dates = list(dates)
+    lo, hi = min(dates), max(dates)
 
     # Habits: every habit scheduled for the day. The fitness Health habit is left out (its
     # water / protein / sleep are the trackers below), and so is Activity on a day the
     # workout was skipped (a deliberate choice, like a skipped routine block).
-    active_habits = visible_items(user_id, Habit, squads=False).filter(status=HabitStatus.ACTIVE.value, is_system=False) \
+    habits_qs = visible_items(user_id, Habit, squads=False).filter(status=HabitStatus.ACTIVE.value, is_system=False) \
         .exclude(kind=HabitKind.HEALTH)
     if not include_private:
-        active_habits = active_habits.filter(is_private=False)
-    if WorkoutSession.objects.filter(user_id=user_id, date=target_date, status=SessionStatus.SKIPPED).exists():
-        active_habits = active_habits.exclude(kind=HabitKind.ACTIVITY)
-    done_ids = set(HabitLog.objects.filter(habit__in=active_habits, date=target_date, is_done=True)
-                   .values_list('habit_id', flat=True))
-    habits_due = habits_done = 0
-    for habit in active_habits:
-        scheduled = not habit.frequency or weekday in habit.frequency
-        if scheduled or habit.id in done_ids:
-            habits_due += 1
-            habits_done += habit.id in done_ids
+        habits_qs = habits_qs.filter(is_private=False)
+    habits = list(habits_qs.only('id', 'frequency', 'kind'))
+    skipped = set(WorkoutSession.objects.filter(user_id=user_id, date__gte=lo, date__lte=hi,
+                                                status=SessionStatus.SKIPPED).values_list('date', flat=True))
+    done_by_date = {}
+    for hid, d in HabitLog.objects.filter(habit_id__in=[h.id for h in habits], date__gte=lo, date__lte=hi,
+                                          is_done=True).values_list('habit_id', 'date'):
+        done_by_date.setdefault(d, set()).add(hid)
 
     # Routine: every block of the day. Skipped and dropped (running late) blocks are a
     # deliberate choice and stay out.
-    from board.days import resolve_day
-    blocks = resolve_day(user_id, target_date, now=now)['blocks']
-    routine_done = sum(1 for b in blocks if b['status'] == 'done')
-    routine_due = sum(1 for b in blocks if b['status'] in ('done', 'missed', 'pending'))
+    detail = UserDetail.objects.filter(user_id=user_id).first()
+    resolved = resolve_days(user_id, dates, now=now, detail=detail)
 
-    todos_due = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date).count()
-    todos_done_deadline = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date, is_done=True).count()
-    todos_done_no_deadline = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__isnull=True, is_done=True, updated_at__date=target_date
-    ).count()
-    total_todos_done = todos_done_deadline + todos_done_no_deadline
-    todos_count = max(todos_due, total_todos_done)
+    # Todos: due that day (by deadline), or done that day without a deadline
+    tasks_qs = visible_items(user_id, Task, squads=False).filter(is_deleted=False)
+    day_lo = timezone.make_aware(datetime.combine(lo, time.min))
+    day_hi = timezone.make_aware(datetime.combine(hi + timedelta(days=1), time.min))
+    due = {}
+    for deadline, is_done in tasks_qs.filter(deadline__gte=day_lo, deadline__lt=day_hi) \
+            .values_list('deadline', 'is_done'):
+        n = due.setdefault(timezone.localtime(deadline).date(), [0, 0])
+        n[0] += 1
+        n[1] += is_done
+    done_no_deadline = {}
+    for (updated_at,) in tasks_qs.filter(deadline__isnull=True, is_done=True,
+                                         updated_at__gte=day_lo, updated_at__lt=day_hi).values_list('updated_at'):
+        d = timezone.localtime(updated_at).date()
+        done_no_deadline[d] = done_no_deadline.get(d, 0) + 1
 
-    daily_data = DailyData.objects.filter(user_id=user_id, date=target_date).first()
-    journaled = bool(daily_data and daily_data.journal and daily_data.journal.strip())
-    sleep_logged = bool(daily_data and daily_data.sleep_hours is not None)
+    daily = {dd.date: dd for dd in DailyData.objects.filter(user_id=user_id, date__gte=lo, date__lte=hi)}
 
     # Trackers, one share each:
     #   at most + limit:  earned while you stay within the limit
     #   at least + target: earned once the target is reached
     #   no target:        earned by logging; part of the day when it has a reminder (or is logged)
     # Slips never count.
-    from board.metrics import day_value, effective_target, reminder_time
-    from board.models import Metric, MetricEntry
-    detail = UserDetail.objects.filter(user_id=user_id).first()
-    trackers = visible_items(user_id, Metric, squads=False).filter(created_at__date__lte=target_date).exclude(system_key='slip')
+    trackers_qs = visible_items(user_id, Metric, squads=False).exclude(system_key='slip')
     if not include_private:
-        trackers = trackers.filter(is_private=False)
-    logged_ids = set(MetricEntry.objects.filter(metric__in=trackers, date=target_date)
-                     .values_list('metric_id', flat=True))
-    trackers_due = trackers_done = 0
-    for m in trackers:
-        target = effective_target(m, user_id, target_date)
-        if target is not None and m.direction == 'at_most':
-            due, earned = True, day_value(m, target_date) <= target
-        elif target is not None:
-            due, earned = True, day_value(m, target_date) >= target
-        else:
-            earned = m.id in logged_ids
-            due = earned or reminder_time(m, detail) is not None
-        trackers_due += due
-        trackers_done += earned and due
+        trackers_qs = trackers_qs.filter(is_private=False)
+    trackers = [(m, timezone.localtime(m.created_at).date(), reminder_time(m, detail) is not None)
+                for m in trackers_qs]
+    entries = {}
+    for e in MetricEntry.objects.filter(metric_id__in=[m.id for m, _, _ in trackers], date__gte=lo, date__lte=hi):
+        entries.setdefault((e.metric_id, e.date), []).append(e)
+    light = light_dates(user_id, lo, hi) if any(m.target_light is not None for m, _, _ in trackers) else set()
 
-    parts = {'habit': (habits_done, habits_due), 'routine': (routine_done, routine_due),
-             'todo': (total_todos_done, todos_count), 'tracker': (trackers_done, trackers_due),
-             'journal': (int(journaled), 1)}
-    available = sum(SCORE_WEIGHTS[k] for k, (_, n) in parts.items() if n)
-    earned = sum(SCORE_WEIGHTS[k] * d / n for k, (d, n) in parts.items() if n)
-    total = round(10 * earned / available, 1) if available else 0.0
-    # Each category's share of the 10, as it stands
-    share = {k: round(10 * SCORE_WEIGHTS[k] * d / n / available, 1) if n else 0.0 for k, (d, n) in parts.items()}
-    return {
-        'total': total,
-        **share,
-        'breakdown': {
-            'habits_done': habits_done,
-            'habits_due': habits_due,
-            'routine_done': routine_done,
-            'routine_due': routine_due,
-            'todos_done': total_todos_done,
-            'todos_due': todos_due,
-            'trackers_done': trackers_done,
-            'trackers_due': trackers_due,
-            'journaled': journaled,
-            'sleep_logged': sleep_logged,
+    out = {}
+    for target_date in dates:
+        weekday = target_date.weekday()
+        done_ids = done_by_date.get(target_date, set())
+        habits_due = habits_done = 0
+        for habit in habits:
+            if target_date in skipped and habit.kind == HabitKind.ACTIVITY:
+                continue
+            scheduled = not habit.frequency or weekday in habit.frequency
+            if scheduled or habit.id in done_ids:
+                habits_due += 1
+                habits_done += habit.id in done_ids
+
+        blocks = resolved[target_date]['blocks']
+        routine_done = sum(1 for b in blocks if b['status'] == 'done')
+        routine_due = sum(1 for b in blocks if b['status'] in ('done', 'missed', 'pending'))
+
+        todos_due, todos_done_deadline = due.get(target_date, (0, 0))
+        total_todos_done = todos_done_deadline + done_no_deadline.get(target_date, 0)
+        todos_count = max(todos_due, total_todos_done)
+
+        daily_data = daily.get(target_date)
+        journaled = bool(daily_data and daily_data.journal and daily_data.journal.strip())
+        sleep_logged = bool(daily_data and daily_data.sleep_hours is not None)
+
+        trackers_due = trackers_done = 0
+        for m, created, has_reminder in trackers:
+            if created > target_date:
+                continue
+            day_entries = entries.get((m.id, target_date), [])
+            target = target_on(m, target_date in light)
+            if target is not None and m.direction == 'at_most':
+                is_due, earned = True, value_of(m, day_entries) <= target
+            elif target is not None:
+                is_due, earned = True, value_of(m, day_entries) >= target
+            else:
+                earned = bool(day_entries)
+                is_due = earned or has_reminder
+            trackers_due += is_due
+            trackers_done += earned and is_due
+
+        parts = {'habit': (habits_done, habits_due), 'routine': (routine_done, routine_due),
+                 'todo': (total_todos_done, todos_count), 'tracker': (trackers_done, trackers_due),
+                 'journal': (int(journaled), 1)}
+        available = sum(SCORE_WEIGHTS[k] for k, (_, n) in parts.items() if n)
+        earned = sum(SCORE_WEIGHTS[k] * d / n for k, (d, n) in parts.items() if n)
+        total = round(10 * earned / available, 1) if available else 0.0
+        # Each category's share of the 10, as it stands
+        share = {k: round(10 * SCORE_WEIGHTS[k] * d / n / available, 1) if n else 0.0 for k, (d, n) in parts.items()}
+        out[target_date] = {
+            'total': total,
+            **share,
+            'breakdown': {
+                'habits_done': habits_done,
+                'habits_due': habits_due,
+                'routine_done': routine_done,
+                'routine_due': routine_due,
+                'todos_done': total_todos_done,
+                'todos_due': todos_due,
+                'trackers_done': trackers_done,
+                'trackers_due': trackers_due,
+                'journaled': journaled,
+                'sleep_logged': sleep_logged,
+            }
         }
-    }
+    return out
 
 
 class ProductivityScoreView(APIView):
@@ -2123,12 +2190,9 @@ class ProductivityScoreHistoryView(APIView):
         now = timezone.now()
         today = timezone.localdate()
 
-        history = []
-        for i in range(days - 1, -1, -1):
-            d = today - timedelta(days=i)
-            score = _compute_productivity_score(user_id, d, now=(now if i == 0 else None),
-                                                include_private=privacy.include_private(request))
-            history.append({'date': d.isoformat(), 'score': score['total']})
+        span = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+        scores = _productivity_scores(user_id, span, now=now, include_private=privacy.include_private(request))
+        history = [{'date': d.isoformat(), 'score': scores[d]['total']} for d in span]
 
         return Response({'status': 'success', 'data': history})
 

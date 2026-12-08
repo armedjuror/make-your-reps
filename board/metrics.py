@@ -49,6 +49,29 @@ def day_value(metric, target_date):
     return qs.aggregate(t=Sum('value'))['t'] or Decimal(0)
 
 
+def value_of(metric, entries):
+    """``day_value`` from a day's entries already in memory (no query)."""
+    if metric.kind == MetricKind.COUNTER:
+        return Decimal(len(entries))
+    if metric.kind == MetricKind.SINGLE:
+        return max(entries, key=lambda e: (e.at, e.id)).value if entries else Decimal(0)
+    return sum((e.value for e in entries), Decimal(0))
+
+
+def light_dates(user_id, start, end):
+    """Dates in [start, end] whose plan is Light or Disrupted (where ``target_light`` applies)."""
+    return set(DayPlan.objects.filter(user_id=user_id, date__gte=start, date__lte=end,
+                                      mode__in=(DayMode.LIGHT, DayMode.DISRUPTED))
+               .values_list('date', flat=True))
+
+
+def target_on(metric, is_light):
+    """``effective_target`` when the day's mode is already known."""
+    if metric.target_light is not None and is_light:
+        return metric.target_light
+    return metric.target
+
+
 def breached(metric, user_id, target_date):
     """An 'at most' metric over its target for the day."""
     if metric.direction != 'at_most':
@@ -100,11 +123,17 @@ def clean_data(metric, data):
     return out
 
 
-def chips(metric, limit_days=90):
-    """Choice options per field, most used first, then the rest in defined order."""
-    since = timezone.localdate() - timedelta(days=limit_days)
+def chips(metric, limit_days=90, entries=None):
+    """Choice options per field, most used first, then the rest in defined order.
+
+    ``entries``: the window's entry ``data`` dicts when the caller already has them.
+    """
     out = {}
-    entries = list(MetricEntry.objects.filter(metric=metric, date__gte=since).values_list('data', flat=True))
+    if not any(f.get('type') == 'choice' for f in metric.fields or []):
+        return out
+    if entries is None:
+        since = timezone.localdate() - timedelta(days=limit_days)
+        entries = list(MetricEntry.objects.filter(metric=metric, date__gte=since).values_list('data', flat=True))
     for f in metric.fields or []:
         if f['type'] != 'choice':
             continue
@@ -235,11 +264,12 @@ def insights(metric, days=30):
     by_day = {}
     for e in entries:
         by_day.setdefault(e.date, []).append(e)
+    light = light_dates(user_id, since, today) if metric.target_light is not None else set()
     daily = []
     for i in range(days):
         d = since + timedelta(days=i)
-        daily.append({'date': d.isoformat(), 'value': float(day_value(metric, d)),
-                      'target': _f(effective_target(metric, user_id, d))})
+        daily.append({'date': d.isoformat(), 'value': float(value_of(metric, by_day.get(d, []))),
+                      'target': _f(target_on(metric, d in light))})
     triggers = {}
     for f in metric.fields or []:
         if f['type'] == 'choice':

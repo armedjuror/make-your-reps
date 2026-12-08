@@ -29,7 +29,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY')
 SITE_ID = int(os.environ.get("SITE_ID", 1))
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DEBUG', 'True').lower() in ('1', 'true', 'yes')
 
 ALLOWED_HOSTS = [
     '127.0.0.1',
@@ -115,6 +115,10 @@ DATABASES = {
         'PASSWORD': os.getenv('DB_PASSWORD'),
         'HOST': os.getenv('DB_HOST', 'localhost'),
         'PORT': os.getenv('DB_PORT', '5432'),
+        # Reuse a worker's connection instead of opening a new Postgres connection
+        # (a fork on the server) for every request
+        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        'CONN_HEALTH_CHECKS': True,
     }
 }
 

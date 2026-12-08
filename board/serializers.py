@@ -70,10 +70,15 @@ class TaskGroupSerializer(serializers.ModelSerializer):
         exclude = ('user',)
         read_only_fields = ['created_at', 'updated_at']
 
+    # The list view annotates both counts; single objects fall back to a query
     def get_task_count(self, obj):
+        if hasattr(obj, 'n_tasks'):
+            return obj.n_tasks
         return obj.tasks.filter(is_deleted=False).count()
 
     def get_pending_count(self, obj):
+        if hasattr(obj, 'n_pending'):
+            return obj.n_pending
         return obj.tasks.filter(is_deleted=False, is_done=False).count()
 
 
@@ -90,6 +95,36 @@ class TaskSerializer(serializers.ModelSerializer):
     def get_squad(self, obj):
         from squads.items import squad_tag
         return squad_tag(obj.board) if obj.board_id else None
+
+    @staticmethod
+    def fast_list(tasks):
+        """
+        Same output as ``TaskSerializer(tasks, many=True).data`` for the list view, built
+        directly: DRF's per-field machinery costs ~0.1 ms a row, which adds up on a long
+        todo history.
+        """
+        from squads.items import squad_tag
+        dt = serializers.DateTimeField().to_representation
+        tags = {}
+        out = []
+        for t in tasks:
+            if t.board_id not in tags:
+                tags[t.board_id] = squad_tag(t.board) if t.board_id else None
+            out.append({
+                'id': t.id,
+                'group_name': t.group.name if t.group_id else None,
+                'squad': tags[t.board_id],
+                'task_name': t.task_name,
+                'deadline': dt(t.deadline) if t.deadline else None,
+                'is_done': t.is_done,
+                'completion_mode': t.completion_mode,
+                'created_at': dt(t.created_at) if t.created_at else None,
+                'board': t.board_id,
+                'group': t.group_id,
+                'assignee': t.assignee_id,
+                'completed_by': t.completed_by_id,
+            })
+        return out
 
 
 class DailyDataSerializer(serializers.ModelSerializer):
@@ -375,6 +410,44 @@ class TimelineEventSerializer(serializers.ModelSerializer):
         model = TimelineEvent
         exclude = ('user',)
         read_only_fields = ['created_at', 'updated_at']
+
+    @staticmethod
+    def preload(events, context, user_id):
+        """Fill the group / squad-tag caches for a page of events in a few queries, not one per event."""
+        from squads import items as squad_items
+        from board.models import Habit, Metric, Task
+        refs = {'Task': set(), 'Habit': set(), 'Metric': set()}
+        todo_ids = set()
+        for ev in events:
+            ref = ev.reference or {}
+            model, ref_id = ref.get('model'), ref.get('id')
+            if model in refs and isinstance(ref_id, int) and not isinstance(ref_id, bool):
+                refs[model].add(ref_id)
+                if model == 'Task' and ev.event_type == 'todo':
+                    todo_ids.add(ref_id)
+        groups = context.setdefault('_task_groups', {})
+        if todo_ids:
+            rows = {r['id']: r for r in visible_items(user_id, Task).filter(pk__in=todo_ids)
+                    .values('id', 'group_id', 'group__name')}
+            for i in todo_ids:
+                r = rows.get(i)
+                groups[i] = {'id': r['group_id'], 'name': r['group__name']} if r and r['group_id'] else None
+        tags = context.setdefault('_squad_tags', {})
+        loaders = {
+            'Task': (lambda ids: Task.objects.filter(pk__in=ids).select_related('board'),
+                     lambda row: squad_items.squad_tag(row.board)),
+            'Habit': (lambda ids: Habit.objects.filter(pk__in=ids).select_related('linked_squad_habit__board'),
+                      squad_items.squad_tag_for_habit),
+            'Metric': (lambda ids: Metric.objects.filter(pk__in=ids).select_related('linked_squad_tracker__board'),
+                       squad_items.squad_tag_for_metric),
+        }
+        for model, ids in refs.items():
+            if not ids:
+                continue
+            load, tag_of = loaders[model]
+            rows = {row.pk: row for row in load(ids)}
+            for i in ids:
+                tags[(model, i)] = tag_of(rows[i]) if i in rows else None
 
     def get_group(self, obj):
         ref = obj.reference or {}

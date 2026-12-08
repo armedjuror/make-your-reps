@@ -145,14 +145,43 @@ def resolve_day(user, target_date, now=None, closing=False, detail=None):
     """
     user_id = getattr(user, 'id', user)
     detail = detail or get_detail(user_id)
-    now_local = logical_now(now)
-    today = logical_today(user_id, now, detail)
     plan = plan_for(user_id, target_date)
-    template, mode, source, is_default = resolved_plan(detail, plan, target_date)
-
+    template = resolved_plan(detail, plan, target_date)[0]
     entries = list(RoutineEntry.objects.filter(user_id=user_id, routine_type=template)
                    .select_related('habit').order_by('time', 'id'))
     logs = list(BlockLog.objects.filter(user_id=user_id, date=target_date))
+    return _resolve(user_id, target_date, detail, plan, entries, logs, now=now, closing=closing)
+
+
+def resolve_days(user, dates, now=None, detail=None):
+    """``resolve_day`` for many dates of one user in four queries. Returns {date: resolved}."""
+    user_id = getattr(user, 'id', user)
+    dates = list(dates)
+    if not dates:
+        return {}
+    detail = detail or get_detail(user_id)
+    lo, hi = min(dates), max(dates)
+    plans = {p.date: p for p in DayPlan.objects.filter(user_id=user_id, date__gte=lo, date__lte=hi)}
+    entries_by_type = {}
+    for e in RoutineEntry.objects.filter(user_id=user_id).select_related('habit').order_by('time', 'id'):
+        entries_by_type.setdefault(e.routine_type, []).append(e)
+    logs_by_date = {}
+    for l in BlockLog.objects.filter(user_id=user_id, date__gte=lo, date__lte=hi):
+        logs_by_date.setdefault(l.date, []).append(l)
+    out = {}
+    for d in dates:
+        plan = plans.get(d)
+        template = resolved_plan(detail, plan, d)[0]
+        out[d] = _resolve(user_id, d, detail, plan, entries_by_type.get(template, []),
+                          logs_by_date.get(d, []), now=now)
+    return out
+
+
+def _resolve(user_id, target_date, detail, plan, entries, logs, now=None, closing=False):
+    """The pure part of ``resolve_day``: everything after the rows are loaded."""
+    now_local = logical_now(now)
+    today = logical_today(user_id, now, detail)
+    template, mode, source, is_default = resolved_plan(detail, plan, target_date)
     log_by_entry = {l.entry_id: l for l in logs if l.entry_id}
     orphan_logs = [l for l in logs if not l.entry_id]
 
