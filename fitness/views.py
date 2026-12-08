@@ -142,7 +142,7 @@ def session_payload(habit, d):
                           'still': asset_url((ex.animation or {}).get('still')) if ex else None,
                           'dose': ex.dose_label(b.get('rounds', 1), it.get('reps'), it.get('seconds')) if ex else ''})
         blocks.append({**b, 'items': items})
-    return {'name': day.name, 'phase': phase.name, 'blocks': blocks, 'exercise_count': len(exs)}
+    return {'name': day.name, 'phase': phase.name if phase else None, 'blocks': blocks, 'exercise_count': len(exs)}
 
 
 def tracker_json(m, d):

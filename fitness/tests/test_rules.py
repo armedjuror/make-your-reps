@@ -338,6 +338,9 @@ class OnboardingApiTest(FitnessBase):
         self.assertEqual(tomorrow.name, 'Upper body')
         refresh(habit, self.today)                                       # re-reading today never flips it back
         self.assertTrue(HabitLog.objects.get(habit=habit, date=self.today).is_done)
+        ov = self.client.get('/board/api/fitness/overview/')                # kept day has no phase
+        self.assertEqual(ov.status_code, 200, ov.content)
+        self.assertEqual(ov.json()['data']['activity']['session']['name'], 'Full body')
 
     def test_replan_starts_today_when_not_done(self):
         self.post({**AJWAD, 'confirm': True})
