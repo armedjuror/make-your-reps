@@ -225,7 +225,35 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    position: relative;
 }
+
+/* Breakdown under the ring on hover / keyboard focus (pointer devices; a tap opens Progress) */
+.score-pop { display: none; position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%); z-index: 1060;
+    width: 300px; padding: 12px 14px; text-align: left; cursor: default;
+    background: var(--paper-bg-end, var(--paper-bg, #111)); border: 1px solid var(--ink-brown); border-radius: var(--radius, 10px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.score-pop:empty { display: none !important; }
+@media (hover: hover) {
+    .productivity-score:hover .score-pop, .productivity-score:focus-visible .score-pop { display: block; }
+}
+.score-pop-head { font-weight: 700; color: var(--ink-brown); margin-bottom: 8px; }
+.score-bd-row { padding: 6px 0; }
+.score-bd-row + .score-bd-row { border-top: 1px dashed color-mix(in srgb, var(--ink-gray) 30%, transparent); }
+.score-bd-top { display: flex; align-items: baseline; gap: 8px; font-size: .85rem; }
+.score-bd-label { font-weight: 600; }
+.score-bd-count { color: var(--ink-gray); font-size: .78rem; }
+.score-bd-pts { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 600; }
+.score-bd-pts small { color: var(--ink-gray); font-weight: 400; }
+.score-bd-bar { height: 4px; border-radius: 2px; margin-top: 4px; background: color-mix(in srgb, var(--ink-gray) 25%, transparent); overflow: hidden; }
+.score-bd-bar span { display: block; height: 100%; background: var(--ink-brown); }
+.score-bd-row.full .score-bd-bar span { background: var(--accent-green, #4caf50); }
+.score-bd-open { font-size: .75rem; color: var(--ink-gray); margin-top: 3px; line-height: 1.35; }
+.score-bd-empty { font-size: .85rem; color: var(--ink-gray); margin: 0; }
+.score-breakdown-card { max-width: 560px; padding: 8px 16px; border: 1px solid color-mix(in srgb, var(--ink-brown) 40%, transparent); border-radius: var(--radius, 10px); }
+.score-breakdown-card .score-bd-top { font-size: .95rem; }
+.score-breakdown-card .score-bd-open { font-size: .82rem; }
+.ach-score-today { color: var(--ink-brown); margin-left: 6px; font-size: .9em; }
 
 .score-ring {
     position: relative;

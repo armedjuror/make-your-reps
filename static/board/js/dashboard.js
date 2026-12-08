@@ -53,7 +53,7 @@ function switchPane(pane) {
         else if (pane === 'settings') Settings.loadSearchEngines();
     } else {
         // Refresh data-driven panes on every visit
-        if (pane === 'achievements') MiscPane.loadAchievements();
+        if (pane === 'achievements') { MiscPane.loadAchievements(); General.loadProductivityScore(); }
         else if (pane === 'reading-list') ReadingList.loadAll();
         else if (pane === 'squads') { MiscPane.load(); Squads.loadPage(); }
     }
@@ -231,6 +231,14 @@ const General = {
 
                 document.getElementById('score-value').textContent = score;
                 if (typeof Gamification !== 'undefined') Gamification.checkPerfectDay(data);
+                // What made it: under the ring on hover, and on the Progress page
+                const html = this.scoreBreakdownHtml(data);
+                const pop = document.getElementById('score-pop');
+                if (pop) pop.innerHTML = `<div class="score-pop-head">${score} / 10 today</div>${html}`;
+                const card = document.getElementById('ach-score-breakdown');
+                if (card) card.innerHTML = html;
+                const today = document.getElementById('ach-score-today');
+                if (today) today.textContent = `${score} / 10`;
 
                 // Animate the SVG ring
                 const circle = document.getElementById('score-circle');
@@ -239,6 +247,32 @@ const General = {
                 circle.style.strokeDashoffset = circumference * (1 - pct);
             }
         });
+    },
+    /** Each part's points of what it could give today, with what's still open in it. */
+    scoreBreakdownHtml(data) {
+        const esc = (x) => { const d = document.createElement('div'); d.textContent = x == null ? '' : String(x); return d.innerHTML; };
+        const num = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        const parts = data.parts || [];
+        if (!parts.length) return '<p class="score-bd-empty">Nothing planned yet today.</p>';
+        const item = (p, o) => {
+            if (p.key !== 'tracker') return esc(o);
+            if (o.target == null) return `${esc(o.name)}: not logged`;
+            return `${esc(o.name)} ${num(o.value)} ${o.limit ? 'over' : 'of'} ${num(o.target)} ${esc(o.unit || '')}`;
+        };
+        return parts.map(p => {
+            const full = p.points >= p.max;
+            const open = (p.open || []).slice(0, 6);
+            const more = (p.open || []).length - open.length;
+            return `<div class="score-bd-row${full ? ' full' : ''}">
+                <div class="score-bd-top">
+                    <span class="score-bd-label">${esc(p.label)}</span>
+                    <span class="score-bd-count">${p.done} / ${p.of}</span>
+                    <span class="score-bd-pts">${p.points} <small>of ${p.max}</small></span>
+                </div>
+                <div class="score-bd-bar"><span style="width:${p.max ? Math.round(100 * p.points / p.max) : 0}%"></span></div>
+                ${open.length ? `<div class="score-bd-open">${open.map(o => item(p, o)).join(' · ')}${more > 0 ? ` · +${more} more` : ''}</div>` : ''}
+            </div>`;
+        }).join('');
     },
     startClock() {
         // The date sits in the Today header; the time left the nav (the device shows it)

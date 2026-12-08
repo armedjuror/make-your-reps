@@ -409,6 +409,19 @@ class DayApiTests(Base):
         other = Metric.objects.create(user=self.other, name='W', unit='ml', kind='additive')
         self.assertEqual(self.client.delete(f'/board/api/metrics/{other.id}/entries/{mid}/').status_code, 404)
 
+    def test_due_today_item_leaves_once_the_deadline_moves_anywhere(self):
+        from board.models import Task, TimelineEvent, TimelineEventType
+        t = Task.objects.create(user=self.user, task_name='Make a reel', deadline=NOW)
+        ev = lambda: [e for e in self.client.get(f'/board/api/timeline/?date={TODAY}').json()['data']
+                      if e['event_type'] == 'todo']
+        TimelineEvent.objects.create(user=self.user, timestamp=NOW, event_type=TimelineEventType.TODO,
+                                     event='Due today: Make a reel', reference={'model': 'Task', 'id': t.id},
+                                     action={'mark_done': [True, False]})
+        self.assertEqual(len(ev()), 1)
+        Task.objects.filter(pk=t.pk).update(deadline=NOW + timedelta(days=1))   # moved outside the todo list
+        self.assertEqual(ev(), [])
+        self.assertFalse(TimelineEvent.objects.filter(reference__id=t.id).exists())
+
     def test_cannot_log_another_users_block(self):
         theirs = self.entry('Wake', 5, user=self.other)
         r = self.client.put(f'/board/api/day_plans/2026-11-05/blocks/{theirs.id}/', {'status': 'done'},
@@ -956,6 +969,17 @@ class RoutineScoreTests(Base):
         self.assertEqual(self.score()['total'], 7.5)        # routine 3 of the 4 available
         DailyData.objects.create(user=self.user, date=TODAY, journal='good day')
         self.assertEqual(self.score()['total'], 10.0)
+
+    def test_parts_say_what_made_the_score_and_whats_open(self):
+        self.routine()
+        self.log(self.read, 'done')
+        d = self.score()
+        parts = {p['key']: p for p in d['parts']}
+        self.assertEqual(set(parts), {'routine', 'journal'})
+        self.assertEqual((parts['routine']['done'], parts['routine']['of']), (1, 5))
+        self.assertIn('Wake', parts['routine']['open'])
+        self.assertEqual(parts['journal']['open'], ['Write today’s journal'])
+        self.assertAlmostEqual(sum(p['max'] for p in d['parts']), 10, delta=0.1)
 
     def test_skipped_workout_and_the_health_habit_stay_out_of_habits(self):
         from board.models import HabitKind

@@ -105,7 +105,7 @@
         <!-- Score + Datetime (desktop right side) -->
         <div class="tab-meta-group">
             <div class="home-meta">
-                <div class="tab-item productivity-score" id="productivity-score" data-pane="achievements" role="button" tabindex="0" title="Productivity score · open Progress" aria-label="Productivity score, open Progress">
+                <div class="tab-item productivity-score" id="productivity-score" data-pane="achievements" role="button" tabindex="0" aria-label="Productivity score, open Progress" aria-describedby="score-pop">
                     <div class="score-ring">
                         <svg viewBox="0 0 80 80">
                             <circle class="score-bg" cx="40" cy="40" r="34" />
@@ -113,6 +113,7 @@
                         </svg>
                         <div class="score-value" id="score-value">-</div>
                     </div>
+                    <div class="score-pop" id="score-pop" role="tooltip"></div>
                 </div>
             </div>
             <button class="header-menu-btn" id="header-menu-btn" aria-label="Menu"><i class="fas fa-bars"></i></button>
@@ -610,6 +611,12 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Today's score: what made it -->
+                <div class="mb-4">
+                    <h5 class="ach-category-title">Today's Score <span class="ach-score-today" id="ach-score-today"></span></h5>
+                    <div class="score-breakdown score-breakdown-card" id="ach-score-breakdown"></div>
                 </div>
 
                 <!-- Productivity Score — Last 30 Days -->

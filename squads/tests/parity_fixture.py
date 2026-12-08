@@ -126,7 +126,8 @@ def snapshot(client, ids):
 # Keys this branch adds to responses. Parity is checked on everything else.
 ADDED_KEYS = {'squad', 'board', 'completion_mode', 'assignee', 'completed_by',   # tasks, habits
               'source', 'logged_at', 'late',                                        # habit logs
-              'routine_links', 'habit_name', 'month'}                               # habit links, month view
+              'routine_links', 'habit_name', 'month',                               # habit links, month view
+              'parts'}                                                              # score breakdown
 # Added keys whose name an older key also uses ('habit' is a habit's own name): dropped when empty
 ADDED_IF_EMPTY = {'habit'}
 

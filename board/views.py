@@ -1217,6 +1217,32 @@ def _day_start(d):
     return timezone.make_aware(datetime.combine(d, time.min))
 
 
+def _drop_stale_todo_events(events):
+    """A todo's "Due today" / "Overdue" item is stored when it's made, so a deadline moved
+    anywhere (the todo list, a timeline snooze, an AI change) or a deleted todo could leave it
+    behind. Drop the ones that no longer fit their task, and delete those never answered."""
+    todo = [e for e in events if e.event_type == TimelineEventType.TODO
+            and isinstance(e.reference, dict) and e.reference.get('model') == 'Task']
+    if not todo:
+        return events
+    tasks = {t.id: t for t in Task.objects.filter(pk__in={e.reference.get('id') for e in todo})}
+    stale = set()
+    for e in todo:
+        t = tasks.get(e.reference.get('id'))
+        if t is None or t.is_deleted:
+            stale.add(e.id)
+            continue
+        if e.action_response or t.is_done:
+            continue                                    # answered or done: it stays as history
+        day = timezone.localtime(e.timestamp).date()
+        due = timezone.localtime(t.deadline).date() if t.deadline else None
+        if due is None or (due > day) or (e.event.startswith('Due today') and due != day):
+            stale.add(e.id)
+    if stale:
+        TimelineEvent.objects.filter(pk__in=stale, action_response__isnull=True).delete()
+    return [e for e in events if e.id not in stale]
+
+
 class TimelineEventViewSet(AuthenticatedModelViewSet):
     serializer_class = TimelineEventSerializer
 
@@ -1296,7 +1322,7 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
             except Exception:
                 logging.getLogger(__name__).exception('Calendar sync failed for user %s', user_id)
 
-        events = list(queryset.order_by('-timestamp')[:limit])
+        events = _drop_stale_todo_events(list(queryset.order_by('-timestamp')[:limit]))
         ctx = self.get_serializer_context()
         TimelineEventSerializer.preload(events, ctx, user_id)
         data = list(TimelineEventSerializer(events, many=True, context=ctx).data)
@@ -2040,7 +2066,7 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
         .exclude(kind=HabitKind.HEALTH)
     if not include_private:
         habits_qs = habits_qs.filter(is_private=False)
-    habits = list(habits_qs.only('id', 'frequency', 'kind'))
+    habits = list(habits_qs.only('id', 'habit', 'frequency', 'kind'))
     skipped = set(WorkoutSession.objects.filter(user_id=user_id, date__gte=lo, date__lte=hi,
                                                 status=SessionStatus.SKIPPED).values_list('date', flat=True))
     done_by_date = {}
@@ -2057,12 +2083,15 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
     tasks_qs = visible_items(user_id, Task, squads=False).filter(is_deleted=False)
     day_lo = timezone.make_aware(datetime.combine(lo, time.min))
     day_hi = timezone.make_aware(datetime.combine(hi + timedelta(days=1), time.min))
-    due = {}
-    for deadline, is_done in tasks_qs.filter(deadline__gte=day_lo, deadline__lt=day_hi) \
-            .values_list('deadline', 'is_done'):
-        n = due.setdefault(timezone.localtime(deadline).date(), [0, 0])
+    due, open_todos_by_date = {}, {}
+    for deadline, is_done, name, created in tasks_qs.filter(deadline__gte=day_lo, deadline__lt=day_hi) \
+            .values_list('deadline', 'is_done', 'task_name', 'created_at'):
+        d = timezone.localtime(deadline).date()
+        n = due.setdefault(d, [0, 0])
         n[0] += 1
         n[1] += is_done
+        if not is_done:
+            open_todos_by_date.setdefault(d, []).append((created, name))
     done_no_deadline = {}
     for (updated_at,) in tasks_qs.filter(deadline__isnull=True, is_done=True,
                                          updated_at__gte=day_lo, updated_at__lt=day_hi).values_list('updated_at'):
@@ -2091,6 +2120,7 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
         weekday = target_date.weekday()
         done_ids = done_by_date.get(target_date, set())
         habits_due = habits_done = 0
+        open_habits = []
         for habit in habits:
             if target_date in skipped and habit.kind == HabitKind.ACTIVITY:
                 continue
@@ -2098,34 +2128,46 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
             if scheduled or habit.id in done_ids:
                 habits_due += 1
                 habits_done += habit.id in done_ids
+                if habit.id not in done_ids:
+                    open_habits.append(habit.habit)
 
         blocks = resolved[target_date]['blocks']
         routine_done = sum(1 for b in blocks if b['status'] == 'done')
         routine_due = sum(1 for b in blocks if b['status'] in ('done', 'missed', 'pending'))
+        open_blocks = [b['title'] for b in blocks if b['status'] in ('missed', 'pending')]
 
         todos_due, todos_done_deadline = due.get(target_date, (0, 0))
         total_todos_done = todos_done_deadline + done_no_deadline.get(target_date, 0)
         todos_count = max(todos_due, total_todos_done)
+        # Newest first, as the Task ordering gave them
+        open_todos = [n for _, n in sorted(open_todos_by_date.get(target_date, []),
+                                           key=lambda x: x[0], reverse=True)[:10]]
 
         daily_data = daily.get(target_date)
         journaled = bool(daily_data and daily_data.journal and daily_data.journal.strip())
         sleep_logged = bool(daily_data and daily_data.sleep_hours is not None)
 
         trackers_due = trackers_done = 0
+        open_trackers = []
         for m, created, has_reminder in trackers:
             if created > target_date:
                 continue
             day_entries = entries.get((m.id, target_date), [])
             target = target_on(m, target_date in light)
+            value = value_of(m, day_entries)
             if target is not None and m.direction == 'at_most':
-                is_due, earned = True, value_of(m, day_entries) <= target
+                is_due, earned = True, value <= target
             elif target is not None:
-                is_due, earned = True, value_of(m, day_entries) >= target
+                is_due, earned = True, value >= target
             else:
                 earned = bool(day_entries)
                 is_due = earned or has_reminder
             trackers_due += is_due
             trackers_done += earned and is_due
+            if is_due and not earned:
+                open_trackers.append({'name': m.name, 'unit': m.unit, 'value': float(value or 0),
+                                      'target': float(target) if target is not None else None,
+                                      'limit': m.direction == 'at_most'})
 
         parts = {'habit': (habits_done, habits_due), 'routine': (routine_done, routine_due),
                  'todo': (total_todos_done, todos_count), 'tracker': (trackers_done, trackers_due),
@@ -2135,9 +2177,18 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
         total = round(10 * earned / available, 1) if available else 0.0
         # Each category's share of the 10, as it stands
         share = {k: round(10 * SCORE_WEIGHTS[k] * d / n / available, 1) if n else 0.0 for k, (d, n) in parts.items()}
+        # What made the score, for the breakdown under the ring: each part's points of its
+        # possible points, and what's still open in it
+        open_items = {'habit': open_habits, 'routine': open_blocks, 'todo': open_todos,
+                      'tracker': open_trackers, 'journal': [] if journaled else ['Write today’s journal']}
+        labels = {'habit': 'Habits', 'routine': 'Routine', 'todo': 'Todos', 'tracker': 'Trackers', 'journal': 'Journal'}
+        detail_parts = [{'key': k, 'label': labels[k], 'done': d, 'of': n,
+                         'points': share[k], 'max': round(10 * SCORE_WEIGHTS[k] / available, 1) if available else 0.0,
+                         'open': open_items[k]} for k, (d, n) in parts.items() if n]
         out[target_date] = {
             'total': total,
             **share,
+            'parts': detail_parts,
             'breakdown': {
                 'habits_done': habits_done,
                 'habits_due': habits_due,
