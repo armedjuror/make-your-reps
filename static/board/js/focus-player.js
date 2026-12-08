@@ -826,10 +826,12 @@ const FocusPlayer = {
     },
 
     finishLighter() {
-        // Skip the remaining accessory (circuits) and the cool-down
-        this.rewriteAhead(ahead => ahead.filter(x => !['circuit', 'cooldown'].includes(x.block)));
+        // Skip the remaining accessory (circuits), cardio and the cool-down
+        const skip = ['circuit', 'cardio', 'cooldown'];
+        const cardio = this.steps.slice(this.idx + 1).some(x => x.block === 'cardio');
+        this.rewriteAhead(ahead => ahead.filter(x => !skip.includes(x.block)));
         this.closeSheet();
-        this.toast('Lighter finish: accessories and cool-down skipped');
+        this.toast(`Lighter finish: accessories${cardio ? ', cardio' : ''} and cool-down skipped`);
     },
 
     // ── Finish ────────────────────────────────────────────────
