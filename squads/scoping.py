@@ -42,10 +42,9 @@ def visible_board_ids(user_or_id):
     user_id = getattr(user_or_id, 'id', user_or_id)
     if user_id is None:
         return [], []
-    rows = Board.objects.filter(
-        Q(owner_id=user_id, type=BoardType.PERSONAL)
-        | Q(id__in=member_boards_q(user_id))
-    ).values_list('id', 'type')
+    # A UNION of two index lookups: an OR of the two made Postgres scan the whole boards table
+    rows = Board.objects.filter(owner_id=user_id, type=BoardType.PERSONAL).values_list('id', 'type').union(
+        Board.objects.filter(id__in=member_boards_q(user_id)).values_list('id', 'type'))
     personal, squads = [], []
     for board_id, board_type in rows:
         (personal if board_type == BoardType.PERSONAL else squads).append(board_id)

@@ -78,6 +78,9 @@ class StravaActivity(models.Model):
     result = models.CharField(max_length=24, blank=True, default='')  # ticked / unmapped / nothing_today / own_upload
     updated_at = models.DateTimeField(auto_now=True)
 
+    class Meta:
+        indexes = [models.Index(fields=['user', 'date'], name='strava_user_date')]
+
 
 # ── MCP: OAuth 2.1 ─────────────────────────────────────────
 

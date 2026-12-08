@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from board import metrics as mx
 from board.day_views import auth, fail, fitness_steps_payload, hidden_ids, ok, parse_date
 from board.days import logical_today
-from board.models import HabitKind, HabitLog, Metric
+from board.models import HabitKind, HabitLog, Metric, MetricEntry
 from fitness.models import DayKind, Exercise, FitnessProfile, FitnessTick, SessionStatus, WorkoutSession
 from fitness.program import (
     active_program, expand, fitness_habits, program_day, program_end, session_exercises, week_of,
@@ -58,9 +58,14 @@ def exercise_json(ex, full=False):
     return data
 
 
-def day_summary(habit, d):
-    """{kind, name} for an Activity habit on a date (no writes)."""
-    program = active_program(habit)
+_NOT_LOADED = object()
+
+
+def day_summary(habit, d, program=_NOT_LOADED):
+    """{kind, name} for an Activity habit on a date (no writes). Pass ``program`` when
+    summarising many days, so it's loaded once instead of once per day."""
+    if program is _NOT_LOADED:
+        program = active_program(habit)
     if not program:
         return {'kind': None, 'name': ''}
     _, day = program_day(program, d)
@@ -123,8 +128,9 @@ def session_detail(s):
     return out
 
 
-def session_payload(habit, d):
-    program = active_program(habit)
+def session_payload(habit, d, program=_NOT_LOADED):
+    if program is _NOT_LOADED:
+        program = active_program(habit)
     if not program:
         return None
     phase, day = program_day(program, d)
@@ -143,6 +149,26 @@ def session_payload(habit, d):
                           'dose': ex.dose_label(b.get('rounds', 1), it.get('reps'), it.get('seconds')) if ex else ''})
         blocks.append({**b, 'items': items})
     return {'name': day.name, 'phase': phase.name if phase else None, 'blocks': blocks, 'exercise_count': len(exs)}
+
+
+def trackers_json(metrics, d):
+    """``tracker_json`` for many trackers on one date: entries and day mode loaded once."""
+    metrics = list(metrics)
+    if not metrics:
+        return []
+    entries = {}
+    for e in MetricEntry.objects.filter(metric__in=[m.id for m in metrics], date=d):
+        entries.setdefault(e.metric_id, []).append(e)
+    light = {uid: bool(mx.light_dates(uid, d, d)) for uid in {m.user_id for m in metrics}
+             if any(x.target_light is not None for x in metrics)}
+    out = []
+    for m in metrics:
+        target = mx.target_on(m, light.get(m.user_id, False))
+        out.append({'id': m.id, 'key': m.fitness_key, 'name': m.name, 'unit': m.unit, 'kind': m.kind,
+                    'today': float(mx.value_of(m, entries.get(m.id, []))),
+                    'target': float(target) if target is not None else None,
+                    'quick_steps': [float(x) for x in m.quick_steps], 'is_private': m.is_private})
+    return out
 
 
 def tracker_json(m, d):
@@ -170,19 +196,18 @@ class OverviewView(APIView):
             block = {'habit_id': habit.id, 'name': habit.habit, 'streak': habit.current_streak,
                      **fitness_steps_payload(habit, d)}
             if habit.kind == HabitKind.ACTIVITY:
-                block['day'] = day_summary(habit, d)
-                block['session'] = session_payload(habit, d)
+                program = active_program(habit)
+                block['day'] = day_summary(habit, d, program)
+                block['session'] = session_payload(habit, d, program)
                 if block['session']:
                     from fitness.workouts import expire_stale, program_steps
                     expire_stale(user_id)
-                    program = active_program(habit)
                     _, day = program_day(program, d)
                     block['session']['minutes'] = max(1, round(sum(x['est_seconds'] for x in program_steps(program, day)) / 60))
                     last = WorkoutSession.objects.filter(user_id=user_id, date=d).exclude(
                         status=SessionStatus.ABANDONED).order_by('-started_at').first()
                     block['workout'] = session_brief(last) if last else None
                 out['activity'] = block
-                program = active_program(habit)
                 if program:
                     phase, _ = program_day(program, d)
                     end = program_end(program)
@@ -191,7 +216,7 @@ class OverviewView(APIView):
                                       'end_date': end.isoformat() if end else None,
                                       'week': week_of(program, d), 'phase': phase.name if phase else None}
                 out['preview'] = [{'date': (today + timedelta(days=i)).isoformat(),
-                                   **day_summary(habit, today + timedelta(days=i))} for i in range(1, 7)]
+                                   **day_summary(habit, today + timedelta(days=i), program)} for i in range(1, 7)]
                 # The last 7 days, today included: what was done and what was missed
                 start = today - timedelta(days=6)
                 done = set(HabitLog.objects.filter(habit=habit, date__gte=start, date__lte=today, is_done=True)
@@ -200,7 +225,7 @@ class OverviewView(APIView):
                 week = []
                 for i in range(7):
                     day = start + timedelta(days=i)
-                    summary = day_summary(habit, day)
+                    summary = day_summary(habit, day, program)
                     week.append({'date': day.isoformat(), **summary,
                                  'status': day_status(summary['kind'], day, today, day in done, sessions.get(day))})
                 out['week'] = week
@@ -208,8 +233,8 @@ class OverviewView(APIView):
                     user_id=user_id, status__in=[SessionStatus.COMPLETED, SessionStatus.PARTIAL]).order_by('-date', '-started_at')[:8]]
             else:
                 out['health'] = block
-        out['trackers'] = [tracker_json(m, d) for m in
-                           Metric.objects.filter(user_id=user_id, domain='fitness').exclude(id__in=hidden_metrics)]
+        out['trackers'] = trackers_json(
+            Metric.objects.filter(user_id=user_id, domain='fitness').exclude(id__in=hidden_metrics), d)
         return ok(out)
 
 
@@ -232,10 +257,11 @@ class CalendarView(APIView):
                    .values_list('date', flat=True))
         sessions = sessions_by_date(user_id, first, last)
         today = logical_today(user_id)
+        program = active_program(habit)
         days = []
         d = first
         while d <= last:
-            summary = day_summary(habit, d)
+            summary = day_summary(habit, d, program)
             s = sessions.get(d)
             days.append({'date': d.isoformat(), **summary, 'done': d in done,
                          'status': day_status(summary['kind'], d, today, d in done, s),
