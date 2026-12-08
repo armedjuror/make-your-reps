@@ -16,7 +16,7 @@ from board import metrics as mx
 from board import privacy
 from board.days import (
     SYSTEM_SOURCES, day_payload, default_template, get_detail, logical_today,
-    resolve_day,
+    resolve_day, resolve_days,
 )
 from board.gamification import award_points, deduct_points, update_daily_streak
 from board.models import (
@@ -178,11 +178,9 @@ class DayPlansView(APIView):
         end = end or start + timedelta(days=EDIT_AHEAD_DAYS)
         if end < start or (end - start).days > 31:
             return fail('from/to must be a range of at most 31 days')
-        days, d = [], start
-        while d <= end:
-            days.append(day_payload(resolve_day(user_id, d, detail=detail)))
-            d += timedelta(days=1)
-        return ok(days)
+        span = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        resolved = resolve_days(user_id, span, detail=detail)
+        return ok([day_payload(resolved[d]) for d in span])
 
 
 class DayPlanDetailView(APIView):
@@ -414,22 +412,51 @@ class TravelView(APIView):
 # ── Metrics ────────────────────────────────────────────────
 
 def metric_json(metric, request=None):
-    today = logical_today(metric.user_id)
-    target = mx.effective_target(metric, metric.user_id, today)
-    return {
-        'id': metric.id, 'name': metric.name, 'unit': metric.unit, 'kind': metric.kind,
-        'direction': metric.direction,
-        'target': float(metric.target) if metric.target is not None else None,
-        'target_light': float(metric.target_light) if metric.target_light is not None else None,
-        'quick_steps': [float(x) for x in metric.quick_steps],
-        'fields': metric.fields, 'is_private': metric.is_private, 'is_system': metric.is_system,
-        'system_key': metric.system_key,
-        'remind_at': (lambda t: t.strftime('%H:%M') if t else None)(mx.reminder_time(metric)),
-        'habit_ids': list(visible_items(metric.user_id, Habit, squads=False).filter(metric_id=metric.id).values_list('id', flat=True)),
-        'today': float(mx.day_value(metric, today)),
-        'today_target': float(target) if target is not None else None,
-        'chips': mx.chips(metric),
-    }
+    return metrics_json([metric])[0]
+
+
+def metrics_json(metrics):
+    """
+    JSON for trackers. Everything per tracker (today's value, light-day target, linked
+    habits, chips) is loaded once for the whole list rather than once per tracker.
+    """
+    metrics = list(metrics)
+    if not metrics:
+        return []
+    ctx = {}   # per creator: (today, is_light_today, detail, habit ids by metric)
+    for uid in {m.user_id for m in metrics}:
+        detail = get_detail(uid)
+        today = logical_today(uid, detail=detail)
+        habit_ids = {}
+        for hid, mid in visible_items(uid, Habit, squads=False).filter(
+                metric_id__in=[m.id for m in metrics if m.user_id == uid]).values_list('id', 'metric_id'):
+            habit_ids.setdefault(mid, []).append(hid)
+        ctx[uid] = (today, bool(mx.light_dates(uid, today, today)), detail, habit_ids)
+    since = timezone.localdate() - timedelta(days=90)   # chips window
+    oldest = min([since] + [c[0] for c in ctx.values()])
+    entries = {}
+    for e in MetricEntry.objects.filter(metric_id__in=[m.id for m in metrics], date__gte=oldest):
+        entries.setdefault(e.metric_id, []).append(e)
+    out = []
+    for metric in metrics:
+        today, is_light, detail, habit_ids = ctx[metric.user_id]
+        mine = entries.get(metric.id, [])
+        target = mx.target_on(metric, is_light)
+        out.append({
+            'id': metric.id, 'name': metric.name, 'unit': metric.unit, 'kind': metric.kind,
+            'direction': metric.direction,
+            'target': float(metric.target) if metric.target is not None else None,
+            'target_light': float(metric.target_light) if metric.target_light is not None else None,
+            'quick_steps': [float(x) for x in metric.quick_steps],
+            'fields': metric.fields, 'is_private': metric.is_private, 'is_system': metric.is_system,
+            'system_key': metric.system_key,
+            'remind_at': (lambda t: t.strftime('%H:%M') if t else None)(mx.reminder_time(metric, detail)),
+            'habit_ids': habit_ids.get(metric.id, []),
+            'today': float(mx.value_of(metric, [e for e in mine if e.date == today])),
+            'today_target': float(target) if target is not None else None,
+            'chips': mx.chips(metric, entries=[e.data for e in mine if e.date >= since]),
+        })
+    return out
 
 
 def apply_metric_payload(metric, data):
@@ -480,7 +507,7 @@ class MetricsView(APIView):
         # Fitness trackers show in the Fitness tab only (?domain=fitness)
         domain = 'fitness' if request.GET.get('domain') == 'fitness' else ''
         qs = visible_items(user_id, Metric, squads=False).filter(domain=domain).exclude(id__in=hidden)
-        return ok([metric_json(m) for m in qs])
+        return ok(metrics_json(qs))
 
     @auth
     def post(self, request, user_id):

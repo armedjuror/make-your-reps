@@ -35,7 +35,10 @@ class AuthMiddleware(MiddlewareMixin):
                 request.session['client_type'] = client_type
 
         if request.user.is_authenticated:
-            request.session['user_id'] = request.user.id
+            # Assigning marks the session modified, which costs a DB write on every
+            # request; only write when it actually changes.
+            if request.session.get('user_id') != request.user.id:
+                request.session['user_id'] = request.user.id
         else:
             payload, token_string = get_auth_token(request)
             if payload is None:

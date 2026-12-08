@@ -233,15 +233,25 @@ def calendar_webhook(request, cal_id):
 
 # ── Public helper used by views.py ────────────────────────────────────────────
 
-def sync_calendar_events_for_user_date(user, target_date):
+# A timeline load pulls a date from Google at most this often per calendar. Push
+# webhooks keep meetings fresh in between, so the Today page never waits on Google.
+LIVE_SYNC_EVERY = 300   # seconds
+
+
+def sync_calendar_events_for_user_date(user, target_date, force=False):
     """
-    Called from TimelineEventViewSet.list when no MEETING events are in DB yet.
+    Called from TimelineEventViewSet.list (throttled) and the timeline task (``force``).
     Fetches from Google Calendar and upserts into TimelineEvent for that date.
     """
+    from django.core.cache import cache
+    user_id = getattr(user, 'id', user)
     enabled = LinkedCalendar.objects.filter(
-        token__user=user, is_enabled=True,
-    ).select_related('token')
+        token__user_id=user_id, is_enabled=True,
+    ).select_related('token', 'token__user')
     for cal in enabled:
+        key = f'gcal-sync:{cal.id}:{target_date.isoformat()}'
+        if not force and not cache.add(key, 1, LIVE_SYNC_EVERY):
+            continue   # synced recently
         try:
             _renew_webhook_if_needed(cal)
             _upsert_calendar_events_for_day(cal, target_date)
