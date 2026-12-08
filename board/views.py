@@ -1205,6 +1205,32 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
         return Response({'status': 'success', 'message': 'Item removed'})
 
 
+def _drop_stale_todo_events(events):
+    """A todo's "Due today" / "Overdue" item is stored when it's made, so a deadline moved
+    anywhere (the todo list, a timeline snooze, an AI change) or a deleted todo could leave it
+    behind. Drop the ones that no longer fit their task, and delete those never answered."""
+    todo = [e for e in events if e.event_type == TimelineEventType.TODO
+            and isinstance(e.reference, dict) and e.reference.get('model') == 'Task']
+    if not todo:
+        return events
+    tasks = {t.id: t for t in Task.objects.filter(pk__in={e.reference.get('id') for e in todo})}
+    stale = set()
+    for e in todo:
+        t = tasks.get(e.reference.get('id'))
+        if t is None or t.is_deleted:
+            stale.add(e.id)
+            continue
+        if e.action_response or t.is_done:
+            continue                                    # answered or done: it stays as history
+        day = timezone.localtime(e.timestamp).date()
+        due = timezone.localtime(t.deadline).date() if t.deadline else None
+        if due is None or (due > day) or (e.event.startswith('Due today') and due != day):
+            stale.add(e.id)
+    if stale:
+        TimelineEvent.objects.filter(pk__in=stale, action_response__isnull=True).delete()
+    return [e for e in events if e.id not in stale]
+
+
 class TimelineEventViewSet(AuthenticatedModelViewSet):
     serializer_class = TimelineEventSerializer
 
@@ -1282,7 +1308,8 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
             except Exception:
                 logging.getLogger(__name__).exception('Calendar sync failed for user %s', user_id)
 
-        queryset = queryset.order_by('-timestamp')[:limit]
+        queryset = list(queryset.order_by('-timestamp')[:limit])
+        queryset = _drop_stale_todo_events(queryset)
         data = list(self.get_serializer(queryset, many=True).data)
         day_info = None
 
@@ -2011,11 +2038,14 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
     done_ids = set(HabitLog.objects.filter(habit__in=active_habits, date=target_date, is_done=True)
                    .values_list('habit_id', flat=True))
     habits_due = habits_done = 0
+    open_habits = []
     for habit in active_habits:
         scheduled = not habit.frequency or weekday in habit.frequency
         if scheduled or habit.id in done_ids:
             habits_due += 1
             habits_done += habit.id in done_ids
+            if habit.id not in done_ids:
+                open_habits.append(habit.habit)
 
     # Routine: every block of the day. Skipped and dropped (running late) blocks are a
     # deliberate choice and stay out.
@@ -2023,6 +2053,7 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
     blocks = resolve_day(user_id, target_date, now=now)['blocks']
     routine_done = sum(1 for b in blocks if b['status'] == 'done')
     routine_due = sum(1 for b in blocks if b['status'] in ('done', 'missed', 'pending'))
+    open_blocks = [b['title'] for b in blocks if b['status'] in ('missed', 'pending')]
 
     todos_due = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date).count()
     todos_done_deadline = visible_items(user_id, Task, squads=False).filter(is_deleted=False, deadline__date=target_date, is_done=True).count()
@@ -2030,6 +2061,8 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
     ).count()
     total_todos_done = todos_done_deadline + todos_done_no_deadline
     todos_count = max(todos_due, total_todos_done)
+    open_todos = list(visible_items(user_id, Task, squads=False).filter(
+        is_deleted=False, deadline__date=target_date, is_done=False).values_list('task_name', flat=True)[:10])
 
     daily_data = DailyData.objects.filter(user_id=user_id, date=target_date).first()
     journaled = bool(daily_data and daily_data.journal and daily_data.journal.strip())
@@ -2049,17 +2082,23 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
     logged_ids = set(MetricEntry.objects.filter(metric__in=trackers, date=target_date)
                      .values_list('metric_id', flat=True))
     trackers_due = trackers_done = 0
+    open_trackers = []
     for m in trackers:
         target = effective_target(m, user_id, target_date)
+        value = day_value(m, target_date)
         if target is not None and m.direction == 'at_most':
-            due, earned = True, day_value(m, target_date) <= target
+            due, earned = True, value <= target
         elif target is not None:
-            due, earned = True, day_value(m, target_date) >= target
+            due, earned = True, value >= target
         else:
             earned = m.id in logged_ids
             due = earned or reminder_time(m, detail) is not None
         trackers_due += due
         trackers_done += earned and due
+        if due and not earned:
+            open_trackers.append({'name': m.name, 'unit': m.unit, 'value': float(value or 0),
+                                  'target': float(target) if target is not None else None,
+                                  'limit': m.direction == 'at_most'})
 
     parts = {'habit': (habits_done, habits_due), 'routine': (routine_done, routine_due),
              'todo': (total_todos_done, todos_count), 'tracker': (trackers_done, trackers_due),
@@ -2069,9 +2108,18 @@ def _compute_productivity_score(user_id, target_date, now=None, include_private=
     total = round(10 * earned / available, 1) if available else 0.0
     # Each category's share of the 10, as it stands
     share = {k: round(10 * SCORE_WEIGHTS[k] * d / n / available, 1) if n else 0.0 for k, (d, n) in parts.items()}
+    # What made the score, for the breakdown under the ring: each part's points of its
+    # possible points, and what's still open in it
+    open_items = {'habit': open_habits, 'routine': open_blocks, 'todo': open_todos,
+                  'tracker': open_trackers, 'journal': [] if journaled else ['Write today’s journal']}
+    labels = {'habit': 'Habits', 'routine': 'Routine', 'todo': 'Todos', 'tracker': 'Trackers', 'journal': 'Journal'}
+    detail_parts = [{'key': k, 'label': labels[k], 'done': d, 'of': n,
+                     'points': share[k], 'max': round(10 * SCORE_WEIGHTS[k] / available, 1) if available else 0.0,
+                     'open': open_items[k]} for k, (d, n) in parts.items() if n]
     return {
         'total': total,
         **share,
+        'parts': detail_parts,
         'breakdown': {
             'habits_done': habits_done,
             'habits_due': habits_due,

@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from board.models import (
     FITNESS_HABIT_KINDS, Habit, HabitStatus, HabitStep, RoutineEntry, RoutineType, Task, Tier,
+    TimelineEvent, TimelineEventType,
 )
 from integrations.models import Proposal, ProposalStatus
 
@@ -429,6 +430,10 @@ def _apply(user_id, ch, prepared):
         if 'is_done' in ch:
             task.is_done = bool(ch['is_done'])
         task.save()
+        if 'deadline' in ch:                       # its "Due today" item moves with it
+            TimelineEvent.objects.filter(event_type=TimelineEventType.TODO, reference__model='Task',
+                                         reference__id=task.id, action_response__isnull=True).delete()
+            _timeline('todo', task.id)
         return {'todo_id': task.id}, {'op': 'task.restore', 'id': task.id, 'fields': prev}
     if t == 'task.delete':
         task = _task(user_id, _id(ch['id']))
