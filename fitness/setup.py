@@ -76,14 +76,15 @@ def ensure_fitness(user_id, targets, track_calories=False):
 
 
 @transaction.atomic
-def install_program(habit, template, start_date, name=None, phases=None):
+def install_program(habit, template, start_date, name=None, phases=None, kept_days=None):
     """Copy a concrete template (exercise ids, no open slots) into a Program for the habit.
-    ``phases`` overrides template.phases (the builder's resolved output)."""
+    ``phases`` overrides template.phases (the builder's resolved output); ``kept_days`` carries
+    finished days over from the plan being replaced."""
     from fitness.models import DayTemplate, Phase, Program, ProgramStatus
     Program.objects.filter(habit=habit).delete()
     program = Program.objects.create(
         user_id=habit.user_id, habit=habit, template=template, name=name or template.name,
-        start_date=start_date, status=ProgramStatus.ACTIVE,
+        start_date=start_date, status=ProgramStatus.ACTIVE, kept_days=kept_days or {},
     )
     for order, ph in enumerate(phases if phases is not None else template.phases):
         phase = Phase.objects.create(program=program, order=order, name=ph['name'],

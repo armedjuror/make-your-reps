@@ -320,7 +320,7 @@ class OnboardingView(APIView):
         data = dict(request.data)
         confirm = bool(data.pop('confirm', False))
         try:
-            out = onboarding.confirm(user_id, data) if confirm else onboarding.plan(data)[-1]
+            out = onboarding.confirm(user_id, data) if confirm else onboarding.plan(data, user_id)[-1]
         except AnswerError as e:
             return fail(str(e))
         return ok(out)

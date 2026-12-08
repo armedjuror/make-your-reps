@@ -317,6 +317,36 @@ class OnboardingApiTest(FitnessBase):
         got = self.client.get('/board/api/fitness/onboarding/').json()['data']['answers']
         self.assertEqual(got['days_per_week'], 4)
 
+    def test_replan_waits_for_tomorrow_when_today_is_done(self):
+        from datetime import timedelta
+        from board.models import Habit, HabitKind, HabitLog, HabitStepLog
+        from fitness.program import program_day, refresh
+        self.post({**AJWAD, 'confirm': True})                             # full body: Wednesday is a session
+        habit = Habit.objects.get(user=self.user, kind=HabitKind.ACTIVITY)
+        for step, _ in refresh(habit, self.today, settle=False):         # finish today's workout
+            HabitStepLog.objects.update_or_create(step=step, date=self.today, defaults={'done': True})
+        refresh(habit, self.today)
+        self.assertTrue(HabitLog.objects.get(habit=habit, date=self.today).is_done)
+        preview = self.post({**AJWAD, 'days_per_week': 4}).json()['data']
+        self.assertTrue(preview['starts']['tomorrow'])
+        self.post({**AJWAD, 'days_per_week': 4, 'confirm': True})        # upper/lower: Wednesday is a walk
+        program = Program.objects.get(user=self.user)
+        self.assertEqual(program.start_date, self.today + timedelta(days=1))
+        _, day = program_day(program, self.today)
+        self.assertEqual((day.kind, day.name), ('session', 'Full body'))   # today keeps what was done
+        _, tomorrow = program_day(program, self.today + timedelta(days=1))
+        self.assertEqual(tomorrow.name, 'Upper body')
+        refresh(habit, self.today)                                       # re-reading today never flips it back
+        self.assertTrue(HabitLog.objects.get(habit=habit, date=self.today).is_done)
+
+    def test_replan_starts_today_when_not_done(self):
+        self.post({**AJWAD, 'confirm': True})
+        self.assertFalse(self.post({**AJWAD, 'days_per_week': 4}).json()['data']['starts']['tomorrow'])
+        self.post({**AJWAD, 'days_per_week': 4, 'confirm': True})
+        program = Program.objects.get(user=self.user)
+        self.assertEqual(program.start_date, self.today)
+        self.assertEqual(program.kept_days, {})
+
     def test_bad_answers(self):
         r = self.post({**AJWAD, 'age': 9})
         self.assertEqual(r.status_code, 400)

@@ -1,4 +1,6 @@
 """Onboarding: answers -> targets, template, built plan; preview first, then confirm."""
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -12,7 +14,26 @@ from fitness.templates_data import ensure_templates
 DISCLAIMER = 'General fitness guidance, not medical advice.'
 
 
-def plan(answers):
+def start_for(user_id):
+    """
+    (start_date, kept_days) for a new plan. Today's workout already done -> the new plan starts
+    tomorrow and today keeps the old plan's day, so finishing never flips back to undone.
+    Otherwise it starts today.
+    """
+    from board.models import Habit, HabitKind, HabitLog
+    from fitness.program import active_program, program_day
+    today = logical_today(user_id)
+    habit = Habit.objects.filter(user_id=user_id, kind=HabitKind.ACTIVITY).first()
+    old = active_program(habit) if habit else None
+    if not old or not HabitLog.objects.filter(habit=habit, date=today, is_done=True).exists():
+        return today, {}
+    _, day = program_day(old, today)
+    kept = {today.isoformat(): {'weekday': day.weekday, 'kind': day.kind, 'name': day.name,
+                                'blocks': day.blocks}} if day else {}
+    return today + timedelta(days=1), kept
+
+
+def plan(answers, user_id=None):
     """Everything the confirm screen shows. Raises rules.AnswerError on bad answers."""
     a = rules.clean(answers)
     t = rules.targets(a)
@@ -35,12 +56,20 @@ def plan(answers):
         'template': {'slug': template.slug, 'name': template.name, 'gentle': template.gentle},
         'banner': banner, 'disclaimer': DISCLAIMER, 'week1': days, 'report': report,
         'rules_version': rules.RULES_VERSION,
+        'starts': _starts(user_id),
     }
+
+
+def _starts(user_id):
+    if not user_id:
+        return None
+    start, _ = start_for(user_id)
+    return {'date': start.isoformat(), 'tomorrow': start > logical_today(user_id)}
 
 
 @transaction.atomic
 def confirm(user_id, answers):
-    a, t, template, phases, out = plan(answers)
+    a, t, template, phases, out = plan(answers, user_id)
     profile, _ = FitnessProfile.objects.get_or_create(user_id=user_id)
     versions = list(profile.answers or [])
     versions.append({'v': len(versions) + 1, 'at': timezone.now().isoformat(), 'answers': a,
@@ -59,7 +88,8 @@ def confirm(user_id, answers):
     profile.rules_version = rules.RULES_VERSION
     profile.save()
     health, activity, _ = ensure_fitness(user_id, profile.targets, a['track_calories'])
-    program = install_program(activity, template, logical_today(user_id), name=template.name, phases=phases)
+    start, kept = start_for(user_id)
+    program = install_program(activity, template, start, name=template.name, phases=phases, kept_days=kept)
     # Starting weight goes straight into the tracker
     from board import metrics as mx
     from board.models import Metric

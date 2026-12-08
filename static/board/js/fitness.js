@@ -582,7 +582,7 @@ const Fitness = {
                     <dt>Steps</dt><dd>${d.targets.steps.toLocaleString()}<div class="fit-muted">${this.esc(ex.steps)}</div></dd>
                     ${ex.cardio ? `<dt>Cardio</dt><dd><div class="fit-muted">${this.esc(ex.cardio)}</div></dd>` : ''}
                 </dl>
-                ${this.data && this.data.program ? '<p class="fit-muted"><i class="fas fa-exclamation-circle"></i> Starting this replaces your current plan.</p>' : ''}
+                ${this.data && this.data.program ? `<p class="fit-muted"><i class="fas fa-exclamation-circle"></i> ${d.starts && d.starts.tomorrow ? "Today's workout is done, so this replaces your current plan from tomorrow." : 'Starting this replaces your current plan from today.'}</p>` : ''}
                 <p class="fit-muted">${this.esc(d.disclaimer)}</p>`;
             return null;
         };

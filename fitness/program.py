@@ -53,7 +53,13 @@ def week_of(program, target_date):
 
 
 def program_day(program, target_date):
-    """(phase, day_template) for a date, or (None, None) outside the program."""
+    """(phase, day_template) for a date, or (None, None) outside the program.
+    A day kept from the replaced plan wins (phase None, unsaved DayTemplate)."""
+    kept = (program.kept_days or {}).get(target_date.isoformat())
+    if kept:
+        from fitness.models import DayTemplate
+        return None, DayTemplate(weekday=kept.get('weekday', target_date.weekday()), kind=kept['kind'],
+                                 name=kept.get('name', ''), blocks=kept.get('blocks') or [])
     week = week_of(program, target_date)
     if week is None:
         return None, None

@@ -129,6 +129,9 @@ class Program(models.Model):
     start_date = models.DateField()       # week 1 starts here; "repeat this week" shifts it by 7 days
     status = models.CharField(max_length=8, choices=ProgramStatus.choices, default=ProgramStatus.ACTIVE)
     overrides = models.JSONField(default=dict)   # user swaps that survive rebuilds: {"band_row": "band_seated_row"}
+    # Days kept from the plan this one replaced, by ISO date: a finished day keeps what was done.
+    # {"2026-12-09": {"weekday": 2, "kind": "session", "name": "Legs", "blocks": [...]}}
+    kept_days = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
