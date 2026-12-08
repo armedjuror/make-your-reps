@@ -21,6 +21,8 @@ const FocusPlayer = {
     extra: 0,                // seconds added to the current step (+15 s)
     paused: false,
     pausedAt: 0,
+    waiting: false,          // a work step waiting for Start (setup time)
+    _waitPaused: false,
     logs: {},                // `${ex}:${set}:${side}` -> set payload
     loads: {},               // exercise -> last load used this session
     struggle: {},            // exercise -> sets below reps_min
@@ -41,6 +43,15 @@ const FocusPlayer = {
     BANDS: ['yellow band', 'red band', 'green band', 'blue band', 'black band'],
 
     esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; },
+    /** "red + green band" ⇄ ['red band', 'green band'], lightest first. */
+    bandsIn(load) {
+        const l = String(load || '').toLowerCase().replace(/\s*band$/, '');
+        return this.BANDS.filter(b => l.split('+').map(x => x.trim()).includes(b.split(' ')[0]));
+    },
+    bandLoad(bands) {
+        const sorted = this.BANDS.filter(b => bands.includes(b));
+        return sorted.length ? `${sorted.map(b => b.split(' ')[0]).join(' + ')} band` : '';
+    },
     now() { return Date.now() + this._skew; },
     voice() { try { return localStorage.getItem('myr_coach_voice') || 'quiet'; } catch (e) { return 'quiet'; } },
     setVoice(v) { try { localStorage.setItem('myr_coach_voice', v); } catch (e) { /* storage off */ } },
@@ -206,6 +217,11 @@ const FocusPlayer = {
         this.paused = !!payload.session.paused;
         this.pausedAt = payload.session.paused_at ? Date.parse(payload.session.paused_at) : this.now();
         this.extra = 0;
+        // A fresh workout opens on an exercise that waits for Start, like every later one
+        const first = this.steps[this.idx];
+        this.waiting = this._waitPaused = mode === 'workout' && !payload.resumed && !(payload.sets || []).length
+            && !!first && (first.kind === 'exercise_set' || first.kind === 'exercise_timed');
+        if (this.waiting) { this.paused = true; this.stepStart = this.pausedAt = this.now(); }
         this.logs = {};
         this.loads = {};
         this.struggle = {};
@@ -401,8 +417,16 @@ const FocusPlayer = {
             }
             seg.firstElementChild.style.width = `${all ? (done / all) * 100 : 0}%`;
         });
+        // Only swap the icon when it changes: replacing it every tick swallowed clicks that
+        // landed mid-swap (the pressed element was gone by the time the button was released)
         const pause = this.el.querySelector('[data-fp="pause"]');
-        if (pause) pause.innerHTML = this.paused ? '<i class="fas fa-play"></i>' : '<i class="fas fa-pause"></i>';
+        const want = this.waiting ? 'start' : this.paused ? 'play' : 'pause';
+        if (pause && pause.dataset.icon !== want) {
+            pause.dataset.icon = want;
+            pause.classList.toggle('fp-ctl-start', want === 'start');
+            pause.innerHTML = want === 'start' ? 'Start' : `<i class="fas fa-${want}"></i>`;
+            pause.setAttribute('aria-label', want === 'start' ? 'Start this exercise' : 'Pause or resume');
+        }
     },
 
     renderStep() {
@@ -438,9 +462,11 @@ const FocusPlayer = {
             <div class="fp-stage ${s.kind}">${visual}</div>
             ${visual.includes('fp-timer-in') ? '' : '<div class="fp-timer" data-fp-el="timer" role="timer">0:00</div>'}
             <div class="fp-target">${this.esc(target)}</div>
+            ${this.waiting ? '<div class="fp-ready">Get set up, then tap Start.</div>' : ''}
             <div class="fp-motivation" data-fp-el="motivation">${this.esc(this.motivation(s))}</div>
             <div class="fp-controls">
                 <button type="button" class="fp-ctl" data-fp="prev" aria-label="Previous" ${this.idx === 0 ? 'disabled' : ''}><i class="fas fa-step-backward"></i></button>
+                ${this.mode === 'workout' ? '<button type="button" class="fp-ctl fp-ctl-sm" data-fp="restart" aria-label="Restart this step\'s timer" title="Restart timer"><i class="fas fa-rotate-left"></i></button>' : ''}
                 <button type="button" class="fp-ctl fp-ctl-main" data-fp="pause" aria-label="Pause or resume"><i class="fas fa-pause"></i></button>
                 ${isSet ? '<button type="button" class="fp-ctl fp-ctl-done" data-fp="done" aria-label="Done"><i class="fas fa-check"></i></button>' : ''}
                 <button type="button" class="fp-ctl" data-fp="next" aria-label="Next"><i class="fas fa-step-forward"></i></button>
@@ -492,9 +518,15 @@ const FocusPlayer = {
         this.stepStart = at != null && !this.paused ? at : this.now();
         this.pausedAt = this.now();
         this.extra = 0;
+        // An exercise waits for Start: most need setting up (anchor the band, get on the mat)
+        const nxt = this.steps[this.idx];
+        this.waiting = this.mode === 'workout' && !!nxt && (nxt.kind === 'exercise_set' || nxt.kind === 'exercise_timed');
+        if (this.waiting) { this.paused = true; this.stepStart = this.pausedAt; }
+        else if (this.mode === 'workout' && this._waitPaused) { this.paused = false; this.stepStart = this.now(); }
+        this._waitPaused = this.waiting;
         this.renderStep();
         this.putState({
-            index: this.idx, ...(this.mode === 'workout' ? { rest_extensions: this.restExt } : {}),
+            index: this.idx, ...(this.mode === 'workout' ? { rest_extensions: this.restExt, paused: this.paused } : {}),
             ...(this.mode === 'focus' ? { step_started_at: new Date(this.stepStart).toISOString() } : {}),
         });
     },
@@ -568,6 +600,16 @@ const FocusPlayer = {
 
     togglePause() {
         if (!this.data) return;
+        if (this.waiting) {                   // Start: the timer begins now
+            this.waiting = this._waitPaused = false;
+            this.paused = false;
+            this.stepStart = this.now();
+            const r = this.el.querySelector('.fp-ready');
+            if (r) r.remove();
+            this.cue('beep-high');
+            this.putState({ paused: false });
+            return this.renderClock();
+        }
         if (this.paused) {
             this.stepStart += this.now() - this.pausedAt;
             this.paused = false;
@@ -576,6 +618,19 @@ const FocusPlayer = {
             this.paused = true;
         }
         this.putState({ paused: this.paused });
+        this.renderClock();
+    },
+
+    /** Restart the current step's timer (paused stays paused, at zero). */
+    restartStep() {
+        if (!this.data) return;
+        const now = this.now();
+        this.stepStart = now;
+        if (this.paused) this.pausedAt = now;
+        this.extra = 0;
+        this.beeped = {};
+        this.putState({ restart: true, paused: this.paused });
+        this.toast('Timer restarted');
         this.renderClock();
     },
 
@@ -631,10 +686,11 @@ const FocusPlayer = {
         for (let r = Math.max(1, lo - 3); r <= hi + 3; r++) reps.push(r);
         const load = (prev && prev.load) || this.defaultLoad(s.exercise_id);
         const isKg = /kg$/.test(load);
+        const picked = this.bandsIn(load);
         this.sheet(`<h5>How many reps?</h5>
             <div class="fp-reps" role="radiogroup" aria-label="Reps">${reps.map(r => `<button type="button" class="fp-rep ${r === sel ? 'on' : ''} ${r < lo ? 'low' : ''}" data-fp="rep" data-val="${r}" role="radio" aria-checked="${r === sel}">${r}</button>`).join('')}</div>
-            <div class="fp-sheet-row"><span class="fp-sheet-k">Load</span>
-                <div class="fp-loads">${this.BANDS.map(b => `<button type="button" class="fp-load ${b === load ? 'on' : ''} fp-band-${b.split(' ')[0]}" data-fp="load" data-val="${b}">${b.split(' ')[0]}</button>`).join('')}
+            <div class="fp-sheet-row"><span class="fp-sheet-k">Load <small>(tap more than one band to combine them)</small></span>
+                <div class="fp-loads" aria-label="Bands: tap more than one to combine them">${this.BANDS.map(b => `<button type="button" class="fp-load ${picked.includes(b) ? 'on' : ''} fp-band-${b.split(' ')[0]}" data-fp="load" data-val="${b}" aria-pressed="${picked.includes(b)}">${b.split(' ')[0]}</button>`).join('')}
                 <input type="text" class="form-input fp-kg" data-fp-f="kg" placeholder="kg" value="${isKg ? this.esc(load.replace(/\s*kg$/, '')) : ''}" inputmode="decimal" aria-label="Weight in kg"></div></div>
             <div class="fp-sheet-row"><span class="fp-sheet-k">Reps left in the tank <small>(optional)</small></span>
                 <div class="fp-rirs">${['0', '1', '2', '3+'].map(r => `<button type="button" class="fp-rir ${prev && String(prev.rir) === r.replace('+', '') ? 'on' : ''}" data-fp="rir" data-val="${r.replace('+', '')}">${r}</button>`).join('')}</div></div>
@@ -1132,6 +1188,7 @@ const FocusPlayer = {
                 return;
             }
             case 'pause': return this.togglePause();
+            case 'restart': return this.restartStep();
             case 'prev': return this.prev();
             case 'next': return this.next(false);
             case 'done': return s && this.repPicker(s);
@@ -1145,11 +1202,16 @@ const FocusPlayer = {
                 this._pick.reps = +b.dataset.val;
                 b.parentElement.querySelectorAll('.fp-rep').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
                 return;
-            case 'load':
-                this._pick.load = b.dataset.val;
-                this.el.querySelectorAll('.fp-load').forEach(x => x.classList.toggle('on', x === b));
+            case 'load': {
+                // Bands combine: tap more than one ("red + green band")
+                const on = !b.classList.contains('on');
+                b.classList.toggle('on', on);
+                b.setAttribute('aria-pressed', on);
+                const picked = [...this.el.querySelectorAll('.fp-load.on')].map(x => x.dataset.val);
+                this._pick.load = this.bandLoad(picked);
                 { const kg = this.el.querySelector('[data-fp-f="kg"]'); if (kg) kg.value = ''; }
                 return;
+            }
             case 'rir':
                 this._pick.rir = this._pick.rir === +b.dataset.val ? null : +b.dataset.val;
                 this.el.querySelectorAll('.fp-rir').forEach(x => x.classList.toggle('on', x === b && this._pick.rir != null));

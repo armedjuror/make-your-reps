@@ -14,11 +14,14 @@ body.fp-open { overflow: hidden; }
 .fp-seg { background: rgba(var(--accent-rgb), .15); border-radius: 3px; overflow: hidden; }
 .fp-seg i { display: block; height: 100%; width: 0; background: var(--ink-brown); transition: width .2s linear; }
 .fp-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 8px;
-    padding: 12px 16px 24px; max-width: 640px; width: 100%; margin: 0 auto; }
+    padding: 12px 16px 24px; max-width: 640px; width: 100%; margin: 0 auto; scrollbar-width: none; }
+.fp-body::-webkit-scrollbar { display: none; }
+/* Nothing in the column squeezes: a long tip stays clear of the buttons under it */
+.fp-body > * { flex-shrink: 0; }
 .fp-label { font-size: 1.15rem; font-weight: 700; color: var(--ink-brown); text-align: center; }
 .fp-last { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-pill);
     background: var(--ink-brown); color: var(--on-accent, #111); font-size: .75rem; vertical-align: middle; }
-.fp-stage { width: min(78vw, 360px); aspect-ratio: 1; position: relative; display: flex; align-items: center; justify-content: center; }
+.fp-stage { width: min(78vw, 360px, 40vh); aspect-ratio: 1; position: relative; display: flex; align-items: center; justify-content: center; }
 .fp-stage.rest .fp-visual { opacity: .55; }
 .fp-visual, .fp-visual img { width: 100%; height: 100%; }
 .fp-visual img { object-fit: contain; border-radius: var(--radius-lg); }
@@ -134,3 +137,9 @@ body.fp-open { overflow: hidden; }
 .fp-level-bar { height: 8px; border-radius: 4px; background: rgba(var(--accent-rgb), .15); overflow: hidden; }
 .fp-level-bar span { display: block; height: 100%; background: var(--ink-brown); border-radius: 4px; transition: width 1.1s cubic-bezier(.2, .8, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .fp-end-badge, .fp-end-win h2, .fp-xp-big { animation: none; } .fp-level-bar span { transition: none; } }
+
+/* Exercises wait for Start (setup time); restart sits by Previous */
+.fp-ctl-start { width: auto; min-width: 104px; padding: 0 22px; border-radius: var(--radius-pill); font-weight: 700; font-size: 1.05rem;
+    background: var(--ink-brown); color: var(--on-accent, #111); border-color: var(--ink-brown); }
+.fp-ctl-sm { width: 44px; height: 44px; font-size: .95rem; }
+.fp-ready { color: var(--ink-brown); font-weight: 600; font-size: .95rem; }

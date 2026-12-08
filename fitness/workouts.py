@@ -37,29 +37,55 @@ def _kg(load):
     return float(m.group(1)) if m else None
 
 
-def load_rank(load):
-    """Comparable rank for a load: bands by colour order, kg by weight; None if unknown."""
+def bands_in(load):
+    """'red + green band' → ['red band', 'green band'] (lightest first); [] when it isn't bands."""
     load = (load or '').strip().lower()
-    if load in BANDS:
-        return (0, BANDS.index(load))
+    if not load.endswith('band'):
+        return []
+    names = [x.strip() for x in load[:-len('band')].split('+')]
+    picked = [b for b in BANDS if b.split()[0] in names]
+    return picked if len(picked) == len([n for n in names if n]) else []
+
+
+def band_load(bands):
+    picked = [b for b in BANDS if b in bands]
+    return f"{' + '.join(b.split()[0] for b in picked)} band" if picked else ''
+
+
+def load_rank(load):
+    """Comparable rank for a load: bands by colour order (combined bands add up), kg by weight;
+    None if unknown."""
+    load = (load or '').strip().lower()
+    bands = bands_in(load)
+    if bands:
+        return (0, sum(BANDS.index(b) + 1 for b in bands))
     kg = _kg(load)
     return (1, kg) if kg is not None else None
 
 
 def next_load(load):
+    """One step heavier: the next band up, or for combined bands add the lightest band not in use."""
     load = (load or '').strip().lower()
-    if load in BANDS:
-        i = BANDS.index(load)
+    bands = bands_in(load)
+    if len(bands) == 1:
+        i = BANDS.index(bands[0])
         return BANDS[i + 1] if i + 1 < len(BANDS) else None
+    if bands:
+        spare = [b for b in BANDS if b not in bands]
+        return band_load(bands + spare[:1]) if spare else None
     kg = _kg(load)
     return f'{kg + 2:g} kg' if kg is not None else None
 
 
 def prev_load(load):
+    """One step lighter: the band below, or for combined bands drop the lightest."""
     load = (load or '').strip().lower()
-    if load in BANDS:
-        i = BANDS.index(load)
+    bands = bands_in(load)
+    if len(bands) == 1:
+        i = BANDS.index(bands[0])
         return BANDS[i - 1] if i > 0 else None
+    if bands:
+        return band_load(bands[1:])
     kg = _kg(load)
     return f'{max(kg - 2, 0):g} kg' if kg else None
 
@@ -279,7 +305,7 @@ def log_set(session, data):
     log, _ = SetLog.objects.update_or_create(
         session=session, exercise=ex, set_index=set_index, side=side,
         defaults=dict(target=(step or {}).get('target') or {}, reps_done=reps, seconds_done=secs,
-                      load=str(data.get('load') or '')[:24].strip().lower(), rir=rir,
+                      load=str(data.get('load') or '')[:48].strip().lower(), rir=rir,
                       skipped=bool(data.get('skipped'))),
     )
     pr = detect_pr(session.user_id, log)

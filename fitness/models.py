@@ -281,7 +281,7 @@ class SetLog(models.Model):
     target = models.JSONField(default=dict)           # {"reps": [10, 12]} or {"seconds": 40}
     reps_done = models.PositiveSmallIntegerField(null=True, blank=True)
     seconds_done = models.PositiveSmallIntegerField(null=True, blank=True)
-    load = models.CharField(max_length=24, blank=True, default='')  # "red band" / "8 kg"
+    load = models.CharField(max_length=48, blank=True, default='')  # "red band" / "red + green band" / "8 kg"
     rir = models.PositiveSmallIntegerField(null=True, blank=True)    # reps in reserve, optional
     skipped = models.BooleanField(default=False)
     logged_at = models.DateTimeField(auto_now=True)
