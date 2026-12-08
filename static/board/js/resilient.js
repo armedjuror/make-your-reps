@@ -327,6 +327,7 @@ const Resilient = {
             case 'metric-add': return this.logMetric(Number(el.dataset.metric), Number(el.dataset.val));
             case 'metric-open': return this.metricDialog(Number(el.dataset.metric));
             case 'metric-undo': return this.undoMetric(Number(el.dataset.metric));
+            case 'metric-entries': return this.entriesDialog(Number(el.dataset.metric), el.dataset.name);
             case 'lock': return this.toggleLock();
         }
     },
@@ -535,6 +536,44 @@ const Resilient = {
         const res = await this._call('post', `board/api/metrics/${id}/log/`, body);
         if (res.status === 'success') { await this.loadMetrics(); await this._refresh(); }
         return res;
+    },
+
+    /** A day's entries for a tracker, each with its time and a delete. */
+    async entriesDialog(id, name) {
+        const box = document.createElement('div');
+        box.className = 'rs-entries';
+        const el = this.dialog(`${name || 'Tracker'}: today`, '', [{ label: 'Done', primary: true }], 'fa-list');
+        el.querySelector('.modal-body').prepend(box);
+        let changed = false;
+        const load = async () => {
+            const res = await apiClient.get(`board/api/metrics/${id}/entries/`, { silent: true });
+            if (res.status !== 'success') { box.innerHTML = '<p class="rs-muted">Could not load entries.</p>'; return; }
+            const { entries, unit } = res.data;
+            const total = entries.reduce((n, e) => n + (e.value || 0), 0);
+            box.innerHTML = entries.length
+                ? `<ul class="rs-entry-list">${entries.map(e => `<li>
+                        <span class="rs-entry-time">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span class="rs-entry-val">${e.value == null ? '&ndash;' : this.esc(String(+e.value.toFixed(2)))} ${this.esc(unit || '')}</span>
+                        ${e.note ? `<span class="rs-entry-note">${this.esc(e.note)}</span>` : ''}
+                        <button type="button" class="btn btn-paper btn-sm ms-auto" data-entry-del="${e.id}" aria-label="Delete this entry"><i class="fas fa-trash"></i></button>
+                    </li>`).join('')}</ul>
+                    ${entries.length > 1 ? `<p class="rs-muted mb-0">Total ${this.esc(String(+total.toFixed(2)))} ${this.esc(unit || '')}</p>` : ''}`
+                : '<p class="rs-muted mb-0">Nothing logged today.</p>';
+        };
+        box.addEventListener('click', async (ev) => {
+            const b = ev.target.closest('[data-entry-del]');
+            if (!b) return;
+            b.disabled = true;
+            const res = await this._call('delete', `board/api/metrics/${id}/entries/${b.dataset.entryDel}/`);
+            if (res.status === 'success') { changed = true; await load(); } else b.disabled = false;
+        });
+        el.addEventListener('hidden.bs.modal', async () => {
+            if (!changed) return;
+            await this.loadMetrics();
+            await this._refresh();
+            if (typeof Fitness !== 'undefined' && Fitness.data) Fitness.load();
+        });
+        await load();
     },
 
     async undoMetric(id) {

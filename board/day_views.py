@@ -572,6 +572,32 @@ class MetricLogView(APIView):
         return ok(metric_json(metric))
 
 
+class MetricEntriesView(APIView):
+    """GET a day's entries with their times; DELETE one of them."""
+
+    @auth
+    def get(self, request, user_id, pk):
+        metric = _own_metric(request, user_id, pk)
+        if not metric:
+            return fail('Metric not found', http.HTTP_404_NOT_FOUND)
+        target = parse_date(request.GET.get('date')) or logical_today(user_id)
+        rows = MetricEntry.objects.filter(metric=metric, date=target).order_by('at', 'id')
+        return ok({'date': target.isoformat(), 'unit': metric.unit, 'kind': metric.kind,
+                   'entries': [{'id': e.id, 'at': timezone.localtime(e.at).isoformat(),
+                                'value': float(e.value), 'source': e.source,
+                                'note': ', '.join(f'{k}: {v}' for k, v in (e.data or {}).items() if k != 'previous')}
+                               for e in rows]})
+
+    @auth
+    def delete(self, request, user_id, pk, entry_id):
+        metric = _own_metric(request, user_id, pk)
+        entry = metric and MetricEntry.objects.filter(metric=metric, pk=entry_id).first()
+        if not entry:
+            return fail('Entry not found', http.HTTP_404_NOT_FOUND)
+        mx.delete_entry(entry)
+        return ok(metric_json(metric))
+
+
 class MetricInsightsView(APIView):
     @auth
     def get(self, request, user_id, pk):

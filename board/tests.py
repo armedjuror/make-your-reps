@@ -396,6 +396,19 @@ class DayApiTests(Base):
         work.refresh_from_db()
         self.assertIsNone(work.habit)
 
+    def test_tracker_entries_list_with_times_and_delete_one(self):
+        m = Metric.objects.create(user=self.user, name='Water', unit='ml', kind='additive')
+        for v in (250, 500, 250):
+            self.client.post(f'/board/api/metrics/{m.id}/log/', {'value': v}, content_type='application/json')
+        r = self.client.get(f'/board/api/metrics/{m.id}/entries/').json()['data']
+        self.assertEqual([e['value'] for e in r['entries']], [250, 500, 250])
+        self.assertIn('T', r['entries'][0]['at'])
+        mid = r['entries'][1]['id']
+        r = self.client.delete(f'/board/api/metrics/{m.id}/entries/{mid}/').json()
+        self.assertEqual(r['data']['today'], 500)                       # the 500 is gone, both 250s stay
+        other = Metric.objects.create(user=self.other, name='W', unit='ml', kind='additive')
+        self.assertEqual(self.client.delete(f'/board/api/metrics/{other.id}/entries/{mid}/').status_code, 404)
+
     def test_cannot_log_another_users_block(self):
         theirs = self.entry('Wake', 5, user=self.other)
         r = self.client.put(f'/board/api/day_plans/2026-11-05/blocks/{theirs.id}/', {'status': 'done'},

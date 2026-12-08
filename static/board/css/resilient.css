@@ -238,3 +238,11 @@ select.form-input option { background: var(--surface-raised, var(--paper-bg)); c
 /* Habit settings: "or tie it to your routine" between the reminder and the routine-block lines */
 .rs-habit-or { font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-gray); margin: 8px 0 2px; }
 .rs-habit-chip { font-size: .7rem; color: var(--ink-gray); margin-right: 6px; white-space: nowrap; }
+
+/* Tracker entries: each log with its time, deletable */
+.rs-entry-list { list-style: none; padding: 0; margin: 0 0 8px; }
+.rs-entry-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--ink-brown-light, rgba(127,127,127,.3)); }
+.rs-entry-time { font-variant-numeric: tabular-nums; color: var(--ink-gray); min-width: 4.5em; }
+.rs-entry-val { font-weight: 600; }
+.rs-entry-note { color: var(--ink-gray); font-size: .85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-entries .rs-muted { color: var(--ink-gray); font-size: .85rem; }

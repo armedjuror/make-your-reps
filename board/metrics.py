@@ -175,13 +175,19 @@ def undo_last(metric, target_date):
     entry = MetricEntry.objects.filter(metric=metric, date=target_date).order_by('-at', '-id').first()
     if not entry:
         return False
+    delete_entry(entry)
+    return True
+
+
+def delete_entry(entry):
+    """Remove one entry and re-evaluate what depended on that day's total."""
+    metric, target_date = entry.metric, entry.date
     JournalEntry.objects.filter(metric_entry=entry).delete()
     entry.delete()
-    if metric.system_key == 'sleep':
+    if metric.system_key == 'sleep' and not MetricEntry.objects.filter(metric=metric, date=target_date).exists():
         DailyData.objects.filter(user_id=metric.user_id, date=target_date).update(sleep_hours=None)
     sync_metric_habits(metric, target_date)
     sync_linked_steps(metric, target_date)
-    return True
 
 
 def sync_linked_steps(metric, target_date):

@@ -87,6 +87,7 @@ const Trackers = {
                     ${steps}
                     <button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="metric-open" data-metric="${m.id}"><i class="fas fa-plus"></i> Add entry</button>
                     <button type="button" class="rs-link" data-rs="metric-undo" data-metric="${m.id}">Undo</button>
+                    <button type="button" class="rs-link" data-rs="metric-entries" data-metric="${m.id}" data-name="${esc(m.name)}">Entries</button>
                 </div>
                 <div class="tracker-meta">${meta.join(' &middot; ')}</div>
                 <div class="tracker-chart"><canvas id="tracker-chart-${m.id}"></canvas></div>

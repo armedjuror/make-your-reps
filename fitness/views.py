@@ -1,5 +1,6 @@
 """Fitness tab API: overview for a day, month calendar, exercise detail."""
 import calendar
+import re
 from datetime import date as Date, timedelta
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -288,12 +289,13 @@ class ExerciseListView(APIView):
 
 
 class TickView(APIView):
-    """Tick a timeline-only fitness item (the pre-workout snack, or a meal you logged from)."""
+    """Tick a timeline-only fitness item (the pre-workout snack, or a meal / water slot you logged from)."""
 
     @auth
     def post(self, request, user_id):
         key = request.data.get('key')
-        if key not in ('snack', 'walk-skip', 'meal-breakfast', 'meal-lunch', 'meal-snack', 'meal-dinner'):
+        if key not in ('snack', 'walk-skip', 'meal-breakfast', 'meal-lunch', 'meal-snack', 'meal-dinner') \
+                and not re.fullmatch(r'water-\d{1,2}', str(key)):
             return fail('Unknown item')
         d = parse_date(request.data.get('date')) or logical_today(user_id)
         if request.data.get('done', True):

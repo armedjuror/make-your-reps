@@ -510,6 +510,14 @@ class TimelineTest(FitnessBase):
         water = [datetime.fromisoformat(e['timestamp']) for e in all_ if e['fit']['kind'] == 'water']
         self.assertLessEqual(timezone.localtime(max(water)).time(), time(20, 30))   # last water 2 h before bed
 
+    def test_water_slot_ticks_when_logged_from_it(self):
+        water = lambda: [bool(e['action_response']) for e in self.items(WED)[1] if e['fit']['kind'] == 'water']
+        self.assertFalse(water()[0])
+        post(self.client, '/board/api/fitness/ticks/', {'key': 'water-0', 'date': WED.isoformat()})
+        self.assertTrue(water()[0])
+        self.assertFalse(water()[1])
+        self.assertEqual(post(self.client, '/board/api/fitness/ticks/', {'key': 'water-x'}).status_code, 400)
+
     def test_workout_item_done_after_finishing(self):
         wk.manual_log(self.user.id, WED)
         by_kind, _ = self.items(WED)

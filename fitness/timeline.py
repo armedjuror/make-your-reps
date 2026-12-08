@@ -146,15 +146,18 @@ def fitness_events(user_id, d, hidden_habits=(), hidden_metrics=()):
         if target and session_day:
             target += 500                                     # +0.5 L on workout days
         value = float(mx.day_value(water, d))
+        ticked = set(FitnessTick.objects.filter(user_id=user_id, date=d, key__startswith='water-')
+                     .values_list('key', flat=True))
         slots, t = [], _at(d, wake)
         while t <= bed_dt - timedelta(hours=2):
             slots.append(t)
             t += timedelta(hours=WATER_EVERY_H)
         for i, ts in enumerate(slots):
             pace = target * (i + 1) / len(slots) if target else None
-            done = bool(pace and value >= pace)
+            # Done once you log from this slot, or the day's total is on pace for it
+            done = f'water-{i}' in ticked or bool(pace and value >= pace)
             out.append(_event(f'water-{i}', d, ts, 'Water', 'water', 'fas fa-tint',
-                              action={'water': [250, 500]}, done=done, notify=True, metric=water.id,
+                              action={'water': [250, 500]}, done=done, notify=True, metric=water.id, slot=i,
                               progress=f'{_fmt(value / 1000)} / {_fmt(target / 1000)} L' if target else None))
 
     # Walk (every planned day, or the 20-minute walk on a disrupted day)

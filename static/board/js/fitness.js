@@ -105,7 +105,8 @@ const Fitness = {
             <div class="fit-ring-label">${this.esc(label)} <small>${this.esc(t.unit)}</small></div>
             <div class="fit-ring-actions">${quick}
                 <button type="button" class="btn btn-paper btn-sm" data-fit="log" data-metric="${t.id}" aria-label="Log ${this.esc(label)}"><i class="fas fa-pen"></i></button>
-                <button type="button" class="rs-link" data-fit="undo" data-metric="${t.id}">Undo</button></div>
+                <button type="button" class="rs-link" data-fit="undo" data-metric="${t.id}">Undo</button>
+                <button type="button" class="rs-link" data-rs="metric-entries" data-metric="${t.id}" data-name="${this.esc(label)}">Entries</button></div>
         </div>`;
     },
 
@@ -637,8 +638,9 @@ const Fitness = {
             return;
         }
         if (k === 'add') {
-            // Logged from a meal: that meal counts as done whatever the time
-            if (b.dataset.meal) await apiClient.post('board/api/fitness/ticks/', { key: `meal-${b.dataset.meal}`, date: b.dataset.date }, { silent: true });
+            // Logged from a meal or a water slot: that item counts as done whatever the time
+            const tick = b.dataset.meal ? `meal-${b.dataset.meal}` : b.dataset.tick;
+            if (tick) await apiClient.post('board/api/fitness/ticks/', { key: tick, date: b.dataset.date }, { silent: true });
             return this.logMetric(metric, +b.dataset.val);
         }
         if (k === 'snack') {
@@ -699,7 +701,7 @@ const FitnessTimeline = {
                 : btn('start', '<i class="fas fa-play me-1"></i>Start', '', true) + btn('log', 'Log') + btn('skip', 'Skip');
         } else if (f.kind === 'snack') html = btn('snack', '<i class="fas fa-check"></i>', 'aria-label="Done"', true);
         else if (f.kind === 'meal') html = mealBtns();
-        else if (f.kind === 'water') html = (e.action.water || []).map(ml => btn('add', `+${ml} ml`, `data-metric="${f.metric}" data-val="${ml}"`)).join('');
+        else if (f.kind === 'water') html = (e.action.water || []).map(ml => btn('add', `+${ml} ml`, `data-metric="${f.metric}" data-val="${ml}"${f.slot != null ? ` data-tick="water-${f.slot}"` : ''}`)).join('');
         else if (f.kind === 'walk') html = f.step ? btn('walk', '<i class="fas fa-check"></i>', `data-step="${f.step}" aria-label="Done"`, true) + btn('walk-skip', 'Skip') : '';
         else if (f.kind === 'weighin') html = btn('weigh', '<i class="fas fa-plus me-1"></i>Log', `data-metric="${f.metric}"`, true);
         return `<div class="timeline-actions">${prog}${html}</div>`;

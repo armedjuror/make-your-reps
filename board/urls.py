@@ -11,7 +11,7 @@ from board.views import (
 )
 from board.day_views import (
     DayPlansView, DayPlanDetailView, BlockLogView, RunningLateView, ResetView, SlipView, TravelView,
-    MetricsView, MetricDetailView, MetricLogView, MetricInsightsView,
+    MetricsView, MetricDetailView, MetricEntriesView, MetricLogView, MetricInsightsView,
     HabitStepsView, HabitStepDetailView, HabitStepLogView,
     JournalsView, JournalDetailView, JournalEntriesView, JournalEntryDetailView, JournalEntriesByDateView, JournalMonthCountsView,
     PrivateStatusView, PrivatePinView, PrivateUnlockView, PrivateLockView,
@@ -67,6 +67,8 @@ urlpatterns = [
     path('api/metrics/', MetricsView.as_view(), name='metrics'),
     path('api/metrics/<int:pk>/', MetricDetailView.as_view(), name='metric'),
     path('api/metrics/<int:pk>/log/', MetricLogView.as_view(), name='metric-log'),
+    path('api/metrics/<int:pk>/entries/', MetricEntriesView.as_view(), name='metric-entries'),
+    path('api/metrics/<int:pk>/entries/<int:entry_id>/', MetricEntriesView.as_view(), name='metric-entry'),
     path('api/metrics/<int:pk>/insights/', MetricInsightsView.as_view(), name='metric-insights'),
     path('api/habits/<int:habit_id>/steps/', HabitStepsView.as_view(), name='habit-steps'),
     path('api/habit_steps/<int:pk>/', HabitStepDetailView.as_view(), name='habit-step'),
