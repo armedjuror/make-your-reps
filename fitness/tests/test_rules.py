@@ -137,6 +137,10 @@ LIB = {e.id: e for e in [
     ex('band_face_pull', 'horizontal_pull', ['rear_delts'], 'light', ('band_tube', 'door_anchor')),
     ex('band_overhead_press', 'vertical_push', ['front_delts'], 'moderate', ('band_tube',)),
     ex('dead_bug', 'core_anti_extension', ['core'], 'light', ('mat',)),
+    ex('march_in_place', 'warmup', ['full_body'], 'light', measure='time'),
+    ex('jumping_jacks', 'cardio', ['full_body'], 'moderate', contra=('knee', 'ankle'), reg='march_in_place', measure='time'),
+    ex('jump_rope', 'cardio', ['calves'], 'moderate', ('jump_rope',), contra=('knee', 'ankle'), reg='jumping_jacks',
+       measure='time'),
     ex('band_bicep_curl', 'isolation_upper', ['biceps'], 'light', ('band_tube',)),
 ]}
 
@@ -194,6 +198,41 @@ class BuilderTest(SimpleTestCase):
         phases, _ = build(self.tpl(), self.ctx(goal='lose_fat'), LIB)
         self.assertNotIn('pair', [b['block'] for b in phases[0]['days']['0']['blocks']])
 
+    def test_cardio_before_cooldown(self):
+        phases, report = build(self.tpl('ppl-home-bands'), self.ctx(minutes=25, cardio_min=10), LIB)
+        self.assertEqual(report['violations'], [])
+        for wd, day in phases[0]['days'].items():
+            if day['kind'] != 'session':
+                continue
+            kinds = [b['block'] for b in day['blocks']]
+            self.assertEqual(kinds[0], 'warmup', wd)
+            self.assertEqual(kinds[-2:], ['cardio', 'cooldown'], wd)
+            cardio = day['blocks'][-2]
+            self.assertEqual(cardio['rounds'], 10)
+            self.assertEqual([i['exercise'] for i in cardio['items']], ['jumping_jacks', 'march_in_place'])
+            self.assertEqual([i['seconds'] for i in cardio['items']], [30, 30])
+
+    def test_cardio_never_squeezes_strength(self):
+        plain, _ = build(self.tpl('ppl-home-bands'), self.ctx(minutes=25), LIB)
+        withc, _ = build(self.tpl('ppl-home-bands'), self.ctx(minutes=25, cardio_min=10), LIB)
+        strip = lambda ph: [[b for b in d.get('blocks', []) if b['block'] != 'cardio'] for d in ph[0]['days'].values()]
+        self.assertEqual(strip(plain), strip(withc))
+        self.assertNotIn('cardio', [b['block'] for d in plain[0]['days'].values() for b in d.get('blocks', [])])
+
+    def test_heavy_cardio_at_level_2(self):
+        lib = {**LIB, 'jump_squat_c': ex('jump_squat_c', 'cardio', ['quads'], 'heavy', level=2, contra=('knee',))}
+        one, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, experience='none'), lib)
+        two, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, experience='regular'), lib)
+        pick = lambda ph: {d['blocks'][-2]['items'][0]['exercise'] for d in ph[0]['days'].values() if d['kind'] == 'session'}
+        self.assertNotIn('jump_squat_c', pick(one))
+        self.assertIn('jump_squat_c', pick(two))
+
+    def test_cardio_respects_joints(self):
+        phases, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, joints=['knee']), LIB)
+        cardio = phases[0]['days']['0']['blocks'][-2]
+        self.assertEqual([i['exercise'] for i in cardio['items']], ['march_in_place'])   # no jumping
+        self.assertEqual(cardio['rest_after'], 30)
+
     def test_validate_catches_violations(self):
         bad = [{'name': 'W1', 'weeks': [1, 1], 'days': {'0': {'kind': 'session', 'name': 'x', 'blocks': [
             {'block': 'pair', 'rounds': 3, 'rest_after': 20, 'items': [{'exercise': 'band_bicep_curl'}, {'exercise': 'band_squat'}]},
@@ -215,6 +254,29 @@ class BuilderTest(SimpleTestCase):
             setting = 'gym' if 'gym' in slug else 'home'
             phases, report = build(self.tpl(slug), self.ctx(setting=setting), LIB)
             self.assertEqual(report['violations'], [], slug)
+
+
+class CardioRuleTest(SimpleTestCase):
+    def test_inferred_from_answers(self):
+        self.assertEqual(rules.cardio_minutes(answers())[0], 10)                         # sits most of the day
+        self.assertEqual(rules.cardio_minutes(answers(goal='lose_fat', daily_activity='most'))[0], 10)
+        self.assertEqual(rules.cardio_minutes(answers(daily_activity='most', why='Feel strong'))[0], 0)
+        self.assertEqual(rules.cardio_minutes(answers(daily_activity='most', why='More stamina'))[0], 10)
+        self.assertEqual(rules.cardio_minutes(answers(goal='strength', why=''))[0], 0)
+        self.assertEqual(rules.cardio_minutes(answers(minutes=15))[0], 5)
+        self.assertEqual(rules.cardio_minutes(answers(minutes=60))[0], 15)
+
+    def test_explicit_answer_wins(self):
+        self.assertEqual(rules.cardio_minutes(answers(cardio='no'))[0], 0)
+        self.assertEqual(rules.cardio_minutes(answers(goal='strength', daily_activity='most', cardio='yes'))[0], 10)
+        with self.assertRaises(rules.AnswerError):
+            answers(cardio='maybe')
+
+    def test_never_on_gentle_path(self):
+        self.assertEqual(rules.cardio_minutes(answers(health={'heart': True}, cardio='yes'))[0], 0)
+
+    def test_explained(self):
+        self.assertIn('sit most of the day', rules.targets(answers()).explanation['cardio'])
 
 
 class OnboardingApiTest(FitnessBase):

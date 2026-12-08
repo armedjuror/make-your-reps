@@ -156,7 +156,7 @@ class DayKind(models.TextChoices):
 class DayTemplate(models.Model):
     """
     One weekday in a phase. ``blocks`` for a session:
-    [{"block": "warmup"|"pair"|"circuit"|"single"|"cooldown", "rounds": 2,
+    [{"block": "warmup"|"cardio"|"pair"|"circuit"|"single"|"cooldown", "rounds": 2,
       "rest_between": 30, "rest_after": 60,
       "items": [{"exercise": "band_squat", "reps": [10, 12]} | {"exercise": "arm_circles", "seconds": 40}]}]
     """

@@ -6,6 +6,7 @@ with the targets it produced.
 General fitness guidance, not medical advice: any health-screen "yes" forces
 the gentle path, and calories never go below the floor.
 """
+import re
 from dataclasses import dataclass, field
 
 RULES_VERSION = 1
@@ -24,6 +25,10 @@ GENTLE_FLAGS = ('heart', 'chest_pain', 'dizziness', 'meds')
 JOINTS = ('knee', 'lower_back', 'shoulder', 'wrist', 'hip', 'ankle', 'neck')
 EQUIPMENT = ('band_tube', 'band_loop', 'door_anchor', 'dumbbell', 'kettlebell', 'bench', 'pullup_bar', 'mat')
 MINUTES = (15, 25, 45, 60)
+CARDIO_CHOICES = ('auto', 'yes', 'no')
+CARDIO_MINUTES = {15: 5, 25: 10, 45: 10, 60: 15}      # interval block before the cool-down, on top of the session
+CARDIO_WORDS = re.compile(r'\b(lean|fit|fitter|fitness|stamina|cardio|endurance|run|running|heart|fat|weight|'
+                          r'breath|breathless|energy|active|tone|toned|shape|slim)\b', re.I)
 
 
 class AnswerError(ValueError):
@@ -72,6 +77,7 @@ def clean(answers):
         'minutes': _choice(a, 'minutes', MINUTES, 25) if a.get('minutes') is not None else 25,
         'daily_activity': _choice(a, 'daily_activity', tuple(ACTIVITY_BASE)),
         'diet': _choice(a, 'diet', ('veg', 'egg', 'nonveg'), 'nonveg'),
+        'cardio': _choice(a, 'cardio', CARDIO_CHOICES, 'auto') if a.get('cardio') is not None else 'auto',
         'track_calories': bool(a.get('track_calories', False)),
         'sleep_hours': round(_num({'s': a.get('sleep_hours', 7)}, 's', 3, 12), 1),
         'region': region_of(a),
@@ -191,10 +197,39 @@ def targets(a):
         'steps': (f'{steps:,} steps a day' + (' to start, since you haven\'t trained lately.' if a['experience'] == 'none' else '.')
                   + (' Fat loss adds 1,000.' if a['goal'] == 'lose_fat' else '')),
         'sleep_h': '7-8 hours. Recovery is when the muscle gets built.',
+        'cardio': cardio_minutes(a)[1],
     }
     return Targets(kcal=kcal, protein_g=protein, water_ml=water, water_workout_ml=water + WORKOUT_DAY_WATER_ML,
                    steps=steps, sleep_h=(7, 8), bmr=round(b), tdee=round(tdee), bmi=round(bmi_value, 1),
                    adjust=adjust, phase=phase, explanation=expl)
+
+
+# ── Cardio ─────────────────────────────────────────────────
+
+def cardio_minutes(a):
+    """
+    Minutes of intervals before the cool-down on each session day, and the reason in plain English.
+    An explicit answer ('yes' / 'no') wins; 'auto' infers it from the goal, daily activity and the why.
+    Never on the gentle path: those plans stay low intensity until a doctor says otherwise.
+    """
+    if gentle_reason(a):
+        return 0, 'No cardio block: your plan starts gentle. Walks cover it for now.'
+    mins = CARDIO_MINUTES.get(a['minutes'], 10)
+    choice = a.get('cardio', 'auto')
+    if choice == 'no':
+        return 0, 'No cardio block, as you asked. Your steps cover the everyday movement.'
+    if choice == 'yes':
+        why = 'you asked for it'
+    elif a['goal'] == 'lose_fat':
+        why = 'you want to lose fat'
+    elif a['goal'] in ('lean_muscle', 'general') and a['daily_activity'] == 'sitting':
+        why = 'you sit most of the day'
+    elif CARDIO_WORDS.search(a.get('why') or ''):
+        why = 'of why you are training'
+    else:
+        return 0, 'No cardio block: strength work and your daily steps fit your goal.'
+    return mins, (f'{mins} min of intervals before the cool-down (30 s hard, 30 s easy), because {why}. '
+                  f'It adds {mins} min to each session.')
 
 
 # ── Template pick ──────────────────────────────────────────

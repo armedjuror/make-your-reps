@@ -9,10 +9,11 @@ Slot filling
   keep level <= user level, prefer level == user level
   no exercise twice in a day; rotate alternatives across days for rotate: true
   tie-break: fixed priority per pattern, then id
-Session shape: warm-up (2-3 timed) -> main pairs heavy first -> accessory circuit -> cool-down.
+Session shape: warm-up (2-3 timed) -> main pairs heavy first -> accessory circuit
+-> cardio intervals (if the answers call for it) -> cool-down.
 Hard rules are checked by validate() on every build (and on any AI-proposed edit later).
 """
-from fitness.rules import level_for_week
+from fitness.rules import cardio_minutes, level_for_week
 from fitness.steps import build_workout_steps, est_total
 
 PRIORITY = {
@@ -34,6 +35,8 @@ FALLBACK = {
 LIGHT_FALLBACK = ['core_anti_extension', 'core_anti_rotation', 'core_lateral', 'core_flexion',
                   'isolation_lower:calves', 'hinge:glutes', 'isolation_upper']
 REST = {'heavy': (60, 90), 'moderate': (45, 60), 'light': (30, 30)}
+CARDIO_WORK = CARDIO_EASY = 30          # seconds; one interval round = 1 min
+CARDIO_EASY_ID = 'march_in_place'       # active recovery between hard intervals
 WARMUP_SECONDS = 35
 COOLDOWN_SECONDS = 30
 COMPOUND = {'squat', 'hinge', 'lunge', 'horizontal_push', 'vertical_push', 'horizontal_pull', 'vertical_pull'}
@@ -41,7 +44,8 @@ PUSH, PULL = {'horizontal_push', 'vertical_push'}, {'horizontal_pull', 'vertical
 
 
 class Ctx:
-    def __init__(self, equipment, setting='home', joints=(), experience='none', goal='general', minutes=30):
+    def __init__(self, equipment, setting='home', joints=(), experience='none', goal='general', minutes=30,
+                 cardio_min=0):
         self.equipment = set(equipment or []) | {'none'}
         if setting == 'gym':
             self.equipment |= {'dumbbell', 'kettlebell', 'barbell', 'bench', 'pullup_bar', 'cable_machine',
@@ -51,10 +55,12 @@ class Ctx:
         self.experience = experience
         self.goal = goal
         self.minutes = minutes
+        self.cardio_min = cardio_min
 
     @classmethod
     def from_answers(cls, a):
-        return cls(a['equipment'], a['setting'], a['health'].get('joints') or [], a['experience'], a['goal'], a['minutes'])
+        return cls(a['equipment'], a['setting'], a['health'].get('joints') or [], a['experience'], a['goal'], a['minutes'],
+                   cardio_minutes(a)[0])
 
 
 def parse_slot(slot):
@@ -178,7 +184,35 @@ def fill_day(blocks, ctx, library, level, day_index, trained=None):
         used.update(e.id for e in chosen)
         final.append({'block': b['block'], 'rounds': 1, 'rest_between': 0, 'rest_after': 0,
                       'items': [{'exercise': e.id, 'seconds': seconds} for e in chosen]})
+    if ctx.cardio_min:
+        cardio = cardio_block(ctx, library, level, day_index, used)
+        if cardio:
+            at = next((i for i, b in enumerate(final) if b['block'] == 'cooldown'), len(final))
+            final.insert(at, cardio)
     return final, dropped
+
+
+def cardio_block(ctx, library, level, day_index, used=()):
+    """
+    Intervals after the strength work, just before the cool-down: a hard cardio move, then march
+    in place to recover, for ctx.cardio_min rounds of 1 min. Heavy moves (jump squats) come in at
+    level 2 like any other slot. Flagged joints follow the regression chain (jumping jacks -> march in place).
+    """
+    hard = candidates('cardio', ctx, library, level)
+    easy = library.get(CARDIO_EASY_ID)
+    easy = easy if easy and usable(easy, ctx) and safe(easy, ctx) else None
+    fresh = [e for e in hard if e.id not in used] or hard
+    pick = fresh[day_index % len(fresh)] if fresh else easy
+    if not pick:
+        return None
+    items = [{'exercise': pick.id, 'seconds': CARDIO_WORK}]
+    if easy and easy.id != pick.id:
+        items.append({'exercise': easy.id, 'seconds': CARDIO_EASY})
+        rest_after = 0
+    else:
+        rest_after = CARDIO_EASY                                 # no easy move: rest instead
+    return {'block': 'cardio', 'rounds': int(ctx.cardio_min), 'rest_between': 0, 'rest_after': rest_after,
+            'items': items}
 
 
 class _Day:
@@ -187,7 +221,8 @@ class _Day:
 
 
 def session_seconds(blocks, library):
-    return est_total(build_workout_steps(_Day(blocks), library))
+    """Strength time: the cardio block is extra time the user opted into, so it never squeezes the lifting."""
+    return est_total(build_workout_steps(_Day([b for b in blocks if b['block'] != 'cardio']), library))
 
 
 def fit_time(blocks, library, minutes):
@@ -251,7 +286,8 @@ def validate(phases, library, minutes=None):
         for wd, day in ph['days'].items():
             if day.get('kind') != 'session':
                 continue
-            seq = [i['exercise'] for b in day['blocks'] if b['block'] not in ('warmup', 'cooldown') for i in b['items']]
+            seq = [i['exercise'] for b in day['blocks'] if b['block'] not in ('warmup', 'cooldown', 'cardio')
+                   for i in b['items']]
             exs = [library[e] for e in seq if e in library]
             # 1. never two heavy items for the same primary muscles back to back
             for a, b in zip(exs, exs[1:]):

@@ -340,7 +340,7 @@ const Fitness = {
         ].filter(Boolean);
         const ex = p.explanation || {};
         const how = Object.keys(ex).length ? `<details class="fit-how"><summary>How this was calculated</summary>
-            <ul>${['kcal', 'protein_g', 'water_ml', 'steps', 'sleep_h'].filter(k => ex[k]).map(k => `<li>${this.esc(ex[k])}</li>`).join('')}</ul></details>` : '';
+            <ul>${['kcal', 'protein_g', 'water_ml', 'steps', 'sleep_h', 'cardio'].filter(k => ex[k]).map(k => `<li>${this.esc(ex[k])}</li>`).join('')}</ul></details>` : '';
         return `<div class="section"><h5 class="fit-h">Diet and targets</h5>
             <dl class="fit-diet">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${how}
             <button type="button" class="btn btn-paper btn-sm mt-2" data-fit="onboard"><i class="fas fa-pen me-1"></i>${p.answered ? 'Edit my answers' : 'Answer the questions'}</button>
@@ -580,6 +580,7 @@ const Fitness = {
                     <dt>Protein</dt><dd>${d.targets.protein_g} g<div class="fit-muted">${this.esc(ex.protein_g)}</div></dd>
                     <dt>Water</dt><dd>${(d.targets.water_ml / 1000).toFixed(1)} L<div class="fit-muted">${this.esc(ex.water_ml)}</div></dd>
                     <dt>Steps</dt><dd>${d.targets.steps.toLocaleString()}<div class="fit-muted">${this.esc(ex.steps)}</div></dd>
+                    ${ex.cardio ? `<dt>Cardio</dt><dd><div class="fit-muted">${this.esc(ex.cardio)}</div></dd>` : ''}
                 </dl>
                 ${this.data && this.data.program ? '<p class="fit-muted"><i class="fas fa-exclamation-circle"></i> Starting this replaces your current plan.</p>' : ''}
                 <p class="fit-muted">${this.esc(d.disclaimer)}</p>`;
