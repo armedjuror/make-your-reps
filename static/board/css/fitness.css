@@ -158,6 +158,9 @@
 .fit-day-workout + .fit-day-workout { border-top: 1px solid var(--coffee-stain); margin-top: 10px; padding-top: 10px; }
 
 /* A routine block that took over a meal: its protein / calorie buttons under the block's own */
-.fit-meal-merge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
-.fit-meal-merge .fit-tl-prog { margin-right: 4px; }
+/* Its own full-width row under the block (a flex item of .tl-line), wrapping on narrow screens */
+.fit-meal-merge { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px;
+    flex: 1 1 100%; min-width: 0; max-width: 100%; }
+.fit-meal-merge .fit-tl-prog { flex: 1 1 100%; margin-right: 0; white-space: normal; overflow-wrap: anywhere; }
+.fit-meal-merge .btn { margin-left: 0 !important; }
 .fit-merge-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
