@@ -154,6 +154,14 @@ def est_total(steps):
 
 
 def planned_sets(steps):
-    """Units of work: (exercise, set_index) pairs; a unilateral set is one unit (both sides)."""
+    """
+    Units of work: (exercise, set_index) pairs; a unilateral set is one unit (both sides).
+    Cardio is an opt-in extra on top of the session, so skipping it never makes a workout partial.
+    """
     return {(s['exercise_id'], s['set_index']) for s in steps
-            if s['kind'] in ('exercise_set', 'exercise_timed') and not s.get('warmup')}
+            if s['kind'] in ('exercise_set', 'exercise_timed') and not s.get('warmup') and s.get('block') != 'cardio'}
+
+
+def strength_seconds(steps):
+    """Estimated time without the cardio block: the yardstick for "did the session take long enough"."""
+    return sum(int(s.get('est_seconds', 0)) for s in steps if s.get('block') != 'cardio')

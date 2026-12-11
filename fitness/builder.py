@@ -31,6 +31,7 @@ FALLBACK = {
     'vertical_pull': ['horizontal_pull'], 'horizontal_pull': ['vertical_pull'],
     'vertical_push': ['horizontal_push'], 'horizontal_push': ['vertical_push'],
     'lunge': ['squat'], 'squat': ['lunge'], 'hinge': ['hinge'],
+    'isolation_upper': ['isolation_upper'],     # a missing rear-delt move -> another upper accessory, not a hinge
 }
 LIGHT_FALLBACK = ['core_anti_extension', 'core_anti_rotation', 'core_lateral', 'core_flexion',
                   'isolation_lower:calves', 'hinge:glutes', 'isolation_upper']
@@ -45,7 +46,7 @@ PUSH, PULL = {'horizontal_push', 'vertical_push'}, {'horizontal_pull', 'vertical
 
 class Ctx:
     def __init__(self, equipment, setting='home', joints=(), experience='none', goal='general', minutes=30,
-                 cardio_min=0):
+                 cardio_min=0, earned_level=0, pattern_levels=None):
         self.equipment = set(equipment or []) | {'none'}
         if setting == 'gym':
             self.equipment |= {'dumbbell', 'kettlebell', 'barbell', 'bench', 'pullup_bar', 'cable_machine',
@@ -56,11 +57,21 @@ class Ctx:
         self.goal = goal
         self.minutes = minutes
         self.cardio_min = cardio_min
+        self.earned_level = earned_level or 0
+        self.pattern_levels = dict(pattern_levels or {})
 
     @classmethod
-    def from_answers(cls, a):
+    def from_answers(cls, a, profile=None):
+        """``profile`` (a FitnessProfile) carries the levels earned so far into the build."""
         return cls(a['equipment'], a['setting'], a['health'].get('joints') or [], a['experience'], a['goal'], a['minutes'],
-                   cardio_minutes(a)[0])
+                   cardio_minutes(a)[0], earned_level=getattr(profile, 'level', 0),
+                   pattern_levels=getattr(profile, 'pattern_levels', None))
+
+    def slot_level(self, slot, level):
+        """The block level, or the slot's movement family's own level when it has moved ahead."""
+        from fitness.levels import family
+        fam = family(parse_slot(slot)[0])
+        return min(3, max(level, self.pattern_levels.get(fam, 0) if fam else 0))
 
 
 def parse_slot(slot):
@@ -134,9 +145,10 @@ def fill_day(blocks, ctx, library, level, day_index, trained=None):
             continue
         items = []
         for it in b.get('items', []):
-            cands = [c for c in candidates(it['slot'], ctx, library, level, it.get('intensity')) if c.id not in used]
+            lvl = ctx.slot_level(it['slot'], level)
+            cands = [c for c in candidates(it['slot'], ctx, library, lvl, it.get('intensity')) if c.id not in used]
             if not cands:
-                cands = fallback(it, ctx, library, level, used, items)
+                cands = fallback(it, ctx, library, lvl, used, items)
             if not cands:
                 dropped.append(it['slot'])
                 continue
@@ -176,6 +188,9 @@ def fill_day(blocks, ctx, library, level, day_index, trained=None):
             pool = [e for e in sorted(library.values(), key=lambda e: e.id)
                     if e.pattern == 'stretch' and usable(e, ctx) and safe(e, ctx) and e.id not in used
                     and set(e.primary_muscles) & muscles]
+            if not pool:     # no stretch for the day's muscles: any safe stretch beats skipping the cool-down
+                pool = [e for e in sorted(library.values(), key=lambda e: e.id)
+                        if e.pattern == 'stretch' and usable(e, ctx) and safe(e, ctx) and e.id not in used]
             seconds = COOLDOWN_SECONDS
         if not pool:
             continue
@@ -194,25 +209,35 @@ def fill_day(blocks, ctx, library, level, day_index, trained=None):
 
 def cardio_block(ctx, library, level, day_index, used=()):
     """
-    Intervals after the strength work, just before the cool-down: a hard cardio move, then march
-    in place to recover, for ctx.cardio_min rounds of 1 min. Heavy moves (jump squats) come in at
-    level 2 like any other slot. Flagged joints follow the regression chain (jumping jacks -> march in place).
+    Intervals after the strength work, just before the cool-down: 30 s of a real cardio move
+    (jump squats, skater hops, mountain climbers, jumping jacks, skipping...), then 30 s of march
+    in place to recover. March is only ever the recovery, never the work.
+
+    Cardio runs one level above the lifting level: a beginner's first jump squat is safe long
+    before their first pull-up. Flagged joints still follow the regression chain.
+    Variety: 2-3 different moves per block (whichever divides the minutes into 5 rounds), rotated by day.
     """
-    hard = candidates('cardio', ctx, library, level)
+    pool = [e for e in candidates('cardio', ctx, library, min(max(level + 1, ctx.pattern_levels.get('cardio', 0)), 3))
+            if e.pattern == 'cardio' and e.id != CARDIO_EASY_ID]       # a regression to a squat is not cardio
+    hard = [e for e in pool if e.intensity != 'light'] or pool       # walks only when nothing harder is safe
     easy = library.get(CARDIO_EASY_ID)
     easy = easy if easy and usable(easy, ctx) and safe(easy, ctx) else None
     fresh = [e for e in hard if e.id not in used] or hard
-    pick = fresh[day_index % len(fresh)] if fresh else easy
-    if not pick:
-        return None
-    items = [{'exercise': pick.id, 'seconds': CARDIO_WORK}]
-    if easy and easy.id != pick.id:
-        items.append({'exercise': easy.id, 'seconds': CARDIO_EASY})
-        rest_after = 0
-    else:
-        rest_after = CARDIO_EASY                                 # no easy move: rest instead
-    return {'block': 'cardio', 'rounds': int(ctx.cardio_min), 'rest_between': 0, 'rest_after': rest_after,
-            'items': items}
+    minutes = int(ctx.cardio_min)
+    if not fresh:
+        if not easy:
+            return None
+        return {'block': 'cardio', 'rounds': minutes, 'rest_between': 0, 'rest_after': CARDIO_EASY,
+                'items': [{'exercise': easy.id, 'seconds': CARDIO_WORK}]}
+    k = next((n for n in (3, 2) if minutes % n == 0 and minutes // n >= 3 and len(fresh) >= n), 1)
+    moves = [fresh[(day_index + j) % len(fresh)] for j in range(k)]
+    items = []
+    for m in moves:
+        items.append({'exercise': m.id, 'seconds': CARDIO_WORK})
+        if easy:
+            items.append({'exercise': easy.id, 'seconds': CARDIO_EASY})
+    return {'block': 'cardio', 'rounds': minutes // k, 'rest_between': 0,
+            'rest_after': 0 if easy else CARDIO_EASY, 'items': items}
 
 
 class _Day:
@@ -257,7 +282,7 @@ def build(template, ctx, library):
     """
     phases, dropped = [], []
     for ph in template.phases:
-        level = level_for_week(ctx.experience, ph['weeks'][0])
+        level = level_for_week(ctx.experience, ph['weeks'][0], ctx.earned_level)
         days, day_index = {}, 0
         for wd in sorted(ph['days'], key=int):
             day = ph['days'][wd]

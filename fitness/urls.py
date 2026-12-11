@@ -1,7 +1,7 @@
 from django.urls import path
 
 from fitness import workout_views as wv
-from fitness.views import StickersView, CalendarView, DayView, ExerciseListView, ExerciseView, OnboardingView, OverviewView, TickView
+from fitness.views import StickersView, CalendarView, DayView, ExerciseListView, ExerciseView, OnboardingView, OverviewView, TickView, ProgressionView
 
 urlpatterns = [
     path('overview/', OverviewView.as_view(), name='fitness-overview'),
@@ -21,4 +21,5 @@ urlpatterns = [
     path('ticks/', TickView.as_view(), name='fitness-ticks'),
     path('stickers/', StickersView.as_view(), name='fitness-stickers'),
     path('pain/', wv.PainView.as_view(), name='fitness-pain'),
+    path('progression/', ProgressionView.as_view(), name='fitness-progression'),
 ]

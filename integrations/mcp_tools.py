@@ -64,6 +64,7 @@ def _visible_metrics(user_id):
 # ── Fitness ────────────────────────────────────────────────
 
 def get_fitness_profile(user_id, args):
+    from fitness.levels import status as levels_status
     from fitness.models import FitnessProfile
     p = FitnessProfile.objects.filter(user_id=user_id).first()
     if not p:
@@ -72,7 +73,7 @@ def get_fitness_profile(user_id, args):
             'setting': p.setting, 'weight_kg': p.weight_kg, 'height_cm': p.height_cm, 'age': p.age, 'sex': p.sex,
             'activity_level': p.activity_level, 'goal': p.goal, 'why': p.why, 'targets': p.targets,
             'explanation': p.explanation, 'track_calories': p.track_calories, 'times': p.times,
-            'rules_version': p.rules_version}
+            'rules_version': p.rules_version, 'level': levels_status(user_id)}
 
 
 def _day_json(day, lib, overrides):
@@ -376,7 +377,7 @@ CHANGE_SCHEMA = {
 
 TOOLS = [
     ('get_fitness_profile', get_fitness_profile, True,
-     'The questionnaire answers, health flags, equipment and computed targets from the in-app fitness form (read-only).',
+     'The questionnaire answers, health flags, equipment and computed targets from the in-app fitness form, plus the earned fitness level (read-only).',
      {'type': 'object', 'properties': {}}),
     ('get_plan', get_plan, True,
      "The user's current fitness program: phases, weekday sessions with exercises and doses, swaps, today's day.",

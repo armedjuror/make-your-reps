@@ -316,9 +316,11 @@ const FocusPlayer = {
                 return;
             }
         }
+        if (this.mode === 'workout') this.coachTick(s, t);
         if (!this.halfwayShown && this.mode === 'workout' && this.progressShare() >= 0.5) {
             this.halfwayShown = true;
-            this.say('Halfway. The second half is lighter.', 'Halfway. The second half is lighter.');
+            const n = this.coachName();
+            this.say(`Halfway${n ? `, ${n}` : ''}. The second half is lighter.`, `Halfway${n ? `, ${n}` : ''}. The second half is lighter.`);
         }
         this.renderClock();
     },
@@ -475,6 +477,7 @@ const FocusPlayer = {
                 ${this.mode === 'workout' && (isWork || s.kind === 'rest') ? '<button type="button" class="btn btn-paper btn-sm" data-fp="guide"><i class="fas fa-book-open me-1"></i>Guide</button>' : ''}
                 ${isWork ? '<button type="button" class="btn btn-paper btn-sm" data-fp="log"><i class="fas fa-pen me-1"></i>Log</button>' : ''}
                 ${s.kind === 'rest' ? '<button type="button" class="btn btn-paper btn-sm" data-fp="more-rest">+15 s</button>' : ''}
+                ${this.cardioAhead(s) ? '<button type="button" class="btn btn-paper btn-sm" data-fp="skip-cardio"><i class="fas fa-forward me-1"></i>Skip cardio</button>' : ''}
                 ${this.suggestChip(s)}
             </div>
             ${focusExtras}
@@ -482,9 +485,102 @@ const FocusPlayer = {
         if (ex && typeof Exercise3D !== 'undefined' && this.mode === 'workout') {
             Exercise3D.mount(body.querySelector('.fp-visual'), ex, { side: s.side === 'left' ? 'left' : 'right', autoplay: s.kind !== 'rest', compact: true });
         }
-        if (isSet && s.set_index === 1 && !s.side) this.speak(`${(ex && ex.name) || ''}. ${target}.`);
-        if (s.kind === 'rest' && s.next_preview) this.speak(`Rest. Next: ${s.next_preview.split(' · ')[0]}.`);
+        if (this.mode === 'workout') this.coachStart(s, ex, target);
         this.renderClock();
+    },
+
+    // ── Coach: named, moment-aware callouts (shown always, spoken in full voice) ──
+    coachName() {
+        const u = typeof AppConfig !== 'undefined' && AppConfig.userDetail;
+        return String((u && u.first_name) || '').trim().split(/\s+/)[0] || '';
+    },
+    /** Nearest work step (not rest / transition) before (dir -1) or after (dir 1) step i. */
+    coachWork(i, dir) {
+        for (let j = i + dir; j >= 0 && j < this.steps.length; j += dir) {
+            const x = this.steps[j];
+            if (x.kind === 'exercise_set' || x.kind === 'exercise_timed') return x;
+        }
+        return null;
+    },
+    coachPick(lines, s) { return lines[(s.index || 0) % lines.length]; },
+    coachSay(line) { if (line) this.say(line, line); },
+
+    coachStart(s, ex, target) {
+        const n = this.coachName(), N = n ? `, ${n}` : '';
+        const name = (ex && ex.name) || '';
+        const prev = this.coachWork(this.idx, -1), next = this.coachWork(this.idx, 1);
+        const first = !prev || prev.block !== s.block;
+        const last = !next || next.block !== s.block;
+        if (s.kind === 'rest') {          // spoken only: the card keeps its tip and time left
+            if (!s.next_preview) return;
+            const up = s.next_preview.split(' · ')[0];
+            if (next && next.block === 'cooldown') return this.speak(`Rest. That's the hard work done${N}. Cool-down next.`);
+            if (next && next.block === 'cardio') return this.speak(`Rest. Cardio next${N}: ${up}. Get ready to move.`);
+            if (next && next.last_set && !next.warmup) return this.speak(`Rest. Next: ${up}. Last set coming.`);
+            return this.speak(`Rest. Next: ${up}.`);
+        }
+        if (s.kind === 'transition') return this.coachSay('Other side. Match it.');
+        if (s.block === 'warmup') {
+            if (first) return this.coachSay(`Let's go${N}. Easy warm-up. ${name}.`);
+            if (last) return this.coachSay(`Last warm-up move${N}. ${name}. Then we lift.`);
+            return this.coachSay(this.coachPick([`${name}. Loosen up.`, `${name}. Easy, move well.`, `${name}. Get the blood moving.`], s));
+        }
+        if (s.block === 'cooldown') {
+            if (first) return this.coachSay(`Work's done${N}. Slow it down. ${name}.`);
+            if (last) return this.coachSay(`Last stretch${N}. ${name}. Breathe out and sink in.`);
+            return this.coachSay(this.coachPick([`${name}. Long, slow breaths.`, `${name}. Relax into it.`], s));
+        }
+        if (s.block === 'cardio') {
+            const cardio = this.steps.filter(x => x.block === 'cardio');
+            const rounds = Math.max(...cardio.map(x => x.round || 1));
+            const moreHard = this.steps.slice(this.idx + 1).some(x => x.block === 'cardio' && x.intensity !== 'light');
+            const firstHard = !this.steps.slice(0, this.idx).some(x => x.block === 'cardio' && x.intensity !== 'light');
+            if (s.intensity === 'light') {
+                return this.coachSay(!moreHard ? 'Recover. Nice work on that cardio.' : this.coachPick(['March. Get your breath back.', 'Easy march. Shake it out.', 'Breathe. Next one\'s coming.'], s));
+            }
+            if (firstHard) return this.coachSay(`Cardio time${N}! ${name}, ${s.target.seconds} seconds. Go!`);
+            if (!moreHard) return this.coachSay(`Last one${N}! ${name}. Empty the tank!`);
+            if (s.round === rounds && s.round > 1) return this.coachSay(`Final round${N}. ${name}. Go!`);
+            if (s.round === Math.ceil(rounds / 2) + 1 && s.set_index === s.round) return this.coachSay(`Round ${s.round} of ${rounds}. Second half${N}, keep the pace!`);
+            return this.coachSay(this.coachPick([`${name}. Go hard!`, `${name}! Push the pace${N}!`, `${name}. Drive it!`, `Round ${s.round} of ${rounds}. ${name}!`], s));
+        }
+        // Strength sets
+        const lastLog = (this.data && this.data.meta && this.data.meta.last || {})[s.exercise_id];
+        if (s.side === 'left') {
+            return this.coachSay(s.last_set ? `Left side${N}. Last one, finish strong!` : 'Left side. Match the right.');
+        }
+        if (s.last_set && s.set_total > 1) {
+            return this.coachSay(this.coachPick([`Come on${N}, last set!`, `Last set${N}. Make it count!`, `Last set of ${name}${N}. Everything you've got!`], s));
+        }
+        if (s.set_index === 1) {
+            const lead = first && prev && prev.block === 'warmup' ? `Warm-up done${N}. ` : '';
+            const beat = lastLog && lastLog.reps ? ` Last time ${lastLog.reps}. Beat it.` : '';
+            return this.coachSay(`${lead}${name}. ${target}.${beat}`);
+        }
+        return this.coachSay(this.coachPick([`Set ${s.set_index}. Same form.`, `Set ${s.set_index} of ${s.set_total}. Stay tight.`, `Set ${s.set_index}${N}. Control the way back.`], s));
+    },
+
+    /** Mid-step pushes; keys live in this.beeped, which resets on every step. */
+    coachTick(s, t) {
+        const n = this.coachName(), N = n ? `, ${n}` : '';
+        const once = (k, line) => { if (!this.beeped[k]) { this.beeped[k] = true; this.coachSay(line); } };
+        if (s.kind === 'exercise_timed') {
+            const dur = this.duration(s), left = dur - t;
+            if (s.block === 'cardio' && s.intensity !== 'light' && dur >= 20 && left <= 10 && left > 0) {
+                const lastHard = !this.steps.slice(this.idx + 1).some(x => x.block === 'cardio' && x.intensity !== 'light');
+                return once('c10', lastHard ? `Ten seconds${N}! All out!` : `Ten seconds${N}! Don't slow down!`);
+            }
+            if (dur >= 30 && t >= dur / 2 && left > 10) {
+                if (s.block === 'warmup') return once('chalf', 'Good. Keep it moving.');
+                if (s.block === 'cooldown') return once('chalf', 'Breathe. Let it go.');
+                if (s.block !== 'cardio') return once('chalf', s.last_set ? `Halfway${N}. Hold it!` : 'Halfway. Hold your form.');
+            }
+            return;
+        }
+        if (s.kind === 'exercise_set' && !s.warmup) {
+            const est = s.est_seconds || 30;
+            if (s.last_set && t >= est * 0.5) once('cpush', this.coachPick([`Come on${N}! Finish strong!`, `Don't stop now${N}!`, `Push${N}! Last few!`], s));
+        }
     },
 
     motivation(s) {
@@ -825,6 +921,36 @@ const FocusPlayer = {
                 <button type="button" class="btn btn-paper" data-fp="end">${focus ? 'End session' : 'End anyway'}</button></div>`);
     },
 
+    /** On a cardio step, or resting right before one: offer to skip the whole cardio block. */
+    cardioAhead(s) {
+        if (this.mode !== 'workout') return false;
+        if (s.block === 'cardio') return true;
+        const nxt = s.kind === 'rest' ? this.coachWork(this.idx, 1) : null;
+        return !!(nxt && nxt.block === 'cardio');
+    },
+
+    /** Cardio is an extra: skipping it still completes the workout (the server leaves it out of the count). */
+    skipCardio() {
+        const onCardio = (this.step() || {}).block === 'cardio';
+        this.rewriteAhead(ahead => ahead.filter(x => x.block !== 'cardio'));
+        const n = this.coachName();
+        this.toast('Cardio skipped. The workout still counts as complete.');
+        this.speak(`Cardio skipped${n ? `, ${n}` : ''}. Straight to the cool-down.`);
+        if (onCardio) this.go(this.idx + 1);
+    },
+
+    /** "Ready for <harder move>": swap it in from the next session on; its family may level up. */
+    async takeProgression(btn) {
+        btn.disabled = true;
+        const res = await apiClient.post('board/api/fitness/progression/', { exercise: btn.dataset.ex, to_exercise: btn.dataset.to }, { silent: true });
+        if (res.status !== 'success') { btn.disabled = false; return this.toast(typeof res.error === 'string' ? res.error : 'Could not switch'); }
+        const d = res.data;
+        btn.outerHTML = '<span class="fp-muted"><i class="fas fa-check"></i> Switched</span>';
+        const n = this.coachName();
+        this.toast(d.level_up ? `${d.name} from next time. ${(d.level && (d.level.families || []).find(f => f.family === d.family) || {}).name || 'That family'} moves up a level!` : `${d.name} from next time.`);
+        if (d.level_up) { this.cue('chime'); this.speak(`Level up${n ? `, ${n}` : ''}! ${d.name} from next time.`); }
+    },
+
     finishLighter() {
         // Skip the remaining accessory (circuits), cardio and the cool-down
         const skip = ['circuit', 'cardio', 'cooldown'];
@@ -868,7 +994,8 @@ const FocusPlayer = {
                 ${(sm.prs || []).length ? `<div><b><i class="fas fa-trophy"></i> ${sm.prs.length}</b><span>record${sm.prs.length === 1 ? '' : 's'}</span></div>` : ''}
             </div>`;
         const extras = `${(sm.prs || []).length ? `<div class="fp-end-sec"><h6><i class="fas fa-trophy"></i> Personal records</h6><ul>${sm.prs.map(p => `<li>${this.esc(p)}</li>`).join('')}</ul></div>` : ''}
-            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}</li>`).join('')}</ul></div>` : ''}
+            ${sug.length ? `<div class="fp-end-sec"><h6>Next time</h6><ul>${sug.map(x => `<li>${this.esc((this.exInfo(x.exercise) || {}).name || x.exercise)}: ${this.esc(x.text)}${x.type === 'up' && x.to_exercise
+                ? ` <button type="button" class="btn btn-paper btn-sm fp-chip" data-fp="progress" data-ex="${this.esc(x.exercise)}" data-to="${this.esc(x.to_exercise)}"><i class="fas fa-arrow-up me-1"></i>Switch</button>` : ''}</li>`).join('')}</ul></div>` : ''}
             ${this.stickersNewHtml(sm.stickers_new)}`;
         let html;
         if (partial) {
@@ -914,7 +1041,8 @@ const FocusPlayer = {
         this._pendingGami = s.gamification || null;
         if (!partial) {
             this.cue('chime');
-            this.speak('Workout done. Great work.');
+            const n = this.coachName();
+            this.speak(n ? `That's the workout, ${n}. Great work today.` : 'Workout done. Great work.');
             this.party(s);
         }
         this.data = null;
@@ -1245,6 +1373,8 @@ const FocusPlayer = {
             case 'drop-round': this.closeSheet(); return this.dropLastRound(b.dataset.ex);
             case 'close-sheet': return this.closeSheet();
             case 'lighter': return this.finishLighter();
+            case 'skip-cardio': return this.skipCardio();
+            case 'progress': return this.takeProgression(b);
             case 'later':
                 if (!this.paused) this.togglePause();
                 this.closeSheet();

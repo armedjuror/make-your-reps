@@ -164,3 +164,15 @@
 .fit-meal-merge .fit-tl-prog { flex: 1 1 100%; margin-right: 0; white-space: normal; overflow-wrap: anywhere; }
 .fit-meal-merge .btn { margin-left: 0 !important; }
 .fit-merge-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* Fitness level */
+.fit-level { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 12px;
+    border: 1px solid var(--coffee-stain); border-radius: var(--radius-md); background: rgba(var(--accent-rgb), .04); }
+.fit-level-badge { flex: none; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 1.2rem; color: var(--ink-brown); border: 2px solid var(--ink-brown); }
+.fit-level-body { flex: 1; min-width: 0; }
+.fit-level-name { font-weight: 700; color: var(--ink-black); }
+.fit-level-bar { height: 6px; border-radius: 3px; background: rgba(var(--accent-rgb), .15); margin: 6px 0 4px; overflow: hidden; }
+.fit-level-bar i { display: block; height: 100%; background: var(--ink-brown); transition: width .6s ease; }
+.fit-level-fams { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.fit-level-new { color: var(--ink-green); font-weight: 600; font-size: .85rem; }

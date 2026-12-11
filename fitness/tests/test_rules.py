@@ -219,13 +219,55 @@ class BuilderTest(SimpleTestCase):
         self.assertEqual(strip(plain), strip(withc))
         self.assertNotIn('cardio', [b['block'] for d in plain[0]['days'].values() for b in d.get('blocks', [])])
 
-    def test_heavy_cardio_at_level_2(self):
-        lib = {**LIB, 'jump_squat_c': ex('jump_squat_c', 'cardio', ['quads'], 'heavy', level=2, contra=('knee',))}
+    def test_cardio_runs_one_level_above_lifting(self):
+        lib = {**LIB, 'jump_squat_c': ex('jump_squat_c', 'cardio', ['quads'], 'heavy', level=2, contra=('knee',)),
+               'burpee_c': ex('burpee_c', 'cardio', ['full_body'], 'heavy', level=3, contra=('knee',))}
         one, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, experience='none'), lib)
         two, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, experience='regular'), lib)
-        pick = lambda ph: {d['blocks'][-2]['items'][0]['exercise'] for d in ph[0]['days'].values() if d['kind'] == 'session'}
-        self.assertNotIn('jump_squat_c', pick(one))
-        self.assertIn('jump_squat_c', pick(two))
+        pick = lambda ph: {i['exercise'] for d in ph[0]['days'].values() if d['kind'] == 'session'
+                           for i in d['blocks'][-2]['items']}
+        self.assertIn('jump_squat_c', pick(one))           # beginners still jump
+        self.assertNotIn('burpee_c', pick(one))
+        self.assertIn('burpee_c', pick(two))
+
+    def test_cardio_mixes_moves_and_marches_only_to_recover(self):
+        lib = {**LIB, 'high_knees': ex('high_knees', 'cardio', ['quads'], 'moderate', measure='time'),
+               'skater_hop': ex('skater_hop', 'cardio', ['glutes'], 'moderate', level=2, measure='time')}
+        phases, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10), lib)
+        cardio = phases[0]['days']['0']['blocks'][-2]
+        ids = [i['exercise'] for i in cardio['items']]
+        self.assertEqual(ids[1::2], ['march_in_place'] * (len(ids) // 2))
+        self.assertGreaterEqual(len(set(ids[0::2])), 2)
+        self.assertEqual(cardio['rounds'] * len(ids) // 2, 10)        # still 10 min of work intervals
+
+    def test_skipped_cardio_never_makes_a_workout_partial(self):
+        from fitness.steps import planned_sets, strength_seconds
+        steps = [{'kind': 'exercise_set', 'exercise_id': 'band_row', 'set_index': 1, 'block': 'pair', 'est_seconds': 40},
+                 {'kind': 'exercise_timed', 'exercise_id': 'jumping_jacks', 'set_index': 1, 'block': 'cardio', 'est_seconds': 30}]
+        self.assertEqual(planned_sets(steps), {('band_row', 1)})
+        self.assertEqual(strength_seconds(steps), 40)
+
+    def test_cardio_work_interval_is_never_a_walk(self):
+        lib = {**LIB, 'brisk_walk': ex('brisk_walk', 'cardio', ['full_body'], 'light', measure='time'),
+               'step_tap': ex('step_tap', 'cardio', ['abductors'], 'light', measure='time')}
+        phases, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10), lib)
+        picks = {d['blocks'][-2]['items'][0]['exercise'] for d in phases[0]['days'].values() if d['kind'] == 'session'}
+        self.assertFalse(picks & {'brisk_walk', 'step_tap', 'march_in_place'}, picks)
+
+    def test_pull_day_is_back_and_biceps(self):
+        lib = {**LIB, 'band_lat_pulldown': ex('band_lat_pulldown', 'vertical_pull', ['lats'], 'heavy', ('band_tube', 'door_anchor')),
+               'band_straight_arm_pulldown': ex('band_straight_arm_pulldown', 'vertical_pull', ['lats'], 'moderate', ('band_tube', 'door_anchor')),
+               'band_bicep_curl': ex('band_bicep_curl', 'isolation_upper', ['biceps'], 'light', ('band_tube',)),
+               'crunch': ex('crunch', 'core_flexion', ['core'], 'light', ('mat',)),
+               'band_face_pull': ex('band_face_pull', 'isolation_upper', ['rear_delts'], 'light', ('band_tube', 'door_anchor'))}
+        phases, _ = build(self.tpl('ppl-home-bands'), self.ctx(), lib)
+        for wd in ('1', '4'):
+            blocks = phases[0]['days'][wd]['blocks']
+            main = [i['exercise'] for b in blocks if b['block'] == 'pair' for i in b['items']]
+            work = [i['exercise'] for b in blocks if b['block'] not in ('warmup', 'cooldown', 'cardio') for i in b['items']]
+            self.assertIn('band_lat_pulldown', main)                       # heavy pulldown, not straight-arm
+            self.assertFalse({lib[e].pattern for e in work} & {'hinge'}, work)   # no RDL / good morning
+            self.assertFalse([e for e in main if lib[e].pattern == 'core_flexion'], main)   # crunches only as finisher
 
     def test_cardio_respects_joints(self):
         phases, _ = build(self.tpl('ppl-home-bands'), self.ctx(cardio_min=10, joints=['knee']), LIB)

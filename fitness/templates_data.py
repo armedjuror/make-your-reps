@@ -44,10 +44,13 @@ SESSIONS = {
                       pair('horizontal_push', 'core_anti_extension'),
                       pair('vertical_push', 'isolation_lower:calves', a_int='moderate'),
                       circuit('isolation_upper:triceps', 'isolation_upper:side_delts'), COOL]),
+    # Pull = back and biceps only: hinges live on leg days, core is a finisher, never a main lift.
+    # vertical_pull asks for a heavy move, so the pulldown (or a pull-up-bar move at level 2) beats
+    # the straight-arm pulldown.
     'pull': ('Pull', [WARM,
                       pair('horizontal_pull', 'core_anti_rotation'),
-                      pair('vertical_pull', 'isolation_upper:biceps', a_int='moderate'),
-                      circuit('core_flexion', 'hinge:glutes'), COOL]),
+                      pair('vertical_pull', 'isolation_upper:biceps'),
+                      circuit('isolation_upper:rear_delts', 'core_flexion'), COOL]),
     'legs': ('Legs', [WARM,
                       pair('squat', 'core_anti_extension'),
                       pair('hinge', 'isolation_lower:calves'),

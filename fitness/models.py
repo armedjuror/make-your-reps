@@ -193,6 +193,10 @@ class FitnessProfile(models.Model):
     track_calories = models.BooleanField(default=False)
     times = models.JSONField(default=dict)            # workout, wake, meals {breakfast...}, weigh_in_day
     rules_version = models.PositiveSmallIntegerField(default=0)
+    # Earned levels (fitness.levels): 0 = still the experience answer's level.
+    level = models.PositiveSmallIntegerField(default=0)
+    pattern_levels = models.JSONField(default=dict, blank=True)   # {"pull": 2}: one family ahead of the base
+    level_history = models.JSONField(default=list, blank=True)    # [{"at": "2027-01-04", "level": 2, "family": null, "why": "..."}]
     updated_at = models.DateTimeField(auto_now=True)
 
     def latest_answers(self):

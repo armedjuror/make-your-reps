@@ -9,7 +9,7 @@ the gentle path, and calories never go below the floor.
 import re
 from dataclasses import dataclass, field
 
-RULES_VERSION = 1
+RULES_VERSION = 2          # 2: real cardio intervals, back-and-biceps pull day
 
 GOALS = ('lose_fat', 'lean_muscle', 'general', 'strength')
 ACTIVITY_BASE = {'sitting': 1.2, 'some': 1.375, 'most': 1.55}
@@ -234,13 +234,18 @@ def cardio_minutes(a):
 
 # ── Template pick ──────────────────────────────────────────
 
-def level_for_week(experience, week):
-    """None -> 1; some -> 1 for 2 weeks, then 2; regular -> 2."""
+def level_for_week(experience, week, earned=0):
+    """
+    Starting level from the experience answer: none -> 1; some -> 1 for 2 weeks, then 2; regular -> 2.
+    ``earned`` is the level won by finishing blocks (fitness.levels); the higher of the two wins.
+    """
     if experience == 'regular':
-        return 2
-    if experience == 'some':
-        return 1 if week <= 2 else 2
-    return 1
+        start = 2
+    elif experience == 'some':
+        start = 1 if week <= 2 else 2
+    else:
+        start = 1
+    return min(3, max(start, earned or 0))
 
 
 def joint_flags(a):

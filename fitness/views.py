@@ -158,6 +158,9 @@ class OverviewView(APIView):
         today = logical_today(user_id)
         d = parse_date(request.GET.get('date')) or today
         hidden_habits, hidden_metrics = hidden_ids(request, user_id)
+        from fitness import levels
+        if d == today:
+            levels.roll_over(user_id)       # the scheduled task may not have run yet today
         profile = FitnessProfile.objects.filter(user_id=user_id).first()
         out = {'date': d.isoformat(), 'today': today.isoformat(), 'onboarded': bool(profile),
                'profile': {'targets': profile.targets, 'why': profile.why, 'explanation': profile.explanation,
@@ -210,7 +213,21 @@ class OverviewView(APIView):
                 out['health'] = block
         out['trackers'] = [tracker_json(m, d) for m in
                            Metric.objects.filter(user_id=user_id, domain='fitness').exclude(id__in=hidden_metrics)]
+        out['level'] = levels.status(user_id)
         return ok(out)
+
+
+class ProgressionView(APIView):
+    """Take a "Ready for <harder move>" suggestion: swap it into the plan; its family may level up."""
+
+    @auth
+    def post(self, request, user_id):
+        from fitness import levels
+        try:
+            out = levels.accept_progression(user_id, request.data.get('exercise'), request.data.get('to_exercise'))
+        except ValueError as e:
+            return fail(str(e))
+        return ok({**out, 'level': levels.status(user_id)})
 
 
 class CalendarView(APIView):

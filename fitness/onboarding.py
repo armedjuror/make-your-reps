@@ -41,7 +41,8 @@ def plan(answers, user_id=None):
     if template is None:
         raise rules.AnswerError('No plan fits these answers yet')
     library = Exercise.objects.filter(retired=False).in_bulk()
-    phases, report = build(template, Ctx.from_answers(a), library)
+    profile = FitnessProfile.objects.filter(user_id=user_id).first() if user_id else None
+    phases, report = build(template, Ctx.from_answers(a, profile), library)
     week1 = phases[0]['days'] if phases else {}
     names = {e.id: e.name for e in library.values()}
     days = []

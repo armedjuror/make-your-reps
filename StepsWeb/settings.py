@@ -258,6 +258,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'board.tasks.close_days',
         'schedule': crontab(minute='*/15'),
     },
+    # Next fitness block (and level-up) the day after a block ends; hourly covers every day_start
+    'fitness-roll-over': {
+        'task': 'fitness.tasks.roll_over_programs',
+        'schedule': crontab(minute=7),
+    },
 }
 
 CORS_ALLOWED_ORIGIN_REGEXES = [

@@ -116,6 +116,31 @@ const Fitness = {
         return `<div class="section"><h5 class="fit-h">Today&rsquo;s targets</h5><div class="fit-rings">${rings}</div></div>`;
     },
 
+    /** Earned level: block progress toward the next one, and families that moved ahead. */
+    levelHtml() {
+        const L = this.data.level;
+        if (!L) return '';
+        const b = L.block;
+        let road = '';
+        if (L.max) road = 'Top level. Blocks keep getting harder through reps and bands.';
+        else if (b && b.needed) road = b.left
+            ? `${b.done} of ${b.needed} workouts this block to Level ${L.level + 1}${b.ends ? ` &middot; block ends ${new Date(b.ends + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}`
+            : `Level ${L.level + 1} unlocks when this block ends`;
+        const pct = b && b.needed ? Math.min(100, Math.round(100 * b.done / b.needed)) : 100;
+        const lc = L.last_change;
+        const fresh = lc && (Date.now() - new Date(lc.at + 'T00:00')) < 7 * 864e5;
+        const fams = (L.families || []).map(f => `<span class="fit-pre fit-k-session" title="Moved ahead by taking a harder move">${this.esc(f.name)}: ${this.esc(f.level_name)}</span>`).join('');
+        return `<div class="fit-level" aria-label="Fitness level ${L.level}, ${this.esc(L.name)}">
+            <div class="fit-level-badge">${L.level}</div>
+            <div class="fit-level-body">
+                <div class="fit-level-name">Level ${L.level} &middot; ${this.esc(L.name)}</div>
+                ${fresh ? `<div class="fit-level-new"><i class="fas fa-arrow-up me-1"></i>${this.esc(lc.why)}</div>` : ''}
+                ${L.max ? '' : `<div class="fit-level-bar"><i style="width:${pct}%"></i></div>`}
+                <div class="fit-muted">${road}</div>
+                ${fams ? `<div class="fit-level-fams">${fams}</div>` : ''}
+            </div></div>`;
+    },
+
     workoutHtml() {
         const a = this.data.activity;
         if (!a) return '';
@@ -123,15 +148,22 @@ const Fitness = {
         let body;
         if (kind === 'session' && a.session) {
             const s = a.session;
-            const items = s.blocks.filter(b => !['warmup', 'cooldown'].includes(b.block)).flatMap(b => b.items);
-            const warm = s.blocks.filter(b => b.block === 'warmup').flatMap(b => b.items).map(i => this.esc(i.name)).join(', ');
-            body = `<div class="fit-workout-title">${this.esc(s.name)} <small>&middot; ${s.exercise_count} exercises</small></div>
-                ${warm ? `<div class="fit-muted">Warm-up: ${warm}</div>` : ''}
-                <div class="fit-ex-list">${items.map(i => `
+            const names = kind => s.blocks.filter(b => b.block === kind).flatMap(b => b.items).map(i => this.esc(i.name)).join(', ');
+            const warm = names('warmup'), cool = names('cooldown');
+            // Main lifts, then the finisher (accessory + core) and cardio, each under its own label
+            const groups = [['Main', ['pair', 'single']], ['Finisher', ['circuit']], ['Cardio', ['cardio']]]
+                .map(([label, kinds]) => [label, s.blocks.filter(b => kinds.includes(b.block)).flatMap(b => b.items)])
+                .filter(([, items]) => items.length);
+            const exBtn = i => `
                     <button type="button" class="fit-ex" data-fit="exercise" data-id="${this.esc(i.exercise)}">
                         ${i.still ? `<img src="${this.url(i.still)}" alt="" loading="lazy">` : '<span class="fit-ex-noimg"><i class="fas fa-dumbbell"></i></span>'}
                         <span class="fit-ex-name">${this.esc(i.name)}</span><span class="fit-ex-dose">${this.esc(i.dose)}</span>
-                    </button>`).join('')}</div>
+                    </button>`;
+            body = `<div class="fit-workout-title">${this.esc(s.name)} <small>&middot; ${s.exercise_count} exercises</small></div>
+                ${warm ? `<div class="fit-muted">Warm-up: ${warm}</div>` : ''}
+                ${groups.map(([label, items]) => `<div class="fit-strip-label">${label}</div>
+                <div class="fit-ex-list">${items.map(exBtn).join('')}</div>`).join('')}
+                ${cool ? `<div class="fit-muted">Cool-down: ${cool}</div>` : ''}
                 <div class="fit-workout-actions">${this.workoutButtons(a)}</div>`;
         } else if (kind === 'walk') {
             body = `<div class="fit-workout-title">Walk day</div><div class="fit-muted">Get your steps in. No workout today.</div>`;
@@ -143,7 +175,7 @@ const Fitness = {
         }
         const preview = (this.data.preview || []).map(p => `<span class="fit-pre fit-k-${p.kind || 'none'}" title="${this.esc(p.name)}">
             ${new Date(p.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}<i class="fas ${this.kindIcon(p.kind)}"></i></span>`).join('');
-        return `<div class="section"><h5 class="fit-h">Today&rsquo;s workout</h5>${body}
+        return `<div class="section"><h5 class="fit-h">Today&rsquo;s workout</h5>${this.levelHtml()}${body}
             ${this.weekHtml()}
             ${preview ? `<div class="fit-strip-label">Coming up</div><div class="fit-preview" aria-label="Next 6 days">${preview}</div>` : ''}</div>`;
     },

@@ -15,7 +15,7 @@ from fitness.models import (
     DayKind, Exercise, FitnessProfile, SessionStatus, SetLog, WorkoutSession,
 )
 from fitness.program import active_program, fitness_habits, program_day, refresh
-from fitness.steps import build_workout_steps, est_total, planned_sets
+from fitness.steps import build_workout_steps, est_total, planned_sets, strength_seconds
 
 PAUSE_TIMEOUT = timedelta(minutes=30)
 MIN_DURATION_SHARE = 0.5      # ended - started must be >= 50% of the summed est_seconds
@@ -458,7 +458,8 @@ def estimate_kcal(session, seconds):
 def finish_session(session, mode='finish', now=None, duration_seconds=None):
     """
     mode: finish (end now with what's done) / end (End anyway).
-    Completed = >= 50% of planned sets AND (ended - started) >= 50% of est time.
+    Completed = >= 50% of planned sets AND (ended - started) >= 50% of est time, both without
+    the cardio block: skipping cardio still completes the workout.
     Below that the session is saved as partial: no streak, no XP, sets still feed progression.
     """
     if session.status != SessionStatus.IN_PROGRESS:
@@ -471,7 +472,7 @@ def finish_session(session, mode='finish', now=None, duration_seconds=None):
     elapsed = duration_seconds if duration_seconds is not None else (now - session.started_at).total_seconds()
     totals = summarize(session)
     planned = totals['sets_planned'] or 1
-    duration_ok = elapsed >= MIN_DURATION_SHARE * (session.est_seconds or 0)
+    duration_ok = elapsed >= MIN_DURATION_SHARE * (strength_seconds(session.steps or []) or session.est_seconds or 0)
     sets_ok = totals['sets_done'] / planned >= MIN_SETS_SHARE
     completed = duration_ok and sets_ok
     session.status = SessionStatus.COMPLETED if completed else SessionStatus.PARTIAL
