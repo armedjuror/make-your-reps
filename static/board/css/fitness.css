@@ -37,6 +37,7 @@
 .fit-preview { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
 .fit-pre { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--radius-pill);
     border: 1px solid var(--coffee-stain); font-size: .75rem; color: var(--ink-gray); }
+.fit-shift { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .fit-pre.fit-k-session { color: var(--ink-brown); border-color: var(--ink-brown); }
 
 /* Checklists */

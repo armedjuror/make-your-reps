@@ -52,9 +52,34 @@ def week_of(program, target_date):
     return (target_date - week_anchor(program)).days // 7 + 1
 
 
+def shift_offset(program, target_date):
+    """Days the weekly pattern is pushed forward on a date (0-6): the sum of the shifts in force."""
+    iso = target_date.isoformat()
+    return sum(int(s.get('by', 0)) for s in (program.day_shifts or []) if s.get('from', '9999') <= iso) % 7
+
+
+def shift_plan(program, by, start):
+    """Push the weekly pattern ``by`` days (+1 forward, -1 back) from ``start`` onward and save.
+    Shifts on the same start date add up; a net shift of 0 days is dropped."""
+    shifts = [dict(s) for s in (program.day_shifts or [])]
+    iso = start.isoformat()
+    same = next((s for s in shifts if s.get('from') == iso), None)
+    if same:
+        same['by'] = int(same.get('by', 0)) + by
+    else:
+        shifts.append({'from': iso, 'by': by})
+    shifts = [s for s in shifts if int(s['by']) % 7]
+    for s in shifts:
+        s['by'] = ((int(s['by']) + 3) % 7) - 3          # -3..3: the short way round
+    program.day_shifts = sorted(shifts, key=lambda s: s['from'])
+    program.save(update_fields=['day_shifts', 'updated_at'])
+    return program.day_shifts
+
+
 def program_day(program, target_date):
     """(phase, day_template) for a date, or (None, None) outside the program.
-    A day kept from the replaced plan wins (phase None, unsaved DayTemplate)."""
+    A day kept from the replaced plan wins (phase None, unsaved DayTemplate).
+    Shifted plans read the template of ``weekday - offset``; the phase still follows the real week."""
     kept = (program.kept_days or {}).get(target_date.isoformat())
     if kept:
         from fitness.models import DayTemplate
@@ -63,9 +88,10 @@ def program_day(program, target_date):
     week = week_of(program, target_date)
     if week is None:
         return None, None
+    weekday = (target_date.weekday() - shift_offset(program, target_date)) % 7
     for phase in program.phases.all():
         if phase.week_from <= week <= phase.week_to:
-            day = next((d for d in phase.days.all() if d.weekday == target_date.weekday()), None)
+            day = next((d for d in phase.days.all() if d.weekday == weekday), None)
             return phase, day
     return None, None
 

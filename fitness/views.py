@@ -16,7 +16,8 @@ from board.days import logical_today
 from board.models import HabitKind, HabitLog, Metric
 from fitness.models import DayKind, Exercise, FitnessProfile, FitnessTick, SessionStatus, WorkoutSession
 from fitness.program import (
-    active_program, expand, fitness_habits, program_day, program_end, session_exercises, week_of,
+    active_program, expand, fitness_habits, program_day, program_end, refresh_user, session_exercises,
+    shift_offset, shift_plan, week_of,
 )
 
 
@@ -192,7 +193,8 @@ class OverviewView(APIView):
                     out['program'] = {'id': program.id, 'name': program.name,
                                       'start_date': program.start_date.isoformat(),
                                       'end_date': end.isoformat() if end else None,
-                                      'week': week_of(program, d), 'phase': phase.name if phase else None}
+                                      'week': week_of(program, d), 'phase': phase.name if phase else None,
+                                      'shift': shift_offset(program, d)}
                 out['preview'] = [{'date': (today + timedelta(days=i)).isoformat(),
                                    **day_summary(habit, today + timedelta(days=i))} for i in range(1, 7)]
                 # The last 7 days, today included: what was done and what was missed
@@ -350,3 +352,27 @@ class StickersView(APIView):
     def get(self, request, user_id):
         from fitness.stickers import listing
         return ok(listing(user_id))
+
+
+class PlanShiftView(APIView):
+    """Move the weekly pattern one day forward or back (rest on Monday -> Mon rest, Tue push ...).
+    Takes effect today (back: tomorrow once today has a workout logged); earlier days never change."""
+
+    @auth
+    def post(self, request, user_id):
+        direction = request.data.get('direction')
+        if direction not in ('forward', 'back'):
+            return fail('direction must be forward or back')
+        habit = fitness_habits(user_id).filter(kind=HabitKind.ACTIVITY).first()
+        program = active_program(habit) if habit else None
+        if not program:
+            return fail('No active plan')
+        today = logical_today(user_id)
+        start = max(today, program.start_date)
+        if WorkoutSession.objects.filter(user_id=user_id, date=start, status__in=list(_RANK)).exists():
+            if direction == 'forward':      # tomorrow would repeat what was just done
+                return fail("Today's workout is already logged, so there is nothing to push back")
+            start += timedelta(days=1)
+        shift_plan(program, 1 if direction == 'forward' else -1, start)
+        refresh_user(user_id, today)
+        return ok({'from': start.isoformat(), 'shift': shift_offset(program, today)})

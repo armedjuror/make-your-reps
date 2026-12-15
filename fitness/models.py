@@ -132,6 +132,9 @@ class Program(models.Model):
     # Days kept from the plan this one replaced, by ISO date: a finished day keeps what was done.
     # {"2026-12-09": {"weekday": 2, "kind": "session", "name": "Legs", "blocks": [...]}}
     kept_days = models.JSONField(default=dict, blank=True)
+    # "Shift the plan a day": [{"from": "2026-12-14", "by": 1}], newest last. From that date on, each
+    # weekday runs the template of the weekday ``by`` days earlier (by < 0: later). Past days never move.
+    day_shifts = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

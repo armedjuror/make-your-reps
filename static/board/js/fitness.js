@@ -53,6 +53,7 @@ const Fitness = {
             else if (act === 'exercise') this.exerciseDialog(el.dataset.id);
             else if (act === 'month') this.shiftMonth(+el.dataset.dir);
             else if (act === 'day') this.dayDialog(el.dataset.date);
+            else if (act === 'shift') this.shiftPlan(el.dataset.dir);
             else if (act === 'start') this.start();
             else if (act === 'onboard') this.onboard();
             else if (act === 'log-workout') this.logWorkoutDialog(el.dataset.date);
@@ -177,7 +178,11 @@ const Fitness = {
             ${new Date(p.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}<i class="fas ${this.kindIcon(p.kind)}"></i></span>`).join('');
         return `<div class="section"><h5 class="fit-h">Today&rsquo;s workout</h5>${this.levelHtml()}${body}
             ${this.weekHtml()}
-            ${preview ? `<div class="fit-strip-label">Coming up</div><div class="fit-preview" aria-label="Next 6 days">${preview}</div>` : ''}</div>`;
+            ${preview ? `<div class="fit-strip-label">Coming up</div><div class="fit-preview" aria-label="Next 6 days">${preview}</div>
+            <div class="fit-shift">
+                <button type="button" class="btn btn-paper btn-sm" data-fit="shift" data-dir="back" title="Move the whole plan one day earlier"><i class="fas fa-arrow-left me-1"></i>Shift back</button>
+                <button type="button" class="btn btn-paper btn-sm" data-fit="shift" data-dir="forward" title="Move the whole plan one day later, e.g. to rest today"><i class="fas fa-arrow-right me-1"></i>Shift forward</button>
+            </div>` : ''}</div>`;
     },
 
     // ── What you did: the last 7 days, the calendar and recent workouts ──
@@ -412,6 +417,11 @@ const Fitness = {
         const res = await Resilient._call('put', `board/api/habit_steps/${cb.dataset.step}/log/`, { done: cb.checked });
         if (res.status !== 'success') { cb.checked = !cb.checked; return; }
         this.afterChange();
+    },
+
+    async shiftPlan(dir) {
+        const r = await Resilient._call('post', 'board/api/fitness/plan/shift/', { direction: dir });
+        if (r.status === 'success') this.afterChange();
     },
 
     afterChange() {
