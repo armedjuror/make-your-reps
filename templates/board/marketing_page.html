@@ -1,0 +1,72 @@
+{% extends "board/public_base.html" %}
+{% block title %}{{ page.title }}{% endblock %}
+{% block description %}{{ page.description }}{% endblock %}
+{% block head_extra %}
+    <link rel="canonical" href="{{ canonical }}">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ canonical }}">
+    <meta property="og:title" content="{{ page.title }} · Make Your Reps">
+    <meta property="og:description" content="{{ page.description }}">
+    <meta property="og:site_name" content="Make Your Reps">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{{ page.title }} · Make Your Reps">
+    <meta name="twitter:description" content="{{ page.description }}">
+    <script type="application/ld+json">{{ jsonld|safe }}</script>
+{% endblock %}
+{% block extra_style %}
+        .mk-table-wrap { overflow-x: auto; margin: 0 0 20px; }
+        .mk-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+        .mk-table th, .mk-table td { text-align: left; padding: 10px 12px; vertical-align: top;
+                                     border-bottom: 1px solid rgba(var(--accent-rgb), 0.14); }
+        .mk-table th { font-weight: 600; color: var(--ink-black); }
+        .mk-table tbody th { font-weight: 500; color: var(--ink-gray); }
+        .mk-cta { margin: 40px 0 0; }
+        .mk-related { margin-top: 48px; padding-top: 24px; border-top: 1px solid rgba(var(--accent-rgb), 0.14); }
+        .mk-related ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+{% endblock %}
+{% block eyebrow %}{{ page.eyebrow }}{% endblock %}
+{% block heading %}{{ page.heading }}{% endblock %}
+{% block lead %}{{ page.lead }}{% endblock %}
+{% block body %}
+<div class="pub-grid">
+    <article class="prose">
+        {% for s in page.sections %}
+        <h2 id="{{ s.id }}">{{ s.h2 }}</h2>
+        {% for p in s.paras %}<p>{{ p|safe }}</p>{% endfor %}
+        {% if s.table %}
+        <div class="mk-table-wrap">
+            <table class="mk-table">
+                <thead><tr>{% for h in s.table.head %}<th scope="col">{{ h }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in s.table.rows %}<tr>{% for c in row %}{% if forloop.first %}<th scope="row">{{ c }}</th>{% else %}<td>{{ c }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
+            </table>
+        </div>
+        {% endif %}
+        {% if s.bullets %}<ul>{% for b in s.bullets %}<li>{{ b|safe }}</li>{% endfor %}</ul>{% endif %}
+        {% endfor %}
+
+        {% if page.faqs %}
+        <h2 id="faq">Frequently asked questions</h2>
+        {% for q, a in page.faqs %}
+        <h3>{{ q }}</h3>
+        <p>{{ a|safe }}</p>
+        {% endfor %}
+        {% endif %}
+
+        <p class="mk-cta">
+            {% if user.is_authenticated %}<a href="{% url 'dashboard' %}">Open your board</a>
+            {% else %}<a href="/">Get started free</a>{% endif %}
+        </p>
+
+        {% if related %}
+        <nav class="mk-related" aria-label="Related pages">
+            <div class="pub-toc-title">Keep reading</div>
+            <ul>{% for r in related %}<li><a href="{{ r.path }}">{{ r.title }}</a></li>{% endfor %}</ul>
+        </nav>
+        {% endif %}
+    </article>
+    <aside class="pub-toc" aria-label="On this page">
+        <div class="pub-toc-title">On this page</div>
+        <ol></ol>
+    </aside>
+</div>
+{% endblock %}

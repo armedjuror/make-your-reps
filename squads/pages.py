@@ -263,17 +263,32 @@ def discover_page(request):
     return render(request, 'squads/discover.html', ctx)
 
 
+# Retrieval bots fetch a page to answer a question or show a citation; training bots collect text for model
+# training. Search and citation bots stay allowed so the site can be cited in AI answers.
+AI_SEARCH_BOTS = ('OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Perplexity-User', 'Claude-SearchBot',
+                  'Claude-User')
+AI_TRAINING_BOTS = ('GPTBot', 'ClaudeBot', 'Google-Extended', 'CCBot', 'Applebot-Extended', 'Bytespider',
+                    'meta-externalagent')
+PRIVATE_PATHS = ('/board/', '/squads/', '/admin/', '/internal/', '/j/', '/s/', '/auth/', '/login/', '/accounts/')
+
+
 def robots_txt(request):
-    lines = ['User-agent: *', 'Allow: /', 'Disallow: /board/', 'Disallow: /squads/', 'Disallow: /admin/',
-             'Disallow: /internal/', 'Disallow: /j/', 'Disallow: /s/', 'Disallow: /auth/', 'Disallow: /login/',
-             'Disallow: /accounts/', '', f'Sitemap: {share.absolute("/sitemap.xml")}', '']
+    rules = ['Allow: /'] + [f'Disallow: {p}' for p in PRIVATE_PATHS]
+    lines = []
+    for group in (('*',), AI_SEARCH_BOTS):
+        # A bot named in its own group ignores the * group, so the private paths are repeated for it
+        lines += [f'User-agent: {ua}' for ua in group] + rules + ['']
+    lines += [f'User-agent: {ua}' for ua in AI_TRAINING_BOTS] + ['Disallow: /', '']
+    lines += [f'Sitemap: {share.absolute("/sitemap.xml")}', '']
     return HttpResponse('\n'.join(lines), content_type='text/plain; charset=utf-8')
 
 
 def sitemap_xml(request):
-    urls = [(share.absolute('/'), None, '1.0'), (share.absolute('/discover/'), None, '0.9'),
-            (share.absolute('/release-log'), None, '0.4'), (share.absolute('/privacy-policy'), None, '0.2'),
-            (share.absolute('/mcp-docs'), None, '0.3')]
+    from main.marketing import SITEMAP_PATHS
+    urls = [(share.absolute('/'), None, '1.0'), (share.absolute('/discover/'), None, '0.9')]
+    urls += [(share.absolute(page_path), None, prio) for page_path, prio in SITEMAP_PATHS]
+    urls += [(share.absolute('/release-log'), None, '0.4'), (share.absolute('/privacy-policy'), None, '0.2'),
+             (share.absolute('/mcp-docs'), None, '0.3')]
     if flags.enabled('challenges'):
         for slug, created, end in (Challenge.objects.filter(visibility=ChallengeVisibility.PUBLIC)
                                    .order_by('-start_date').values_list('slug', 'created_at', 'end_date')[:5000]):

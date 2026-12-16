@@ -8,11 +8,13 @@
             <span></span><span></span><span></span>
         </button>
         <div class="landing-nav-links" id="navLinks">
+            <a href="/features/habits">Habit tracker</a>
+            <a href="/features/fitness">Fitness plans</a>
+            <a href="/features/squads">Squads</a>
+            <a href="/features/focus-mode">Focus mode</a>
             <a href="/discover/">Challenges</a>
-            <a href="/#pricing">Pricing</a>
-            <a href="/release-log">What's New</a>
-            <a href="/mcp-docs">AI apps</a>
-            <a href="/privacy-policy">Privacy</a>
+            <a href="/pricing">Pricing</a>
+            <a href="/about">About</a>
             <a href="https://chromewebstore.google.com/detail/make-your-reps/hableplapoacddepjphneocgmbcnaegj" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;"><i class="fab fa-chrome"></i> Extension</a>
             {% if user.is_authenticated %}
                 <a href="{% url 'dashboard' %}" class="btn btn-paper btn-primary btn-sm">Open Board</a>
