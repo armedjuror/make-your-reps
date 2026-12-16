@@ -349,16 +349,19 @@ const FocusPlayer = {
     // robotic one), so the coach always picks a natural English voice itself.
     _BAD_VOICE: /whisper|zarvox|bad news|good news|bahh|bells|boing|bubbles|cellos|deranged|hysterical|jester|organ|superstar|trinoids|wobble|albert|fred|junior|ralph|kathy|espeak|compact|novelty|grandpa|grandma/i,
     _GOOD_VOICE: /natural|neural|online|google (uk|us) english|samantha|karen|daniel|moira|tessa|serena|aaron|nicky|zira|aria|jenny|guy|davis|libby|ryan|sonia/i,
+    // Ordered by how normal they sound; first installed match wins.
+    _VOICE_PREF: [/^samantha/i, /^ava\b/i, /^allison/i, /^susan/i, /^zoe/i, /^serena/i, /^karen/i, /^moira/i, /^tessa/i,
+        /google us english/i, /google uk english female/i, /(aria|jenny|sonia|libby).*natural|natural.*(aria|jenny|sonia|libby)/i, /^daniel/i],
     pickVoice() {
-        if (this._voice !== undefined && this._voiceN === (speechSynthesis.getVoices() || []).length) return this._voice;
         const all = speechSynthesis.getVoices() || [];
+        if (this._voice !== undefined && this._voiceN === all.length) return this._voice;
         const en = all.filter(v => /^en([-_]|$)/i.test(v.lang) && !this._BAD_VOICE.test(v.name));
-        const lang = (navigator.language || 'en-US').toLowerCase();
-        const score = v => (this._GOOD_VOICE.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1)
-            + (v.lang.toLowerCase().replace('_', '-') === lang ? 2 : 0) + (/^en-(us|gb|in|au)$/i.test(v.lang.replace('_', '-')) ? 1 : 0);
-        this._voice = en.sort((a, b) => score(b) - score(a))[0] || null;
+        let pick = null;
+        for (const re of this._VOICE_PREF) { pick = en.find(v => re.test(v.name)); if (pick) break; }
+        if (!pick) pick = en.find(v => v.localService) || en[0] || null;
+        this._voice = pick;
         this._voiceN = all.length;
-        return this._voice;
+        return pick;
     },
 
     speak(text) {
