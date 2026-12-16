@@ -345,9 +345,32 @@ const FocusPlayer = {
         } catch (e) { /* no audio */ }
     },
 
+    // The browser's default voice differs per device (and can be a novelty or
+    // robotic one), so the coach always picks a natural English voice itself.
+    _BAD_VOICE: /whisper|zarvox|bad news|good news|bahh|bells|boing|bubbles|cellos|deranged|hysterical|jester|organ|superstar|trinoids|wobble|albert|fred|junior|ralph|kathy|espeak|compact|novelty|grandpa|grandma/i,
+    _GOOD_VOICE: /natural|neural|online|google (uk|us) english|samantha|karen|daniel|moira|tessa|serena|aaron|nicky|zira|aria|jenny|guy|davis|libby|ryan|sonia/i,
+    pickVoice() {
+        if (this._voice !== undefined && this._voiceN === (speechSynthesis.getVoices() || []).length) return this._voice;
+        const all = speechSynthesis.getVoices() || [];
+        const en = all.filter(v => /^en([-_]|$)/i.test(v.lang) && !this._BAD_VOICE.test(v.name));
+        const lang = (navigator.language || 'en-US').toLowerCase();
+        const score = v => (this._GOOD_VOICE.test(v.name) ? 4 : 0) + (v.localService ? 0 : 1)
+            + (v.lang.toLowerCase().replace('_', '-') === lang ? 2 : 0) + (/^en-(us|gb|in|au)$/i.test(v.lang.replace('_', '-')) ? 1 : 0);
+        this._voice = en.sort((a, b) => score(b) - score(a))[0] || null;
+        this._voiceN = all.length;
+        return this._voice;
+    },
+
     speak(text) {
         if (this.voice() !== 'full' || !('speechSynthesis' in window)) return;
-        try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) { /* no speech */ }
+        try {
+            const u = new SpeechSynthesisUtterance(text);
+            const v = this.pickVoice();
+            if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = 'en-US'; }
+            u.rate = 1; u.pitch = 1; u.volume = 1;
+            speechSynthesis.cancel();
+            speechSynthesis.speak(u);
+        } catch (e) { /* no speech */ }
     },
 
     say(line, spoken) {
