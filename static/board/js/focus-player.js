@@ -151,7 +151,10 @@ const FocusPlayer = {
                     <button type="button" class="fp-icon" data-fp="minimise" aria-label="Minimise to the footer bar" title="Minimise" hidden><i class="fas fa-compress-alt"></i></button>
                 </div>
                 <div class="fp-clock"><span data-fp-el="elapsed">0:00</span> &middot; <span data-fp-el="pct">0%</span></div>
-                <button type="button" class="fp-icon" data-fp="voice" aria-label="Coach voice" title="Coach voice"><i class="fas fa-volume-down"></i></button>
+                <div class="fp-top-r">
+                    <button type="button" class="fp-icon" data-fp="voice-pick" aria-label="Choose coach voice" title="Choose coach voice"><i class="fas fa-user-circle"></i></button>
+                    <button type="button" class="fp-icon" data-fp="voice" aria-label="Coach voice" title="Coach voice"><i class="fas fa-volume-down"></i></button>
+                </div>
             </div>
             <div class="fp-segments" data-fp-el="segments"></div>
             <div class="fp-body"></div>
@@ -357,11 +360,31 @@ const FocusPlayer = {
         if (this._voice !== undefined && this._voiceN === all.length) return this._voice;
         const en = all.filter(v => /^en([-_]|$)/i.test(v.lang) && !this._BAD_VOICE.test(v.name));
         let pick = null;
-        for (const re of this._VOICE_PREF) { pick = en.find(v => re.test(v.name)); if (pick) break; }
+        try { const saved = localStorage.getItem('myr_coach_voice_name'); if (saved) pick = all.find(v => v.name === saved) || null; } catch (e) { /* storage off */ }
+        if (!pick) for (const re of this._VOICE_PREF) { pick = en.find(v => re.test(v.name)); if (pick) break; }
         if (!pick) pick = en.find(v => v.localService) || en[0] || null;
         this._voice = pick;
         this._voiceN = all.length;
         return pick;
+    },
+
+    openVoicePicker() {
+        if (!('speechSynthesis' in window)) return this.toast('This browser has no speech');
+        const all = (speechSynthesis.getVoices() || []).filter(v => /^en([-_]|$)/i.test(v.lang));
+        let saved = ''; try { saved = localStorage.getItem('myr_coach_voice_name') || ''; } catch (e) { /* storage off */ }
+        const cur = this.pickVoice();
+        const row = (name, label, on) => `<button type="button" class="btn btn-paper ${on ? 'btn-primary' : ''}" data-fp="voice-set" data-name="${this.esc(name).replace(/"/g, '&quot;')}">${this.esc(label)}</button>`;
+        this.sheet(`<h5>Coach voice</h5><p class="fp-muted">Tap a voice to hear it. Now: ${this.esc(cur ? cur.name : 'device default')}.</p>
+            <div class="fp-sheet-actions fp-stack">${row('', 'Automatic', !saved)}${all.map(v => row(v.name, `${v.name} (${v.lang})`, v.name === saved)).join('')}
+            <button type="button" class="btn btn-paper" data-fp="close-sheet">Close</button></div>`);
+    },
+
+    setVoiceName(name) {
+        try { name ? localStorage.setItem('myr_coach_voice_name', name) : localStorage.removeItem('myr_coach_voice_name'); } catch (e) { /* storage off */ }
+        this._voice = undefined;
+        if (this.voice() !== 'full') this.setVoice('full'), this.renderVoice();
+        this.speak('Come on, last set. You have got this.');
+        this.openVoicePicker();
     },
 
     speak(text) {
@@ -1321,6 +1344,8 @@ const FocusPlayer = {
             case 'expand': return this.expand();
             case 'focus-card': return this.mode === 'focus' && this.data ? this.expand() : this.startFocus({});
             case 'mini-pause': return this.mode === 'focus' && this.data && this.togglePause();
+            case 'voice-pick': return this.openVoicePicker();
+            case 'voice-set': return this.setVoiceName(b.dataset.name || '');
             case 'voice': {
                 const order = ['quiet', 'full', 'off'];
                 this.setVoice(order[(order.indexOf(this.voice()) + 1) % 3]);

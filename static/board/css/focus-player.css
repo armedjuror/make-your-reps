@@ -143,3 +143,5 @@ body.fp-open { overflow: hidden; }
     background: var(--ink-brown); color: var(--on-accent, #111); border-color: var(--ink-brown); }
 .fp-ctl-sm { width: 44px; height: 44px; font-size: .95rem; }
 .fp-ready { color: var(--ink-brown); font-weight: 600; font-size: .95rem; }
+
+.fp-top-r { display: flex; align-items: center; }
