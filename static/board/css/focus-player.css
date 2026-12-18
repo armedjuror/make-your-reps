@@ -83,6 +83,7 @@ body.fp-open { overflow: hidden; }
 .fp-reps { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
 .fp-rep, .fp-load, .fp-rir { min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--coffee-stain); background: none;
     color: var(--ink-black); font-weight: 600; padding: 0 10px; }
+.fp-rep-more { min-height: 44px; width: 100%; text-align: center; }
 .fp-rep.low { color: var(--ink-gray); }
 .fp-rep.on, .fp-load.on, .fp-rir.on { background: var(--ink-brown); border-color: var(--ink-brown); color: var(--on-accent, #111); }
 .fp-loads, .fp-rirs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

@@ -833,7 +833,8 @@ const FocusPlayer = {
         const isKg = /kg$/.test(load);
         const picked = this.bandsIn(load);
         this.sheet(`<h5>How many reps?</h5>
-            <div class="fp-reps" role="radiogroup" aria-label="Reps">${reps.map(r => `<button type="button" class="fp-rep ${r === sel ? 'on' : ''} ${r < lo ? 'low' : ''}" data-fp="rep" data-val="${r}" role="radio" aria-checked="${r === sel}">${r}</button>`).join('')}</div>
+            <div class="fp-reps" role="radiogroup" aria-label="Reps">${reps.map(r => `<button type="button" class="fp-rep ${r === sel ? 'on' : ''} ${r < lo ? 'low' : ''}" data-fp="rep" data-val="${r}" role="radio" aria-checked="${r === sel}">${r}</button>`).join('')}
+                <input type="number" class="form-input fp-rep-more" data-fp-f="reps-more" min="0" max="500" inputmode="numeric" placeholder="more" aria-label="Reps, if more than shown"></div>
             <div class="fp-sheet-row"><span class="fp-sheet-k">Load <small>(tap more than one band to combine them)</small></span>
                 <div class="fp-loads" aria-label="Bands: tap more than one to combine them">${this.BANDS.map(b => `<button type="button" class="fp-load ${picked.includes(b) ? 'on' : ''} fp-band-${b.split(' ')[0]}" data-fp="load" data-val="${b}" aria-pressed="${picked.includes(b)}">${b.split(' ')[0]}</button>`).join('')}
                 <input type="text" class="form-input fp-kg" data-fp-f="kg" placeholder="kg" value="${isKg ? this.esc(load.replace(/\s*kg$/, '')) : ''}" inputmode="decimal" aria-label="Weight in kg"></div></div>
@@ -846,6 +847,12 @@ const FocusPlayer = {
     async saveSet() {
         const p = this._pick;
         const kg = this.el.querySelector('[data-fp-f="kg"]');
+        // A typed rep count (for anything past the buttons) wins over the highlighted button
+        const more = this.el.querySelector('[data-fp-f="reps-more"]');
+        if (more && more.value.trim() !== '') {
+            const n = Math.round(+more.value);
+            if (Number.isFinite(n) && n >= 0) p.reps = Math.min(n, 500);
+        }
         let load = p.load;
         if (kg && kg.value.trim()) load = `${parseFloat(kg.value)} kg`;
         const s = p.step;
@@ -1381,6 +1388,7 @@ const FocusPlayer = {
             }
             case 'rep':
                 this._pick.reps = +b.dataset.val;
+                { const more = this.el.querySelector('[data-fp-f="reps-more"]'); if (more) more.value = ''; }
                 b.parentElement.querySelectorAll('.fp-rep').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
                 return;
             case 'load': {
