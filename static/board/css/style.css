@@ -566,6 +566,12 @@ body::before {
     margin-bottom: 8px;
 }
 
+.habit-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
 .habit-name {
     /*font-weight: 500;*/
     color: var(--ink-brown-light);

@@ -310,7 +310,7 @@ function createHabitElement(habitEl){
     if (habitEl.step_count > 0) {
         stepsBtn = document.createElement('button');
         stepsBtn.type = 'button';
-        stepsBtn.className = 'btn btn-paper btn-sm ms-1';
+        stepsBtn.className = 'btn btn-paper btn-sm';
         stepsBtn.title = 'Checklist';
         stepsBtn.dataset.tr = 'habit-steps';
         stepsBtn.dataset.habit = habitEl.id;
@@ -322,8 +322,12 @@ function createHabitElement(habitEl){
     habitRow.appendChild(habitName);
     habitRow.appendChild(habitDays);
     habitRow.appendChild(habitRemark);
-    habitRow.appendChild(button);
-    if (stepsBtn) habitRow.appendChild(stepsBtn);
+    // Settings and checklist sit together in one cell so the grid keeps its four columns
+    const actions = document.createElement('div');
+    actions.className = 'habit-actions';
+    actions.appendChild(button);
+    if (stepsBtn) actions.appendChild(stepsBtn);
+    habitRow.appendChild(actions);
 
     // Append habit row to container
     return habitRow
