@@ -78,7 +78,7 @@ const Fitness = {
             return;
         }
         this.root().innerHTML = [
-            this.headHtml(), this.ringsHtml(), this.workoutHtml(), this.checklistsHtml(),
+            this.headHtml(), this.workoutHtml(), this.ringsHtml(), this.checklistsHtml(),
             this.calendarShell(), this.recentHtml(), this.bodyHtml(), this.dietHtml(),
         ].join('');
     },
@@ -160,12 +160,14 @@ const Fitness = {
                         ${i.still ? `<img src="${this.url(i.still)}" alt="" loading="lazy">` : '<span class="fit-ex-noimg"><i class="fas fa-dumbbell"></i></span>'}
                         <span class="fit-ex-name">${this.esc(i.name)}</span><span class="fit-ex-dose">${this.esc(i.dose)}</span>
                     </button>`;
-            body = `<div class="fit-workout-title">${this.esc(s.name)} <small>&middot; ${s.exercise_count} exercises</small></div>
+            body = `<div class="fit-workout-head">
+                    <div class="fit-workout-title">${this.esc(s.name)} <small>&middot; ${s.exercise_count} exercises</small></div>
+                    <div class="fit-workout-actions fit-workout-cta">${this.workoutButtons(a)}</div>
+                </div>
                 ${warm ? `<div class="fit-muted">Warm-up: ${warm}</div>` : ''}
                 ${groups.map(([label, items]) => `<div class="fit-strip-label">${label}</div>
                 <div class="fit-ex-list">${items.map(exBtn).join('')}</div>`).join('')}
-                ${cool ? `<div class="fit-muted">Cool-down: ${cool}</div>` : ''}
-                <div class="fit-workout-actions">${this.workoutButtons(a)}</div>`;
+                ${cool ? `<div class="fit-muted">Cool-down: ${cool}</div>` : ''}`;
         } else if (kind === 'walk') {
             body = `<div class="fit-workout-title">Walk day</div><div class="fit-muted">Get your steps in. No workout today.</div>`;
         } else if (kind === 'rest') {
@@ -176,7 +178,7 @@ const Fitness = {
         }
         const preview = (this.data.preview || []).map(p => `<span class="fit-pre fit-k-${p.kind || 'none'}" title="${this.esc(p.name)}">
             ${new Date(p.date + 'T00:00').toLocaleDateString(undefined, { weekday: 'short' })}<i class="fas ${this.kindIcon(p.kind)}"></i></span>`).join('');
-        return `<div class="section"><h5 class="fit-h">Today&rsquo;s workout</h5>${this.levelHtml()}${body}
+        return `<div class="section fit-today"><h5 class="fit-h">Today&rsquo;s workout</h5>${body}${this.levelHtml()}
             ${this.weekHtml()}
             ${preview ? `<div class="fit-strip-label">Coming up</div><div class="fit-preview" aria-label="Next 6 days">${preview}</div>
             <div class="fit-shift">
@@ -238,7 +240,7 @@ const Fitness = {
         }
         if (w && w.status === 'skipped') return '<span class="badge-skipped">Skipped</span> <button type="button" class="rs-link" data-fit="log-workout">Log it anyway</button>';
         const resume = w && w.status === 'in_progress';
-        return `<button type="button" class="btn btn-paper btn-primary" data-fit="start"><i class="fas fa-play"></i> ${resume ? 'Resume workout' : 'Start workout'}</button>
+        return `<button type="button" class="btn btn-paper btn-primary fit-start" data-fit="start"><i class="fas fa-play"></i> ${resume ? 'Resume workout' : 'Start workout'}</button>
             <button type="button" class="btn btn-paper" data-fit="log-workout"><i class="fas fa-clipboard-check"></i> Log workout</button>
             ${w && w.status === 'partial' ? `<span class="fit-muted">Saved as partial: ${w.sets_done}/${w.sets_planned} sets.
                 <button type="button" class="rs-link" data-fit="day" data-date="${this.data.today}">Details</button></span>` : ''}`;

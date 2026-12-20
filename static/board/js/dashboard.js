@@ -340,12 +340,18 @@ const Onboarding = {
     },
 };
 
+/** Every pane in the page, so a new tab (e.g. fitness) can't be forgotten in the hash routing. */
+function paneNames() {
+    const names = [...document.querySelectorAll('.pane')].map(p => p.id.replace(/^pane-/, '')).filter(Boolean);
+    return names.concat('friends').filter(n => n !== 'squad');
+}
+
 // ── Initialize ──
 (function initDashboard() {
     bindEvents();
 
     const hash = window.location.hash.replace('#', '') || 'home';
-    const validPanes = ['home', 'todos', 'trackers', 'journals', 'achievements', 'reading-list', 'friends', 'squads', 'settings', 'help'];
+    const validPanes = paneNames();
     const initialPane = validPanes.includes(hash) ? hash : 'home';
     const squadRoute = hash.startsWith('squad/') ? hash : null;
 
@@ -380,7 +386,7 @@ const Onboarding = {
 // Listen for hash changes
 window.addEventListener('hashchange', function () {
     const hash = window.location.hash.replace('#', '') || 'home';
-    const validPanes = ['home', 'todos', 'trackers', 'journals', 'achievements', 'reading-list', 'friends', 'squads', 'settings', 'help'];
+    const validPanes = paneNames();
     if (hash.startsWith('squad/') && typeof Squads !== 'undefined') {
         Squads.route(hash);
     } else if (validPanes.includes(hash)) {
