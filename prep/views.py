@@ -23,7 +23,7 @@ from prep.models import (
 )
 
 ENTITY_TYPES = {'plan', 'plan_day', 'attempt', 'review', 'custom_item', 'custom_list', 'application',
-                'follow_up_rule', 'follow_up'}
+                'follow_up_rule', 'follow_up', 'item_note'}
 MAX_PUSH = 500
 PULL_PAGE = 500
 MAX_PAYLOAD_BYTES = 64 * 1024

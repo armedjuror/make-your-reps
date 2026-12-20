@@ -152,6 +152,15 @@ class SyncTests(PrepBase):
         self.assertFalse(out['more'])
         self.assertEqual(self.api('GET', f'sync/pull?since={out["next"]}').json()['records'], [])
 
+    def test_revision_notes_sync_and_delete(self):
+        self.connect()
+        note = {'entity_type': 'item_note', 'record_id': 'lc:two-sum', 'payload': {'item_id': 'lc:two-sum', 'text': '- hash map'}, 'updated_at': 10}
+        self.assertEqual(self.api('POST', 'sync/push', {'records': [note]}).json(), {'accepted': 1, 'rejected': 0})
+        self.api('POST', 'sync/push', {'records': [{**note, 'payload': {'item_id': 'lc:two-sum', 'text': ''}, 'updated_at': 20, 'deleted': True}]})
+        rec = SyncRecord.objects.get(record_id='lc:two-sum')
+        self.assertTrue(rec.deleted)
+        self.assertEqual(rec.updated_at, 20)
+
 
 class ConnectChoiceTests(PrepBase):
     def test_existing_habit_means_ask_not_create(self):
