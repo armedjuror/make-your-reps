@@ -41,17 +41,17 @@ const HabitHeat = {
         st.id = 'hh-css';
         st.textContent = `
 .habit-row{min-height:150px}
-.habit-heat{height:132px;display:flex;align-items:center;min-width:0;overflow-x:auto;overflow-y:hidden}
-.hh-grid{display:grid;gap:4px;margin:0 auto 0 0}
-.hh-grid.week{grid-template-columns:repeat(7,44px);gap:8px}
-.hh-grid.month{grid-template-columns:repeat(7,18px)}
-.hh-grid.year{grid-auto-flow:column;grid-template-rows:repeat(7,12px);gap:3px}
+.habit-heat{height:132px;display:flex;align-items:center;min-width:0;overflow:hidden}
+.hh-grid{display:grid;gap:4px;margin:0 auto 0 0;width:100%;min-width:0}
+.hh-grid.week{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;max-width:420px}
+.hh-grid.month{grid-template-columns:repeat(7,minmax(0,1fr));max-width:260px}
+.hh-grid.year{grid-auto-flow:column;grid-template-rows:repeat(7,var(--hh,12px));grid-auto-columns:var(--hh,12px);gap:3px;width:auto}
 .hh-cell{display:flex;align-items:center;justify-content:center;border-radius:4px;font-size:10px;line-height:1;
   color:var(--ink-gray);background:var(--grid-dots);cursor:pointer;font-style:normal;position:relative;
   transition:transform .15s,background .2s}
 .hh-grid.week .hh-cell{height:44px;font-size:12px;flex-direction:column;gap:3px;border-radius:8px}
 .hh-grid.month .hh-cell{height:18px}
-.hh-grid.year .hh-cell{width:12px;height:12px;border-radius:2px}
+.hh-grid.year .hh-cell{width:var(--hh,12px);height:var(--hh,12px);border-radius:2px}
 .hh-cell small{font-size:9px;opacity:.7}
 .hh-cell:hover{transform:scale(1.12)}
 .hh-cell.pre,.hh-cell.future{opacity:.35;cursor:default}
@@ -66,7 +66,7 @@ const HabitHeat = {
 .habit-range .btn.active{background:var(--ink-brown);color:var(--paper-bg)}
 .habit-month-bar.range-other .dropdown,.habit-month-bar.range-other .calendar-nav{display:none}
 .habit-range-title{font-weight:600;color:var(--ink-brown)}
-@media (max-width:768px){.habit-heat{height:auto;min-height:120px}.hh-grid.week{grid-template-columns:repeat(7,1fr)}}`;
+@media (max-width:768px){.habit-heat{height:auto;min-height:120px}}`;
         document.head.appendChild(st);
     },
 
@@ -173,7 +173,12 @@ const HabitHeat = {
             grid.appendChild(c);
         }
         box.replaceChildren(grid);
-        if (range === 'year') box.scrollLeft = box.scrollWidth;
+        if (range === 'year') {
+            // Shrink the squares so the whole year fits the tile: never a scrollbar
+            const cols = Math.ceil(grid.children.length / 7);
+            const size = Math.max(4, Math.min(12, Math.floor((box.clientWidth + 3) / cols) - 3));
+            grid.style.setProperty('--hh', size + 'px');
+        }
     },
 
     // ── Log dialog ───────────────────────────────────────
