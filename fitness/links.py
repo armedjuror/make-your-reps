@@ -10,7 +10,7 @@ Rules: {"cmp": "gte", "value": "target" | n}
 from datetime import timedelta
 from decimal import Decimal
 
-from board.models import FITNESS_HABIT_KINDS, HabitStep, HabitStepLog, MetricEntry
+from board.models import MANAGED_HABIT_KINDS, HabitStep, HabitStepLog, MetricEntry
 
 
 def _threshold(step, target_date):
@@ -75,7 +75,7 @@ def on_metric_change(metric, target_date):
         habits = list(fitness_habits(metric.user_id))
     else:
         habits = list(Habit.objects.filter(
-            id__in=HabitStep.objects.filter(metric=metric, habit__kind__in=FITNESS_HABIT_KINDS)
+            id__in=HabitStep.objects.filter(metric=metric, habit__kind__in=MANAGED_HABIT_KINDS)
             .exclude(rule=None).values('habit_id')))
     for habit in habits:
         refresh(habit, target_date)

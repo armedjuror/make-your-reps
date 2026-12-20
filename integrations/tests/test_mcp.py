@@ -162,9 +162,12 @@ class TransportTest(MCPBase):
                              content_type='application/json', HTTP_AUTHORIZATION=f'Bearer {self.token}')
         self.assertEqual(n.status_code, 202)
         tools = {t['name'] for t in self.rpc('tools/list').json()['result']['tools']}
+        prep = {'prep_get_today_plan', 'prep_get_next_item', 'prep_get_revision_due', 'prep_list_weak_topics',
+                'prep_get_weekly_summary', 'prep_start_session', 'prep_log_performance', 'prep_add_custom_item',
+                'prep_get_profile', 'prep_save_profile', 'prep_delete_profile'}
         self.assertEqual(tools, {'get_fitness_profile', 'get_plan', 'get_today', 'get_exercises', 'get_logs',
                                  'list_habits', 'list_tasks', 'list_routines', 'get_insights', 'propose_changes',
-                                 'apply_proposal', 'undo_proposal'})
+                                 'apply_proposal', 'undo_proposal'} | prep)
         self.assertNotIn('log_tracker', tools)
         prompts = {p['name'] for p in self.rpc('prompts/list').json()['result']['prompts']}
         self.assertEqual(prompts, {'curate_fitness_plan', 'weekly_checkin', 'analyse_habits', 'routine_tuneup',
@@ -182,8 +185,13 @@ class TransportTest(MCPBase):
         self.assertEqual(hints['apply_proposal'], (False, True))
         self.assertEqual(hints['undo_proposal'], (False, True))
         self.assertFalse(tools['propose_changes']['annotations']['idempotentHint'])   # each call stores a proposal
+        # Prep tools log practice sessions and the resume profile; deleting the profile is destructive
+        prep_writes = {'prep_start_session', 'prep_log_performance', 'prep_add_custom_item', 'prep_save_profile'}
+        self.assertEqual(hints['prep_delete_profile'], (False, True))
         for name, (read_only, destructive) in hints.items():
-            if name not in ('propose_changes', 'apply_proposal', 'undo_proposal'):
+            if name in prep_writes:
+                self.assertEqual((read_only, destructive), (False, False), name)
+            elif name not in ('propose_changes', 'apply_proposal', 'undo_proposal', 'prep_delete_profile'):
                 self.assertEqual((read_only, destructive), (True, False), name)
         # Descriptions say what the tool does; they don't instruct the model
         for t in tools.values():

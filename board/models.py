@@ -218,9 +218,12 @@ class HabitKind(models.TextChoices):
     USER = ''                 # the user's own habit
     HEALTH = 'health'         # fitness: daily health checklist (water, protein, sleep...)
     ACTIVITY = 'activity'     # fitness: subtasks rotate with the active Program
+    PREP = 'prep'             # Software Prep Companion: subtasks follow the extension's plan schedule
 
 
 FITNESS_HABIT_KINDS = (HabitKind.HEALTH, HabitKind.ACTIVITY)
+# Habits whose subtasks the system expands per day (never edited by hand)
+MANAGED_HABIT_KINDS = (HabitKind.HEALTH, HabitKind.ACTIVITY, HabitKind.PREP)
 
 
 class HabitStatus(models.TextChoices):
@@ -228,6 +231,7 @@ class HabitStatus(models.TextChoices):
     DELETED = 'deleted'
     COMPLETED = 'completed'
     PAUSED = 'paused'         # off the timeline and streaks until resumed (AI "habit.pause")
+    ARCHIVED = 'archived'     # put away (e.g. the prep extension was disconnected); history kept
 
 
 class Habit(BoardScoped):

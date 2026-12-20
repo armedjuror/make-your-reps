@@ -127,7 +127,8 @@ def snapshot(client, ids):
 ADDED_KEYS = {'squad', 'board', 'completion_mode', 'assignee', 'completed_by',   # tasks, habits
               'source', 'logged_at', 'late',                                        # habit logs
               'routine_links', 'habit_name', 'month',                               # habit links, month view
-              'parts'}                                                              # score breakdown
+              'parts',                                                              # score breakdown
+              'kind'}                                                               # habit kind (prep habit)
 # Added keys whose name an older key also uses ('habit' is a habit's own name): dropped when empty
 ADDED_IF_EMPTY = {'habit'}
 

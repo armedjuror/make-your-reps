@@ -10,7 +10,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from board.models import (
-    FITNESS_HABIT_KINDS, BlockLog, Habit, HabitLog, HabitStatus, HabitStepLog, Metric, MetricEntry,
+    FITNESS_HABIT_KINDS, MANAGED_HABIT_KINDS, BlockLog, Habit, HabitLog, HabitStatus, HabitStepLog, Metric, MetricEntry,
     RoutineEntry, Task,
 )
 from integrations import proposals as P
@@ -228,9 +228,10 @@ def list_habits(user_id, args):
                     'frequency': [WEEKDAY_NAMES[d] for d in (h.frequency or range(7))],
                     'notify_at': h.notify_at.strftime('%H:%M') if h.notify_at else None,
                     'status': h.status, 'kind': h.kind or 'user',
-                    'editable': h.kind not in FITNESS_HABIT_KINDS and not h.linked_squad_habit_id,
+                    'editable': h.kind not in MANAGED_HABIT_KINDS and not h.linked_squad_habit_id,
                     'subtasks': [{'name': s.name, 'target': s.target} for s in h.steps.all()]
-                    if h.kind not in FITNESS_HABIT_KINDS else 'follows the fitness plan',
+                    if h.kind not in MANAGED_HABIT_KINDS else
+                    ('follows the prep plan (prep_* tools)' if h.kind == 'prep' else 'follows the fitness plan'),
                     'current_streak': h.current_streak})
     return {'habits': out}
 
@@ -418,11 +419,15 @@ TOOLS = [
     ('undo_proposal', undo_proposal, False, 'Revert an applied proposal (within 7 days).',
      {'type': 'object', 'properties': {'proposal_id': {'type': 'string'}}, 'required': ['proposal_id']}),
 ]
+# Software Prep Companion (prep_* tools)
+from prep.mcp import PrepToolError, TOOLS as PREP_TOOLS  # noqa: E402
+
+TOOLS = TOOLS + PREP_TOOLS
 TOOL_MAP = {name: (fn, ro) for name, fn, ro, _, _ in TOOLS}
 # Tools that take the calling OAuth client (to record which app proposed a change).
 # propose_changes is one of them even though it is read-only: it only stores a pending proposal.
 CLIENT_TOOLS = {'propose_changes', 'apply_proposal', 'undo_proposal'}
-DESTRUCTIVE_TOOLS = {'apply_proposal', 'undo_proposal'}
+DESTRUCTIVE_TOOLS = {'apply_proposal', 'undo_proposal', 'prep_delete_profile'}
 
 
 def tool_list():
@@ -440,4 +445,7 @@ def call(name, user_id, args, client=None):
     if name not in TOOL_MAP:
         raise KeyError(name)
     fn, _ = TOOL_MAP[name]
-    return fn(user_id, args or {}, client=client) if name in CLIENT_TOOLS else fn(user_id, args or {})
+    try:
+        return fn(user_id, args or {}, client=client) if name in CLIENT_TOOLS else fn(user_id, args or {})
+    except PrepToolError as e:
+        raise ToolError(str(e))

@@ -1,0 +1,266 @@
+"""Software Prep Companion: connect, sync, the prep habit (schedule, progress, floors), lifecycle, MCP prep tools."""
+import json
+from datetime import timedelta
+
+from board.models import DayMode, DayPlan, Habit, HabitKind, HabitLog, HabitStatus, HabitStepLog, MetricEntry, \
+    RoutineEntry, TimelineEvent
+from fitness.tests.base import WED, aware
+from integrations.tests.test_mcp import MCPBase
+from prep.lifecycle import heartbeat_sweep
+from prep.models import ConnectionState, PrepConnection, PrepPlan, PrepProfile, SyncRecord
+
+EXT_REDIRECT = 'https://abcdefghijklmnop.chromiumapp.org/'
+D = WED.isoformat()
+
+
+class PrepBase(MCPBase):
+    def setUp(self):
+        super().setUp()
+        self.ext = self.token   # MCPBase's OAuth flow; the extension uses the same server
+
+    def api(self, method, path, body=None, token=None):
+        fn = getattr(self.client, method.lower())
+        kwargs = {'HTTP_AUTHORIZATION': f'Bearer {token or self.ext}'}
+        if body is not None:
+            return fn(f'/api/prep/{path}', json.dumps(body), content_type='application/json', **kwargs)
+        return fn(f'/api/prep/{path}', **kwargs)
+
+    def connect(self, iid='install-1'):
+        r = self.api('POST', 'connect', {'install_id': iid, 'device_id': 'dev', 'client_version': '0.1.0'})
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def plan_payload(self, **kw):
+        return {'id': 'plan-1', 'name': 'Interview prep', 'why': 'offer by Feb', 'identity': 'someone who preps daily',
+                'reminder_time': '09:00', 'study_days': [0, 1, 2, 3, 5, 6], 'modules': ['dsa', 'jobs'],
+                'floors': {'dsa': 1, 'jobs': 1}, 'status': 'active', **kw}
+
+    def push_habit(self, **kw):
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(), **kw})
+        self.assertEqual(r.status_code, 200, r.content)
+        h = Habit.objects.get(pk=r.json()['habit_id'])
+        Habit.objects.filter(pk=h.pk).update(created_at=aware(WED - timedelta(days=7)))
+        h.refresh_from_db()
+        return h
+
+    def push_schedule(self, days):
+        r = self.api('PUT', 'schedule', {'plan_id': 'plan-1', 'from': D, 'days': days})
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def steps_today(self, habit):
+        r = self.client.get(f'/board/api/habits/{habit.id}/steps/?date={D}')
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()['data']['steps']
+
+
+class ConnectAndHabitTests(PrepBase):
+    def test_requires_bearer(self):
+        self.assertEqual(self.client.get('/api/prep/state').status_code, 401)
+
+    def test_connect_creates_connection(self):
+        out = self.connect()
+        self.assertIsNone(out['active_habit'])
+        conn = PrepConnection.objects.get(install_id='install-1')
+        self.assertEqual(conn.state, ConnectionState.ACTIVE)
+        self.assertEqual(conn.user, self.user)
+
+    def test_habit_from_plan(self):
+        self.connect()
+        h = self.push_habit()
+        self.assertEqual(h.kind, HabitKind.PREP)
+        self.assertEqual(h.frequency, [0, 1, 2, 3, 5, 6])
+        self.assertEqual(h.identity, 'someone who preps daily')
+        self.assertEqual(h.notify_at.strftime('%H:%M'), '09:00')
+        # Same plan again updates the same habit
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(name='Renamed')})
+        self.assertEqual(r.json()['habit_id'], h.id)
+        self.assertEqual(Habit.objects.get(pk=h.id).habit, 'Renamed')
+        # A new phase (new plan id) keeps using the active habit
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(id='plan-2')})
+        self.assertEqual(r.json()['habit_id'], h.id)
+
+    def test_floor_ticks_habit_full_target_shown(self):
+        self.connect()
+        h = self.push_habit()
+        self.push_schedule([{'date': D, 'day_type': 'normal', 'targets': {'dsa': 4, 'revision': 1, 'jobs': 3}}])
+        steps = self.steps_today(h)
+        names = [s['name'] for s in steps]
+        self.assertIn('DSA: 4 problems', names)
+        self.assertIn('Applications: 3 applications', names)
+        self.assertFalse(HabitLog.objects.filter(habit=h, date=WED, is_done=True).exists())
+        # Minimum met for DSA only: not done yet (jobs floor 1)
+        r = self.api('PUT', 'progress', {'plan_id': 'plan-1', 'days': [{'date': D, 'totals': {'dsa': 1, 'jobs': 0}}]})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(HabitLog.objects.filter(habit=h, date=WED, is_done=True).exists())
+        self.api('PUT', 'progress', {'plan_id': 'plan-1', 'days': [{'date': D, 'totals': {'dsa': 1, 'jobs': 1}}]})
+        self.assertTrue(HabitLog.objects.get(habit=h, date=WED).is_done)
+        # Totals replace (no double counting on repeated pushes)
+        self.api('PUT', 'progress', {'plan_id': 'plan-1', 'days': [{'date': D, 'totals': {'dsa': 2, 'jobs': 1}}]})
+        dsa = MetricEntry.objects.filter(metric__domain='prep', metric__fitness_key='dsa', date=WED)
+        self.assertEqual(sum(e.value for e in dsa), 2)
+
+    def test_disrupted_and_light_days(self):
+        self.connect()
+        h = self.push_habit()
+        self.push_schedule([{'date': D, 'day_type': 'disrupted', 'targets': {}}])
+        self.assertEqual(self.steps_today(h), [])
+        self.push_schedule([{'date': D, 'day_type': 'light', 'targets': {'dsa': 1, 'jobs': 1}}])
+        self.assertEqual(len(self.steps_today(h)), 2)
+
+    def test_prep_steps_cannot_be_edited(self):
+        self.connect()
+        h = self.push_habit()
+        self.push_schedule([{'date': D, 'day_type': 'normal', 'targets': {'dsa': 2}}])
+        step = self.steps_today(h)[0]
+        r = self.client.put(f'/board/api/habits/steps/{step["id"]}/', json.dumps({'name': 'x'}), content_type='application/json')
+        self.assertIn(r.status_code, (400, 404))
+
+    def test_habits_page_lists_prep_habit(self):
+        self.connect()
+        h = self.push_habit()
+        r = self.client.get('/board/api/habits/')
+        ids = [x['id'] for x in r.json()['data']]
+        self.assertIn(h.id, ids)
+
+    def test_day_types_come_from_myr(self):
+        self.connect()
+        DayPlan.objects.create(user=self.user, date=WED, template='workday', mode=DayMode.LIGHT)
+        r = self.api('GET', f'state?from={D}')
+        self.assertEqual(r.json()['day_types'][D], 'light')
+
+    def test_routine_link_and_create(self):
+        self.connect()
+        h = self.push_habit()
+        r = self.api('PUT', 'routine', {'mode': 'create', 'time': '09:30', 'duration_min': 180, 'routine_types': ['workday']})
+        self.assertEqual(r.status_code, 200, r.content)
+        e = RoutineEntry.objects.get(user=self.user, title='Interview prep')
+        self.assertEqual(e.habit_id, h.id)
+        self.assertTrue(any(x['linked'] for x in self.api('GET', 'routine').json()['entries']))
+
+
+class SyncTests(PrepBase):
+    def test_push_pull_last_write_wins(self):
+        self.connect()
+        rec = {'entity_type': 'application', 'record_id': 'a1', 'payload': {'id': 'a1', 'company': 'Acme'}, 'updated_at': 100}
+        r = self.api('POST', 'sync/push', {'records': [rec, {'entity_type': 'bogus', 'record_id': 'x', 'payload': {}, 'updated_at': 1}]})
+        self.assertEqual(r.json(), {'accepted': 1, 'rejected': 1})
+        # Older write loses
+        self.api('POST', 'sync/push', {'records': [{**rec, 'payload': {'id': 'a1', 'company': 'Old'}, 'updated_at': 50}]})
+        self.assertEqual(SyncRecord.objects.get(record_id='a1').payload['company'], 'Acme')
+        out = self.api('GET', 'sync/pull?since=0').json()
+        self.assertEqual(len(out['records']), 1)
+        self.assertFalse(out['more'])
+        self.assertEqual(self.api('GET', f'sync/pull?since={out["next"]}').json()['records'], [])
+
+
+class LifecycleTests(PrepBase):
+    def test_explicit_disconnect_archives(self):
+        self.connect()
+        h = self.push_habit()
+        self.api('POST', 'disconnect', {})
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.ARCHIVED.value)
+        # Reconnect: offered back, and the habit PUT asks for a choice
+        token = self.oauth_flow()
+        self.ext = token
+        out = self.connect('install-2')
+        self.assertEqual([x['id'] for x in out['archived_habits']], [h.id])
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(id='plan-9')})
+        self.assertEqual(r.status_code, 409)
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(id='plan-9'), 'reuse_habit_id': h.id})
+        self.assertEqual(r.json()['habit_id'], h.id)
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.ACTIVE.value)
+
+    def test_uninstall_pauses_then_archives(self):
+        self.connect()
+        h = self.push_habit()
+        r = self.client.get('/prep/uninstalled?iid=install-1')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.PAUSED.value)
+        ev = TimelineEvent.objects.get(user=self.user, reference__model='PrepConnection')
+        self.assertIn('decision', ev.action)
+        self.set_today(WED + timedelta(days=8))
+        heartbeat_sweep()
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.ARCHIVED.value)
+
+    def test_stale_sync_disconnects_and_timeline_answer_archives(self):
+        self.connect()
+        h = self.push_habit()
+        PrepConnection.objects.update(last_sync_at=aware(WED - timedelta(days=6)))
+        heartbeat_sweep()
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.PAUSED.value)
+        ev = TimelineEvent.objects.get(user=self.user, reference__model='PrepConnection')
+        r = self.client.put(f'/board/api/timeline/{ev.id}/respond/',
+                            json.dumps({'action_response': {'decision': 'Archive the prep habit'}}), content_type='application/json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.ARCHIVED.value)
+
+    def test_reconnect_resumes_paused(self):
+        self.connect()
+        h = self.push_habit()
+        self.client.get('/prep/uninstalled?iid=install-1')
+        self.connect()
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.ACTIVE.value)
+
+    def test_hallmark(self):
+        self.connect()
+        h = self.push_habit()
+        self.api('POST', 'lifecycle', {'plan_id': 'plan-1', 'action': 'hallmark'})
+        self.assertEqual(Habit.objects.get(pk=h.pk).status, HabitStatus.COMPLETED.value)
+        # The next phase gets a new habit
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(id='plan-2')})
+        self.assertNotEqual(r.json()['habit_id'], h.id)
+
+
+class PrepMCPTests(PrepBase):
+    def tool(self, name, args=None):
+        data, res = super().tool(name, args)
+        self.assertFalse(res.get('isError'), res)
+        return data
+
+    def setUp(self):
+        super().setUp()
+        self.connect()
+        self.habit = self.push_habit()
+        self.push_schedule([{'date': D, 'day_type': 'normal', 'targets': {'system_design': 1}}])
+        PrepPlan.objects.filter(plan_id='plan-1').update(data={'floors': {'system_design': 1}, 'modules': ['system_design']})
+
+    def test_tools_listed(self):
+        names = {t['name'] for t in self.rpc('tools/list').json()['result']['tools']}
+        self.assertTrue({'prep_get_today_plan', 'prep_log_performance', 'prep_save_profile'} <= names)
+
+    def test_log_performance_counts_once(self):
+        s = self.tool('prep_start_session', {'item_id': 'sd:url-shortener'})
+        args = {'item_id': 'sd:url-shortener', 'session_id': s['session_id'], 'verdict': 'pass', 'minutes': 45, 'rating': 4}
+        out = self.tool('prep_log_performance', args)
+        self.assertTrue(out['logged'])
+        again = self.tool('prep_log_performance', args)
+        self.assertFalse(again['logged'])
+        rec = SyncRecord.objects.get(entity_type='attempt', record_id=s['session_id'])
+        self.assertEqual(rec.payload['result'], 'self_done')
+        self.assertEqual(rec.payload['source'], 'ai')
+        self.assertEqual(rec.source, 'mcp')
+        self.assertTrue(HabitLog.objects.get(habit=self.habit, date=WED).is_done)
+
+    def test_profile_round_trip(self):
+        self.tool('prep_save_profile', {'profile': {'yoe': 4, 'skills': ['Django'], 'junk': 1}})
+        out = self.tool('prep_get_profile')
+        self.assertEqual(out['profile'], {'yoe': 4, 'skills': ['Django']})
+        self.tool('prep_save_profile', {'profile': {'yoe': 5}})
+        self.assertEqual(PrepProfile.objects.get(user=self.user).version, 2)
+        r = self.client.get('/board/api/prep/profile/?download=1')
+        self.assertEqual(json.loads(r.content)['profile'], {'yoe': 5})
+        self.client.delete('/board/api/prep/profile/')
+        self.assertFalse(PrepProfile.objects.exists())
+
+    def test_today_plan_reads_synced_records(self):
+        self.api('POST', 'sync/push', {'records': [
+            {'entity_type': 'plan', 'record_id': 'plan-1', 'updated_at': 1,
+             'payload': {'id': 'plan-1', 'status': 'active', 'name': 'Interview prep', 'modules': ['system_design']}},
+            {'entity_type': 'plan_day', 'record_id': f'plan-1:{D}', 'updated_at': 1,
+             'payload': {'id': f'plan-1:{D}', 'plan_id': 'plan-1', 'date': D, 'day_type': 'normal',
+                         'targets': {'system_design': 1}, 'slots': [{'module': 'system_design', 'kind': 'new',
+                                                                     'item_id': 'sd:url-shortener', 'est_minutes': 60}]}},
+        ]})
+        out = self.tool('prep_get_today_plan')
+        self.assertEqual(out['slots'][0]['id'], 'sd:url-shortener')
+        self.assertEqual(self.tool('prep_get_next_item', {'module': 'system_design'})['item']['id'], 'sd:url-shortener')

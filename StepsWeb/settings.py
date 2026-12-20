@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'focus',
     'console',
     'integrations',
+    'prep',
 ]
 
 MIDDLEWARE = [
@@ -336,6 +337,8 @@ CELERY_BEAT_SCHEDULE.update({
     'squads-evaluate-days': {'task': 'squads.tasks.evaluate_days', 'schedule': crontab(minute='*/15')},
     # 20:00 at-risk alerts, weekly recap, focus reminders, queued pushes after quiet hours
     'squads-periodic': {'task': 'squads.tasks.periodic', 'schedule': crontab(minute='*/5')},
+    # Software Prep Companion: stale extension connections pause, then archive, the prep habit
+    'prep-heartbeat': {'task': 'prep.tasks.heartbeat_sweep', 'schedule': crontab(minute=23)},
 })
 
 # ── Strava (PRD "Strava integration") ──

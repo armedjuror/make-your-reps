@@ -885,6 +885,10 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             <div id="ai-body"><div class="notebook-spinner"></div></div>
                         </details>
                         <details class="settings-card settings-fold mt-3">
+                            <summary class="settings-card-title"><i class="fas fa-laptop-code me-2"></i>Software Prep Companion<span class="fold-status" id="fold-prep" aria-live="polite"></span></summary>
+                            <div id="prep-body"><div class="notebook-spinner"></div></div>
+                        </details>
+                        <details class="settings-card settings-fold mt-3">
                             <summary class="settings-card-title"><i class="fas fa-clock-rotate-left me-2"></i>AI changes<span class="fold-status" id="fold-ai-changes" aria-live="polite"></span></summary>
                             <div id="ai-changes"></div>
                         </details>
@@ -1689,6 +1693,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <script src="{% static 'board/js/share-poster.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/activity-poster.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/integrations.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/prep.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/gamification.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/greeting.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'squads/squads.js' %}?v={{ ASSET_VERSION }}"></script>

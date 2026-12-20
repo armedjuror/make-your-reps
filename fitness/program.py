@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 
 from board.models import (
-    FITNESS_HABIT_KINDS, DayMode, DayPlan, Habit, HabitKind, HabitStep, HabitStepLog, Metric,
+    FITNESS_HABIT_KINDS, MANAGED_HABIT_KINDS, DayMode, DayPlan, Habit, HabitKind, HabitStep, HabitStepLog, Metric,
 )
 
 WARMUP_BLOCKS = ('warmup', 'cooldown')
@@ -138,6 +138,9 @@ def is_disrupted(user_id, target_date):
 # ── Expansion ──────────────────────────────────────────────
 
 def fitness_metric(user_id, key):
+    if key.startswith('prep:'):
+        from prep.habit import prep_metric
+        return prep_metric(user_id, key[5:])
     if key == 'sleep':
         from board.metrics import ensure_sleep_metric
         return ensure_sleep_metric(user_id)
@@ -221,6 +224,9 @@ def expand(habit, target_date):
         return expand_activity(habit, target_date)
     if habit.kind == HabitKind.HEALTH:
         return expand_health(habit, target_date)
+    if habit.kind == HabitKind.PREP:
+        from prep.habit import expand_prep
+        return expand_prep(habit, target_date)
     return []
 
 
@@ -250,7 +256,7 @@ def materialize(habit, items):
 
 def steps_for(habit, target_date):
     """Today's HabitStep rows for a fitness habit (materialised), else None."""
-    if habit.kind not in FITNESS_HABIT_KINDS:
+    if habit.kind not in MANAGED_HABIT_KINDS:
         return None
     return [s for s, _ in materialize(habit, expand(habit, target_date))]
 
