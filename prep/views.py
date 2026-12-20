@@ -105,6 +105,7 @@ def connect(request, user_id, token, body):
         'theme': _theme(detail),
         'active_habit': _habit_json(ph.active_habit(user_id)),
         'archived_habits': [{'id': h.id, 'name': h.habit, 'archived_at': None} for h in archived],
+        'candidate_habits': lc.candidate_habits(user_id),
     })
 
 
@@ -242,16 +243,19 @@ def habit(request, user_id, token, body):
         if target and target.status in (HabitStatus.COMPLETED.value,):
             target = None   # a hallmarked habit stays closed; a new phase gets a new habit
         if target is None and reuse:
-            target = lc.prep_habits(user_id).filter(pk=reuse).exclude(status=HabitStatus.DELETED.value).first()
+            # Adopt one of the user's own habits (it becomes the prep habit) or reopen an archived prep one
+            target = Habit.objects.filter(user_id=user_id, pk=reuse, kind__in=[HabitKind.USER, HabitKind.PREP],
+                                          is_private=False, is_system=False, linked_squad_habit__isnull=True) \
+                .exclude(status=HabitStatus.DELETED.value).first()
             if not target:
                 return err('habit to reuse not found', 404)
         if target is None:
             target = ph.active_habit(user_id) or lc.prep_habits(user_id, [HabitStatus.PAUSED.value]).first()
         if target is None and not body.get('create_new'):
-            archived = lc.prep_habits(user_id, [HabitStatus.ARCHIVED.value]).order_by('-id')
-            if archived.exists():
-                return err('archived_habit_exists', 409, archived_habits=[
-                    {'id': h.id, 'name': h.habit, 'archived_at': None} for h in archived])
+            candidates = lc.candidate_habits(user_id)
+            if candidates:
+                # Never create or change a habit behind the user's back: they pick one or ask for a new one
+                return err('habit_choice_required', 409, candidate_habits=candidates)
         if target is None:
             target = Habit(user_id=user_id, kind=HabitKind.PREP, on_light='required', on_disrupted='excused')
         for k, v in fields.items():
@@ -357,11 +361,14 @@ def routine(request, user_id, token, body):
     if request.method == 'GET':
         entries = RoutineEntry.objects.filter(user_id=user_id).order_by('routine_type', 'time')
         return ok({'entries': [{'id': e.id, 'title': e.title, 'time': e.time.strftime('%H:%M'),
-                                'routine_type': e.routine_type, 'linked': bool(h and e.habit_id == h.id)} for e in entries]})
+                                'routine_type': e.routine_type, 'linked': bool(h and e.habit_id == h.id)} for e in entries],
+                    'has_habit': bool(h)})
     if request.method != 'PUT':
         return err('GET or PUT', 405)
     if not h:
         return err('no active prep habit yet', 409)
+    if body.get('mode') == 'assign':
+        return _assign_routine(user_id, h, body)
     if body.get('mode') == 'link':
         e = RoutineEntry.objects.filter(user_id=user_id, pk=body.get('entry_id')).first()
         if not e:
@@ -383,6 +390,42 @@ def routine(request, user_id, token, body):
             made.append(e.id)
         return ok({'created': made})
     return err('mode must be link or create')
+
+
+def _assign_routine(user_id, habit, body):
+    """One routine block per day type: ``workday`` (weekdays) and ``holiday`` (weekends). Each is
+    {entry_id} to use an existing block, {create: {time, duration_min}} for a new one, or null to unlink.
+    A type that is left out stays as it is."""
+    done = {}
+    for rtype in (RoutineType.WORKDAY.value, RoutineType.HOLIDAY.value):
+        if rtype not in body:
+            continue
+        spec = body.get(rtype)
+        entry = None
+        if spec:
+            if spec.get('entry_id') is not None:
+                entry = RoutineEntry.objects.filter(pk=spec['entry_id'], user_id=user_id, routine_type=rtype).first()
+                if not entry:
+                    return err('routine block not found', 404)
+            elif spec.get('create'):
+                t = _time(spec['create'].get('time'))
+                if not t:
+                    return err('time must be HH:MM')
+                dur = max(15, min(720, int(spec['create'].get('duration_min') or 120)))
+                entry, _ = RoutineEntry.objects.update_or_create(
+                    user_id=user_id, routine_type=rtype, time=t, title='Interview prep',
+                    defaults={'duration_min': dur})
+            else:
+                return err('give entry_id or create')
+        stale = RoutineEntry.objects.filter(habit=habit, routine_type=rtype)
+        if entry:
+            stale = stale.exclude(pk=entry.pk)
+        stale.update(habit=None)
+        if entry:
+            entry.habit = habit
+            entry.save(update_fields=['habit', 'updated_at'])
+        done[rtype] = entry.id if entry else None
+    return ok({'assigned': done})
 
 
 @bearer

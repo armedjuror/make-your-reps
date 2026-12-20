@@ -25,6 +25,17 @@ def prep_habits(user_id, statuses=None):
     return qs.filter(status__in=statuses) if statuses else qs
 
 
+def candidate_habits(user_id):
+    """Habits the user could hand over to the prep plan: their own live habits and archived prep ones."""
+    own = Habit.objects.filter(user_id=user_id, kind=HabitKind.USER, is_private=False, is_system=False,
+                               linked_squad_habit__isnull=True,
+                               status__in=[HabitStatus.ACTIVE.value, HabitStatus.PAUSED.value])
+    archived = prep_habits(user_id, [HabitStatus.ARCHIVED.value])
+    out = [{'id': h.id, 'name': h.habit, 'kind': 'own', 'status': h.status} for h in own.order_by('habit')]
+    out += [{'id': h.id, 'name': h.habit, 'kind': 'archived_prep', 'status': h.status} for h in archived.order_by('-id')]
+    return out
+
+
 def pause_habits(user_id):
     prep_habits(user_id, [HabitStatus.ACTIVE.value]).update(status=HabitStatus.PAUSED.value)
 
