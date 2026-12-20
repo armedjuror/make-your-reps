@@ -321,3 +321,45 @@ class PrepMCPTests(PrepBase):
         out = self.tool('prep_get_today_plan')
         self.assertEqual(out['slots'][0]['id'], 'sd:url-shortener')
         self.assertEqual(self.tool('prep_get_next_item', {'module': 'system_design'})['item']['id'], 'sd:url-shortener')
+
+
+class WebAppTests(PrepBase):
+    def login(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.get(pk=self.user.pk))
+        s = self.client.session
+        s['user_id'] = self.user.pk
+        s.save()
+
+    def test_page_needs_a_login_and_carries_config(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/prep/app/').status_code, 302)
+        self.login()
+        r = self.client.get('/prep/app/')
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, 'prep_app/app.js')
+        self.assertContains(r, '/prep/app/token')
+
+    def test_token_is_post_only_csrf_checked_and_works_on_the_prep_api(self):
+        self.client.logout()
+        self.assertEqual(self.client.post('/prep/app/token').status_code, 302)
+        self.login()
+        self.assertEqual(self.client.get('/prep/app/token').status_code, 405)
+        from django.test import Client
+        strict = Client(enforce_csrf_checks=True)
+        strict.force_login(self.user)
+        self.assertEqual(strict.post('/prep/app/token').status_code, 403)
+        r = self.client.post('/prep/app/token')
+        self.assertEqual(r.status_code, 200)
+        tok = r.json()['access_token']
+        self.assertEqual(r.json()['expires_in'], 3600)
+        self.assertEqual(self.api('GET', f'state?from={D}', token=tok).status_code, 200)
+
+    def test_prep_bookmark_only_while_connected(self):
+        self.login()
+        names = lambda: [i['name'] for i in self.client.get('/board/api/reading_list/?featured=1').json()['data']]
+        self.assertNotIn('Prep', names())
+        self.connect()
+        item = [i for i in self.client.get('/board/api/reading_list/?featured=1').json()['data'] if i['name'] == 'Prep'][0]
+        self.assertTrue(item['url'].endswith('/prep/app/'))
+        self.assertTrue(item['virtual'])

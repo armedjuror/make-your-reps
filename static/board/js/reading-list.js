@@ -39,7 +39,7 @@ const ReadingList = {
                         <a href="${item.url}" target="_blank" class="rl-all-name">${item.name}${featuredBadge}</a>
                         <div class="rl-all-url">${item.url}</div>
                     </div>
-                    <button class="rl-edit-btn ms-auto" onclick="ReadingList.showEditModal(${item.id})" title="Edit"><i class="fas fa-pen"></i></button>
+                    ${item.virtual ? '' : `<button class="rl-edit-btn ms-auto" onclick="ReadingList.showEditModal(${item.id})" title="Edit"><i class="fas fa-pen"></i></button>`}
                 </div>`;
         }).join('');
     },
@@ -56,7 +56,7 @@ const ReadingList = {
             return `
                 <div class="reading-list-item" title="${this.escapeHtml(item.name)}">
                     <a href="${item.url}" target="_blank" rel="noopener" class="rl-link">${iconHtml}<span class="rl-name">${this.escapeHtml(item.name)}</span></a>
-                    <button class="rl-edit-btn" onclick="ReadingList.showEditModal(${item.id})" title="Edit/Delete"><i class="fas fa-pen"></i></button>
+                    ${item.virtual ? '' : `<button class="rl-edit-btn" onclick="ReadingList.showEditModal(${item.id})" title="Edit/Delete"><i class="fas fa-pen"></i></button>`}
                 </div>
             `;
         }).join('');

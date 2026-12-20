@@ -1,6 +1,7 @@
 from django.urls import path
 
 from prep import views as v
+from prep import webapp
 
 # Mounted at /api/prep/ (bearer tokens: the extension)
 api = [
@@ -27,4 +28,6 @@ ui = [
 # Site root
 public = [
     path('prep/uninstalled', v.uninstalled, name='prep-uninstalled'),
+    path('prep/app/', webapp.app_page, name='prep-app'),
+    path('prep/app/token', webapp.app_token, name='prep-app-token'),
 ]

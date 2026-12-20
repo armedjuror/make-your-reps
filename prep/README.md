@@ -60,3 +60,11 @@ session; source `ai`; +1 on the module's tracker until the extension's next tota
 
 `python manage.py import_prep_bank path/to/bank.json` (from `bank/dist/bank.json` in the extension repo). Connected
 users who opt in pull newer releases; MCP tools use it for titles.
+
+## Web app
+
+`/prep/app/` serves the Software Prep Companion's pages as a web app for signed-in users (`prep/webapp.py`,
+`prep/templates/prep/app.html`, bundle in `static/prep_app/`). The page mints a one-hour bearer token from the session
+(`POST /prep/app/token`, CSRF-checked) and then uses the same `/api/prep/` sync as the extension; data is kept in the
+browser's IndexedDB. A "Prep" bookmark (virtual, not stored) is added to the reading list while the user has an active
+connection. To update the bundle: in the extension repo run `extension/scripts/publish-web.sh <path to this repo>`.
