@@ -510,6 +510,40 @@ class RoutineApiTests(Base):
         self.assertEqual(theirs.title, 'Secret')
 
 
+class HabitHeatmapTests(Base):
+    def test_past_day_needs_a_reason_and_keeps_it(self):
+        from datetime import timedelta
+        from board.days import logical_today
+        habit = self.habit(user=self.user, habit='Read', identity='Reader')
+        j = 'application/json'
+        today = logical_today(self.user.id)
+        past = (today - timedelta(days=3)).isoformat()
+        url = f'/board/api/habits/{habit.id}/toggle/'
+        # Today needs no reason
+        self.assertEqual(self.client.put(url, {'date': today.isoformat(), 'done': True}, content_type=j).json()['status'], 'success')
+        # Another day does
+        r = self.client.put(url, {'date': past, 'done': True}, content_type=j)
+        self.assertEqual(r.status_code, 400)
+        r = self.client.put(url, {'date': past, 'done': True, 'reason': 'Did it on the train'}, content_type=j)
+        self.assertEqual(r.json()['status'], 'success')
+        self.assertEqual(HabitLog.objects.get(habit=habit, date=past).note, 'Did it on the train')
+        # Explicit done is idempotent (no accidental un-tick)
+        self.client.put(url, {'date': today.isoformat(), 'done': True}, content_type=j)
+        self.assertTrue(HabitLog.objects.get(habit=habit, date=today).is_done)
+        r = self.client.get('/board/api/habits/heatmap/', {'start': (today - timedelta(days=10)).isoformat(), 'end': today.isoformat()})
+        data = r.json()['data'][str(habit.id)]
+        self.assertEqual(sorted(data['done']), sorted([past, today.isoformat()]))
+        self.assertEqual(data['notes'][past], 'Did it on the train')
+
+    def test_heatmap_range_is_validated_and_scoped(self):
+        other = self.habit(user=self.other, habit='Secret', identity='x')
+        HabitLog.objects.create(habit=other, date='2026-11-05', is_done=True)
+        r = self.client.get('/board/api/habits/heatmap/', {'start': '2026-11-01', 'end': '2026-11-30'})
+        self.assertEqual(r.json()['data'], {})
+        self.assertEqual(self.client.get('/board/api/habits/heatmap/', {'start': '2020-01-01', 'end': '2026-11-30'}).status_code, 400)
+        self.assertEqual(self.client.get('/board/api/habits/heatmap/').status_code, 400)
+
+
 class OwnershipTests(Base):
     def test_cannot_edit_delete_or_toggle_another_users_routine_or_habit(self):
         theirs = self.entry('Secret', 5, user=self.other)

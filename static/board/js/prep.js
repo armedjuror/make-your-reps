@@ -15,7 +15,7 @@ const Prep = {
 .prep-heat i{width:10px;height:10px;border-radius:2px;background:var(--grid-dots,#454036);display:block}
 .prep-heat i.l1{background:rgba(var(--accent-rgb,186,130,56),.35)}.prep-heat i.l2{background:rgba(var(--accent-rgb,186,130,56),.6)}
 .prep-heat i.l3{background:rgba(var(--accent-rgb,186,130,56),.85)}.prep-heat i.l4{background:var(--gold,#d4af37)}
-.prep-managed .habit-days{pointer-events:none;opacity:.85}
+.prep-managed .habit-heat{opacity:.95}
 .prep-note{font-size:12px;color:var(--ink-gray,#918c73)}
 .prep-profile{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;max-height:280px;overflow:auto;background:var(--surface-raised,#2a2a2a);padding:8px;border-radius:6px}`;
         document.head.appendChild(st);
@@ -27,14 +27,11 @@ const Prep = {
         const prep = habits.map((h, i) => [h, container.children[i]]).filter(([h, row]) => h.kind === 'prep' && row);
         if (!prep.length) return;
         this.css();
-        const res = await apiClient.get('board/api/prep/heatmap/', { silent: true });
-        const data = res.status === 'success' ? res.data : null;
         for (const [, row] of prep) {
             row.classList.add('prep-managed');
             const box = document.createElement('div');
             box.className = 'prep-heatbox';
-            box.innerHTML = `<div class="prep-note"><i class="fas fa-laptop-code me-1"></i>Logged by Software Prep Companion and your AI. Squares show problems, revisions and applications per day.</div>`;
-            if (data) box.appendChild(this.heat(data));
+            box.innerHTML = `<div class="prep-note"><i class="fas fa-laptop-code me-1"></i>Logged by Software Prep Companion and your AI. Shaded squares show problems, revisions and applications per day.</div>`;
             row.appendChild(box);
         }
     },

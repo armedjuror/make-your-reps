@@ -120,6 +120,7 @@ const Habits = {
                 if (res.status === 'success') {
                     const container = document.getElementById('habitTracker');
                     container.appendChild(createHabitElement(res.data));
+                    HabitHeat.loadAll();
                     habit.value = "";
                     whenWhere.value = "";
                     identity.value = "";
@@ -249,39 +250,13 @@ const Habits = {
                         container.appendChild(createHabitElement(response.data[i]));
                     }
                     if (typeof Prep !== 'undefined') Prep.decorateHabits(response.data, container);
+                    HabitHeat.loadAll();
                 }else {
                     showError(response.error);
                 }
             });
         }
 
-
-        function toggleHabit(habit_id, date){
-            apiClient.put(`board/api/habits/${habit_id}/toggle/`,{
-                'date': date
-            })
-            .then((res) => {
-                if (res.status === 'success') {
-                    const dayButton = document.querySelector('.habit-days .habit-day[data-day="' + date + '"][data-habit="' + habit_id + '"]');
-                    if (res.data.is_done){
-                        dayButton.classList.add('checked');
-                    }else{
-                        dayButton.classList.remove('checked');
-                    }
-                    if (res.message){
-                        if (res.data.is_done)showSuccess(res.message)
-                        const habitMessage = document.querySelector('.habit-remark[data-habit="' + habit_id + '"]');
-                        habitMessage.innerText = res.message;
-                    }
-                    if (res.gamification) {
-                        document.dispatchEvent(new CustomEvent('gamification', {detail: res.gamification}));
-                    }
-                    General.loadProductivityScore();
-                }else{
-                    showError(res.error);
-                }
-            })
-        }
 
 function showHabitSettings(habitId, habit, whenWhere, identity, notifyAt = null) {
     currentHabitData = {
