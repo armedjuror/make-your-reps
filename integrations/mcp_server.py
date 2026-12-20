@@ -20,7 +20,9 @@ INSTRUCTIONS = (
     "Make Your Reps is the user's personal board: habits, todos, a daily routine (timeline blocks), trackers, "
     "fitness (profile, plan, workouts) and focus sessions. Read with the get_* and list_* tools. Nothing is "
     "changed directly: send changes to propose_changes, show the user the summary it returns, and call "
-    "apply_proposal only after the user explicitly says yes. There are no logging tools: the user logs in the app. "
+    "apply_proposal only after the user explicitly says yes. There are no logging tools for the board: the user logs "
+    "in the app. The exception is interview prep (prep_* tools, Software Prep Companion): run a system design, coding "
+    "or resume round with prep_start_session, then record it with prep_log_performance. "
     "Prompts (curate_fitness_plan, weekly_checkin, analyse_habits, routine_tuneup, focus_review) run the common flows."
 )
 

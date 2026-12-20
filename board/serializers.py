@@ -152,8 +152,8 @@ class HabitSerializer(serializers.ModelSerializer):
         fields = ['id', 'habit', 'detail', 'identity', 'frequency',
                   'notify_at', 'status', 'created_at', 'stats', 'remark',
                   'on_light', 'on_disrupted', 'metric', 'current_stage', 'complete_when',
-                  'is_private', 'private_reminder', 'step_count', 'squad', 'routine_links']
-        read_only_fields = ['created_at', 'user']
+                  'is_private', 'private_reminder', 'step_count', 'squad', 'routine_links', 'kind']
+        read_only_fields = ['created_at', 'user', 'kind']
 
     squad = serializers.SerializerMethodField()
     routine_links = serializers.SerializerMethodField()

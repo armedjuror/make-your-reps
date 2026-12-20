@@ -774,7 +774,7 @@ class HabitViewSet(AuthenticatedModelViewSet):
         # Paused habits stay on the Habits page (with a Resume button) so they are never lost
         statuses = [habit_status] + ([HabitStatus.PAUSED.value] if habit_status == HabitStatus.ACTIVE.value else [])
         queryset = self.get_queryset().filter(
-            status__in=statuses, kind=''
+            status__in=statuses, kind__in=['', 'prep']
         ).prefetch_related(
             Prefetch(
                 'habitlog_set',
@@ -816,7 +816,7 @@ class HabitViewSet(AuthenticatedModelViewSet):
         except ValueError:
             return Response({'status': 'failed', 'error': 'year is required'},
                             status=status.HTTP_400_BAD_REQUEST)
-        habits = self.get_queryset().filter(kind='')
+        habits = self.get_queryset().filter(kind__in=['', 'prep'])
         rows = HabitLog.objects.filter(habit__in=habits, is_done=True, date__year=year) \
             .values_list('date__month').annotate(n=Count('id'))
         counts = {m: 0 for m in range(1, 13)}
@@ -989,6 +989,10 @@ class HabitViewSet(AuthenticatedModelViewSet):
                 "error": "Habit not found"
             }, status=status.HTTP_404_NOT_FOUND)
 
+        if habit.kind == 'prep':
+            return Response({'status': 'failed',
+                             'error': 'Interview prep is logged by Software Prep Companion or your AI, not ticked here.'},
+                            status=status.HTTP_400_BAD_REQUEST)
         try:
             parsed_date = datetime.strptime(toggle_date, '%Y-%m-%d').date()
             if parsed_date > logical_today(request.session.get('user_id')):
@@ -1519,6 +1523,9 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
         model_id = ref.get('id')
 
         try:
+            if model_name in ('PrepConnection', 'PrepPlan'):
+                from prep.lifecycle import timeline_decision
+                return timeline_decision(user_id, model_name, model_id, action_response)
             if event.event_type == TimelineEventType.HABIT and model_name == 'Habit':
                 mark_done = action_response.get('mark_done', False)
                 # Log against the event's own date, not today: answering yesterday's card logs yesterday.

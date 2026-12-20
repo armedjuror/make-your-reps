@@ -248,6 +248,7 @@ const Habits = {
                     for (let i = 0; i < response.data.length; i++) {
                         container.appendChild(createHabitElement(response.data[i]));
                     }
+                    if (typeof Prep !== 'undefined') Prep.decorateHabits(response.data, container);
                 }else {
                     showError(response.error);
                 }

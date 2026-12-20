@@ -20,7 +20,7 @@ from board.days import (
 )
 from board.gamification import award_points, deduct_points, update_daily_streak
 from board.models import (
-    FITNESS_HABIT_KINDS, BlockLog, DayMode, DayPlan, Habit, HabitLog, HabitStatus, HabitStep, HabitStepLog,
+    FITNESS_HABIT_KINDS, MANAGED_HABIT_KINDS, BlockLog, DayMode, DayPlan, Habit, HabitLog, HabitStatus, HabitStep, HabitStepLog,
     Journal, JournalEntry, Metric, MetricEntry, MetricKind, RoutineEntry, RoutineType, Tier,
 )
 from board.streaks import refresh_streak
@@ -30,6 +30,11 @@ LATE_CHOICES = (15, 30, 60)
 EDIT_AHEAD_DAYS = 3
 TRAVEL_MAX_DAYS = 60
 FITNESS_EDIT_MSG = 'Fitness subtasks follow your plan. Change the plan in the Fitness tab instead.'
+PREP_EDIT_MSG = 'Prep subtasks follow your learning plan. Change it in Software Prep Companion.'
+
+
+def managed_msg(habit):
+    return PREP_EDIT_MSG if habit.kind == 'prep' else FITNESS_EDIT_MSG
 RESET_STEPS = ['Drink some water', 'Eat a proper meal', 'Walk for 10 minutes', 'Start the next block']
 
 
@@ -224,6 +229,8 @@ def _sync_linked_habit(entry, day, user_id, done):
     habit = entry.habit
     if not habit or habit.status != HabitStatus.ACTIVE.value or day < habit.created_at.date():
         return
+    if habit.kind == 'prep':
+        return   # the prep habit follows logged progress, not the routine block
     from board.views import set_habit_done
     set_habit_done(habit, day, done, user_id)
 
@@ -662,7 +669,7 @@ class HabitStepsView(APIView):
         if habit.is_system:
             ensure_reset_habit(user_id)
         target = parse_date(request.GET.get('date')) or logical_today(user_id)
-        if habit.kind in FITNESS_HABIT_KINDS:
+        if habit.kind in MANAGED_HABIT_KINDS:
             return ok(fitness_steps_payload(habit, target))
         logs = HabitStepLog.objects.filter(step__habit=habit, date=target)
         done_ids = {l.step_id for l in logs if l.done}
@@ -677,8 +684,8 @@ class HabitStepsView(APIView):
         habit = _habit_for(request, user_id, habit_id)
         if not habit:
             return fail('Habit not found', http.HTTP_404_NOT_FOUND)
-        if habit.kind in FITNESS_HABIT_KINDS:
-            return fail(FITNESS_EDIT_MSG)
+        if habit.kind in MANAGED_HABIT_KINDS:
+            return fail(managed_msg(habit))
         name = str(request.data.get('name', '')).strip()
         if not name:
             return fail('name is required')
@@ -739,8 +746,8 @@ class HabitStepDetailView(APIView):
         step = _own_step(request, user_id, pk)
         if not step:
             return fail('Step not found', http.HTTP_404_NOT_FOUND)
-        if step.habit.kind in FITNESS_HABIT_KINDS:
-            return fail(FITNESS_EDIT_MSG)
+        if step.habit.kind in MANAGED_HABIT_KINDS:
+            return fail(managed_msg(step.habit))
         for key, limit in (('name', 120), ('target', 60)):
             if key in request.data:
                 setattr(step, key, str(request.data[key]).strip()[:limit])
@@ -769,8 +776,8 @@ class HabitStepDetailView(APIView):
         step = _own_step(request, user_id, pk)
         if not step:
             return fail('Step not found', http.HTTP_404_NOT_FOUND)
-        if step.habit.kind in FITNESS_HABIT_KINDS:
-            return fail(FITNESS_EDIT_MSG)
+        if step.habit.kind in MANAGED_HABIT_KINDS:
+            return fail(managed_msg(step.habit))
         step.delete()
         return ok(message='Step deleted')
 
@@ -791,7 +798,7 @@ class HabitStepLogView(APIView):
         if target < habit.created_at.date():
             return fail('This date is before the habit creation')
         done = bool(request.data.get('done', True))
-        if habit.kind in FITNESS_HABIT_KINDS:
+        if habit.kind in MANAGED_HABIT_KINDS:
             from fitness.program import steps_for
             if step.id not in {s.id for s in steps_for(habit, target)}:
                 return fail('That step is not part of this day')

@@ -22,6 +22,7 @@ from django.http import HttpResponse
 from django.urls import path, include
 
 from integrations.urls import public as integrations_public
+from prep.urls import api as prep_api, public as prep_public, ui as prep_ui
 from squads.urls import api as squads_api, public as squads_public
 
 
@@ -41,10 +42,13 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('internal/', include('console.urls')),
     path('accounts/', include('allauth.urls')),
+    path('board/api/prep/', include(prep_ui)),
     path('board/', include('board.urls')),
     path('squads/api/', include(squads_api)),
     *squads_public,
     *integrations_public,
+    path('api/prep/', include(prep_api)),
+    *prep_public,
     path('', include('main.urls')),
     path('login/', include('main.urls')),
 ]

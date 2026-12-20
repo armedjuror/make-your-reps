@@ -31,7 +31,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from board.models import (
-    FITNESS_HABIT_KINDS, Habit, HabitStatus, HabitStep, RoutineEntry, RoutineType, Task, Tier,
+    FITNESS_HABIT_KINDS, MANAGED_HABIT_KINDS, Habit, HabitStatus, HabitStep, RoutineEntry, RoutineType, Task, Tier,
     TimelineEvent, TimelineEventType,
 )
 from integrations.models import Proposal, ProposalStatus
@@ -140,7 +140,9 @@ def _habit(user_id, pk, allow_paused=False):
                                                            is_system=False).first()
     if not h:
         raise ChangeError(f'habit {pk} not found')
-    if h.kind in FITNESS_HABIT_KINDS:
+    if h.kind == 'prep':
+        raise ChangeError('the prep habit follows the Software Prep Companion plan: change it in the extension')
+    if h.kind in MANAGED_HABIT_KINDS:
         raise ChangeError('fitness habits follow the plan: use the plan.* changes instead')
     return h
 
