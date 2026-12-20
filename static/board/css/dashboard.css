@@ -2295,6 +2295,29 @@
     height: 100%;
 }
 
+/* Level / streak / points row: level card gets the most room (long level names + XP bar) */
+.gami-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+}
+
+.gami-summary-item { min-width: 0; }
+
+.gami-card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-right: 20px; /* keep text clear of the share button */
+}
+
+.gami-card-value {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+    .gami-summary { grid-template-columns: 1fr; gap: 12px; }
+}
+
 .gami-card-icon {
     width: 44px;
     height: 44px;
