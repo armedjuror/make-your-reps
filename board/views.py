@@ -1185,8 +1185,20 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
         queryset = self.get_queryset().filter(user_id=user_id)
         if featured_only:
             queryset = queryset.filter(is_featured=True)
-        data = self.get_serializer(queryset, many=True).data
+        data = list(self.get_serializer(queryset, many=True).data)
+        data.extend(self._prep_bookmark(user_id))
         return Response({'status': 'success', 'data': data})
+
+    @staticmethod
+    def _prep_bookmark(user_id):
+        """Software Prep Companion's web app, shown as a bookmark while it is connected. Not stored, not editable."""
+        from django.conf import settings
+        from prep.models import ConnectionState, PrepConnection
+        if not PrepConnection.objects.filter(user_id=user_id, state=ConnectionState.ACTIVE).exists():
+            return []
+        site = settings.SITE_URL.rstrip('/')
+        return [{'id': 0, 'name': 'Prep', 'url': f'{site}/prep/app/', 'icon': f'{site}{settings.STATIC_URL}prep_app/icons/icon-48.png',
+                 'is_featured': True, 'virtual': True}]
 
     def create(self, request, **kwargs):
         user_id = request.session.get('user_id')

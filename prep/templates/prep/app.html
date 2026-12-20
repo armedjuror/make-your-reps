@@ -1,0 +1,24 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1020">
+  <title>Prep Companion · Make Your Reps</title>
+  <link rel="manifest" href="{% static 'prep_app/manifest.webmanifest' %}">
+  <link rel="icon" href="{% static 'prep_app/icons/icon-48.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'images/logo.png' %}">
+  <link rel="stylesheet" href="{% static 'prep_app/app.css' %}">
+  <style>
+    #root:empty::before { content: ''; display: block; width: 28px; height: 28px; margin: 34vh auto 0; border-radius: 50%;
+      border: 3px solid rgba(128,128,128,.35); border-top-color: #38bdf8; animation: boot-spin .8s linear infinite; }
+    @keyframes boot-spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  {{ config|json_script:"prep-config" }}
+  <script>window.__PREP__ = JSON.parse(document.getElementById('prep-config').textContent);</script>
+  <script src="{% static 'prep_app/app.js' %}"></script>
+</body>
+</html>
