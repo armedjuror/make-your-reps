@@ -316,10 +316,10 @@ function createHabitElement(habitEl){
         const logBtn = document.createElement('button');
         logBtn.type = 'button';
         logBtn.className = 'btn btn-paper btn-primary btn-sm hh-log';
-        logBtn.title = 'Log a day';
-        logBtn.setAttribute('aria-label', `Log ${habitEl.habit}`);
+        logBtn.title = 'Log today';
+        logBtn.setAttribute('aria-label', `Log ${habitEl.habit} today`);
         logBtn.innerHTML = '<i class="fas fa-check"></i>';
-        logBtn.onclick = () => HabitHeat.openLog(habitEl.id);
+        logBtn.onclick = () => HabitHeat.logToday(habitEl.id);
         actions.appendChild(logBtn);
     }
     actions.appendChild(button);

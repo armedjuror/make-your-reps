@@ -215,6 +215,24 @@ const HabitHeat = {
         return el;
     },
 
+    /** One tap logs today. If today is already logged, open the dialog instead (it offers Remove). */
+    async logToday(habitId) {
+        const today = this.iso(new Date());
+        const st = this.state[habitId];
+        if (st && st.done.has(today)) return this.openLog(habitId, today);
+        this.current = { id: habitId, done: false };
+        const res = await apiClient.put(`board/api/habits/${habitId}/toggle/`, { date: today, done: true }, { silent: true });
+        if (res.status !== 'success') { if (typeof showError === 'function') showError(res.error || 'Could not save.'); return; }
+        if (res.message) {
+            if (res.data.is_done && typeof showSuccess === 'function') showSuccess(res.message);
+            const remark = document.querySelector(`.habit-remark[data-habit="${habitId}"]`);
+            if (remark) remark.innerText = res.message;
+        }
+        if (res.gamification) document.dispatchEvent(new CustomEvent('gamification', { detail: res.gamification }));
+        if (typeof General !== 'undefined') General.loadProductivityScore();
+        this.loadAll();
+    },
+
     openLog(habitId, date) {
         const el = this.ensureModal();
         const box = document.querySelector(`.habit-heat[data-habit="${habitId}"]`);
