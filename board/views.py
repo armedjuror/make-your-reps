@@ -676,12 +676,14 @@ class DailyDataViewSet(NoDestroyViewSet):
         return Response({'status': 'success', 'data': {'focus_minutes': obj.focus_minutes}, 'gamification': gamification_result})
 
 
-def set_habit_done(habit, day, done, user_id):
+def set_habit_done(habit, day, done, user_id, note=''):
     """Mark a habit done (or not) for a day: the log, points on today, and partner notes.
     Shared by the habit grid and a linked routine block. Returns (log, gamification)."""
     habit_log, _ = HabitLog.objects.get_or_create(habit_id=habit.id, date=day)
     was_done = habit_log.is_done
     habit_log.is_done = done
+    if note:
+        habit_log.note = note[:500]
     habit_log.save()
 
     gamification_result = {}
@@ -807,6 +809,31 @@ class HabitViewSet(AuthenticatedModelViewSet):
             'data': data,
             'month': f'{month[0]}-{month[1]:02d}',
         })
+
+    @action(detail=False, methods=['get'])
+    def heatmap(self, request, **kwargs):
+        """Done days per habit for a date range (up to ~13 months): the Habits page heatmap."""
+        try:
+            start = datetime.strptime(request.GET.get('start', ''), '%Y-%m-%d').date()
+            end = datetime.strptime(request.GET.get('end', ''), '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'start and end (YYYY-MM-DD) are required'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if end < start or (end - start).days > 400:
+            return Response({'status': 'failed', 'error': 'Range must be 400 days or less'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        habits = self.get_queryset().filter(kind__in=['', 'prep'])
+        out = {}
+        for log in HabitLog.objects.filter(habit__in=habits, date__gte=start, date__lte=end, is_done=True) \
+                .values('habit_id', 'date', 'late', 'note'):
+            h = out.setdefault(log['habit_id'], {'done': [], 'late': [], 'notes': {}})
+            d = log['date'].isoformat()
+            h['done'].append(d)
+            if log['late']:
+                h['late'].append(d)
+            if log['note']:
+                h['notes'][d] = log['note']
+        return Response({'status': 'success', 'data': out})
 
     @action(detail=False, methods=['get'])
     def months(self, request, **kwargs):
@@ -1009,7 +1036,14 @@ class HabitViewSet(AuthenticatedModelViewSet):
 
         user_id = request.session.get('user_id')
         was_done = HabitLog.objects.filter(habit_id=habit_id, date=parsed_date, is_done=True).exists()
-        habit_log, gamification_result = set_habit_done(habit, parsed_date, not was_done, user_id)
+        want = request.data.get('done')
+        done = (not was_done) if want is None else bool(want)
+        reason = str(request.data.get('reason') or '').strip()
+        if parsed_date != logical_today(user_id) and done != was_done and not reason:
+            return Response({'status': 'failed', 'error': 'Say why you are changing a day other than today'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        habit_log, gamification_result = set_habit_done(habit, parsed_date, done, user_id,
+                                                        note=reason if parsed_date != logical_today(user_id) else '')
 
         return Response({
             'status': 'success',

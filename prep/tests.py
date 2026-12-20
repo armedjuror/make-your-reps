@@ -153,6 +153,54 @@ class SyncTests(PrepBase):
         self.assertEqual(self.api('GET', f'sync/pull?since={out["next"]}').json()['records'], [])
 
 
+class ConnectChoiceTests(PrepBase):
+    def test_existing_habit_means_ask_not_create(self):
+        own = Habit.objects.create(user_id=self.user.id, habit='Read', identity='a reader', frequency=[0, 1, 2])
+        out = self.connect()
+        self.assertEqual([(c['id'], c['kind']) for c in out['candidate_habits']], [(own.id, 'own')])
+        before = Habit.objects.count()
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload()})
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.json()['error'], 'habit_choice_required')
+        self.assertEqual(Habit.objects.count(), before)
+        self.assertEqual(Habit.objects.get(pk=own.pk).kind, '')
+
+    def test_adopt_existing_habit(self):
+        own = Habit.objects.create(user_id=self.user.id, habit='Read', identity='a reader', frequency=[0])
+        self.connect()
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(), 'reuse_habit_id': own.id})
+        self.assertEqual(r.status_code, 200, r.content)
+        own.refresh_from_db()
+        self.assertEqual(own.kind, 'prep')
+        self.assertEqual(own.habit, 'Interview prep')
+
+    def test_create_new_when_asked(self):
+        own = Habit.objects.create(user_id=self.user.id, habit='Read', identity='a reader', frequency=[0])
+        self.connect()
+        r = self.api('PUT', 'habit', {'plan': self.plan_payload(), 'create_new': True})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertNotEqual(r.json()['habit_id'], own.id)
+        self.assertEqual(Habit.objects.get(pk=own.pk).kind, '')
+
+    def test_no_habits_creates_without_asking(self):
+        self.connect()
+        self.assertEqual(self.api('PUT', 'habit', {'plan': self.plan_payload()}).status_code, 200)
+
+    def test_weekday_and_weekend_blocks(self):
+        self.connect()
+        self.push_habit()
+        r = self.api('PUT', 'routine', {'mode': 'assign',
+                                        'workday': {'create': {'time': '19:00', 'duration_min': 120}},
+                                        'holiday': {'create': {'time': '10:00', 'duration_min': 180}}})
+        self.assertEqual(r.status_code, 200, r.content)
+        linked = {e['routine_type'] for e in self.api('GET', 'routine').json()['entries'] if e['linked']}
+        self.assertEqual(linked, {'workday', 'holiday'})
+        # Unlink the weekend block, leave weekdays alone
+        self.api('PUT', 'routine', {'mode': 'assign', 'holiday': None})
+        linked = {e['routine_type'] for e in self.api('GET', 'routine').json()['entries'] if e['linked']}
+        self.assertEqual(linked, {'workday'})
+
+
 class LifecycleTests(PrepBase):
     def test_explicit_disconnect_archives(self):
         self.connect()

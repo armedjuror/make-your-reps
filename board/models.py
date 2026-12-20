@@ -307,6 +307,7 @@ class HabitLog(models.Model):
     source = models.CharField(max_length=8, choices=LogSource.choices, default=LogSource.MANUAL)
     logged_at = models.DateTimeField(null=True, blank=True)
     late = models.BooleanField(default=False)   # logged after that day's midnight
+    note = models.TextField(blank=True, default='')   # why a day other than today was logged
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

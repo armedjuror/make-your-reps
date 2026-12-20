@@ -271,27 +271,13 @@ function createHabitElement(habitEl){
         habitName.appendChild(tag);
     }
 
-    // Create habit days container
+    // Heatmap (filled by HabitHeat.loadAll): fixed size whatever the range
     const habitDays = document.createElement('div');
-    habitDays.className = 'habit-days';
-
-    // Create individual day elements
-    for (const [key, value] of Object.entries(habitEl.stats.logs)){
-        const dayElement = document.createElement('div');
-        dayElement.className = 'habit-day';
-        dayElement.setAttribute('data-day', key);
-        dayElement.setAttribute('data-habit', habitEl.id);
-        dayElement.textContent = value.date;
-
-        // Add 'checked' class if this day is completed
-        if (value.is_done) {
-            dayElement.classList.add('checked');
-        }
-
-        dayElement.onclick = () => toggleHabit(habitEl.id, key)
-
-        habitDays.appendChild(dayElement);
-    }
+    habitDays.className = 'habit-heat';
+    habitDays.dataset.habit = habitEl.id;
+    habitDays.dataset.name = habitEl.habit;
+    habitDays.dataset.kind = habitEl.kind || '';
+    habitDays.dataset.created = habitEl.created_at || '';
 
     // Create habit remark div
     const habitRemark = document.createElement('div');
@@ -310,7 +296,7 @@ function createHabitElement(habitEl){
     if (habitEl.step_count > 0) {
         stepsBtn = document.createElement('button');
         stepsBtn.type = 'button';
-        stepsBtn.className = 'btn btn-paper btn-sm ms-1';
+        stepsBtn.className = 'btn btn-paper btn-sm';
         stepsBtn.title = 'Checklist';
         stepsBtn.dataset.tr = 'habit-steps';
         stepsBtn.dataset.habit = habitEl.id;
@@ -322,8 +308,23 @@ function createHabitElement(habitEl){
     habitRow.appendChild(habitName);
     habitRow.appendChild(habitDays);
     habitRow.appendChild(habitRemark);
-    habitRow.appendChild(button);
-    if (stepsBtn) habitRow.appendChild(stepsBtn);
+    // Settings and checklist sit together in one cell so the grid keeps its four columns
+    const actions = document.createElement('div');
+    actions.className = 'habit-actions';
+    // Prep habits are logged by Software Prep Companion, never by hand
+    if (habitEl.kind !== 'prep') {
+        const logBtn = document.createElement('button');
+        logBtn.type = 'button';
+        logBtn.className = 'btn btn-paper btn-primary btn-sm hh-log';
+        logBtn.title = 'Log a day';
+        logBtn.setAttribute('aria-label', `Log ${habitEl.habit}`);
+        logBtn.innerHTML = '<i class="fas fa-check"></i>';
+        logBtn.onclick = () => HabitHeat.openLog(habitEl.id);
+        actions.appendChild(logBtn);
+    }
+    actions.appendChild(button);
+    if (stepsBtn) actions.appendChild(stepsBtn);
+    habitRow.appendChild(actions);
 
     // Append habit row to container
     return habitRow
