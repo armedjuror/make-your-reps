@@ -16,8 +16,8 @@ const Prep = {
 .prep-heat i.l1{background:rgba(var(--accent-rgb,186,130,56),.35)}.prep-heat i.l2{background:rgba(var(--accent-rgb,186,130,56),.6)}
 .prep-heat i.l3{background:rgba(var(--accent-rgb,186,130,56),.85)}.prep-heat i.l4{background:var(--gold,#d4af37)}
 .prep-managed .habit-heat{opacity:.95}
-.prep-heatbox{grid-column:1/-1}
-.prep-note{font-size:12px;color:var(--ink-gray,#918c73)}
+.prep-heatbox{grid-column:1 / -1 !important;width:100%;min-width:0;box-sizing:border-box}
+.prep-note{font-size:12px;max-width:none;width:100%;white-space:normal;color:var(--ink-gray,#918c73)}
 .prep-profile{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;max-height:280px;overflow:auto;background:var(--surface-raised,#2a2a2a);padding:8px;border-radius:6px}`;
         document.head.appendChild(st);
     },
