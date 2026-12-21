@@ -106,10 +106,16 @@ def delete_account(request):
         user = request.user
         # Squads: hand owned squads to a member and keep contributions as 'Former member'
         # before the delete cascades (Django collects cascades before pre_delete runs).
+        from django.db import transaction
         from squads.safety import anonymise_user
-        anonymise_user(user)
+        from main.account_cleanup import clear_unmanaged_user_references
         logout(request)
-        user.delete()
+        with transaction.atomic():
+            anonymise_user(user)
+            # Leftover tables from removed apps (e.g. splitwise_*) still FK to auth_user
+            # and Django won't cascade into them.
+            clear_unmanaged_user_references(user)
+            user.delete()
         return redirect('/')
     return redirect('/')
 
