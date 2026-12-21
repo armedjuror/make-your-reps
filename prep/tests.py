@@ -7,7 +7,11 @@ from board.models import DayMode, DayPlan, Habit, HabitKind, HabitLog, HabitStat
 from fitness.tests.base import WED, aware
 from integrations.tests.test_mcp import MCPBase
 from prep.lifecycle import heartbeat_sweep
-from prep.models import ConnectionState, PrepConnection, PrepPlan, PrepProfile, SyncRecord
+from pathlib import Path
+
+from integrations.models import OAuthClient, OAuthToken
+from prep import interview as iv
+from prep.models import BankRelease, ConnectionState, PrepConnection, PrepPlan, PrepProfile, SyncRecord
 
 EXT_REDIRECT = 'https://abcdefghijklmnop.chromiumapp.org/'
 D = WED.isoformat()
@@ -321,6 +325,91 @@ class PrepMCPTests(PrepBase):
         out = self.tool('prep_get_today_plan')
         self.assertEqual(out['slots'][0]['id'], 'sd:url-shortener')
         self.assertEqual(self.tool('prep_get_next_item', {'module': 'system_design'})['item']['id'], 'sd:url-shortener')
+
+
+RUBRICS = json.loads((Path(__file__).parent / 'testdata' / 'rubrics.json').read_text())
+SD_ITEM = {'id': 'sd:url-shortener', 'type': 'manual', 'track': 'system_design', 'kind': 'design',
+           'title': 'Design a URL shortener / Pastebin', 'difficulty': 'medium', 'topics': ['sd_classic'],
+           'brief': {'statement': 'Design a URL shortener.', 'requirements': ['Redirect fast'], 'scale': ['100M links a month'],
+                     'out_of_scope': []}, 'key_points': ['Base62 keys', 'Cache the read path']}
+
+
+class MockInterviewTests(PrepMCPTests):
+    def setUp(self):
+        super().setUp()
+        BankRelease.objects.create(version='9.9.9', data={'version': '9.9.9', 'items': [SD_ITEM], 'topics': [],
+                                                          'rubrics': RUBRICS})
+
+    def report(self, score=4, **kw):
+        dims = iv.dimensions(RUBRICS, 'design')
+        return {'spc_report': 1, 'item_id': 'sd:url-shortener', 'mode': 'text', 'scores': {d['id']: score for d in dims},
+                'strengths': ['clear API'], 'improvements': ['estimate first'], 'follow_up_topics': ['caching'],
+                'summary': 'Solid.', 'hints_used': 1, **kw}
+
+    def test_brief_uses_the_extension_session_and_renders_the_rubric(self):
+        out = self.tool('prep_get_interview_brief', {'item_id': 'sd:url-shortener', 'session_id': 'ext-attempt-1'})
+        self.assertEqual(out['session_id'], 'ext-attempt-1')
+        ins = out['instructions']
+        for s in ('Design a URL shortener.', '100M links a month', 'Base62 keys', 'tradeoffs (Trade-off reasoning',
+                  'prep_mark_phase', 'prep_log_performance with session_id "ext-attempt-1"', 'articulation'):
+            self.assertIn(s, ins)
+        self.assertNotIn('{{', ins)
+        rec = SyncRecord.objects.get(entity_type='attempt', record_id='ext-attempt-1')
+        self.assertEqual(rec.payload['result'], 'open')
+        self.assertEqual(out['phases'][0]['id'], 'requirements')
+
+    def test_brief_rejects_dsa_and_other_items_sessions(self):
+        _, res = MCPBase.tool(self, 'prep_get_interview_brief', {'item_id': 'lc:two-sum'})
+        self.assertTrue(res['isError'])
+        self.tool('prep_get_interview_brief', {'item_id': 'sd:url-shortener', 'session_id': 's1'})
+        BankRelease.objects.update(data={'version': '9.9.9', 'items': [SD_ITEM, {**SD_ITEM, 'id': 'sd:other'}], 'rubrics': RUBRICS})
+        _, res = MCPBase.tool(self, 'prep_get_interview_brief', {'item_id': 'sd:other', 'session_id': 's1'})
+        self.assertTrue(res['isError'])
+
+    def test_phase_marks_time_the_round_and_the_report_is_cleaned(self):
+        self.tool('prep_get_interview_brief', {'item_id': 'sd:url-shortener', 'session_id': 's2'})
+        self.tool('prep_mark_phase', {'session_id': 's2', 'phase': 'requirements'})
+        rec = SyncRecord.objects.get(record_id='s2')
+        marks = rec.payload['phases']
+        marks[0]['at'] -= 30 * 60000   # pretend requirements started 30 minutes ago
+        rec.payload['phases'] = marks
+        rec.save()
+        self.tool('prep_mark_phase', {'session_id': 's2', 'phase': 'estimation'})
+        bad = self.report(scores={'api': 3})
+        _, res = MCPBase.tool(self, 'prep_log_performance', {'item_id': 'sd:url-shortener', 'session_id': 's2',
+                                                             'verdict': 'pass', 'report': bad})
+        self.assertTrue(res['isError'])
+        out = self.tool('prep_log_performance', {'item_id': 'sd:url-shortener', 'session_id': 's2', 'verdict': 'pass',
+                                                 'report': self.report(5, overall=1, verdict='strong_no')})
+        self.assertTrue(out['logged'])
+        p = SyncRecord.objects.get(record_id='s2').payload
+        self.assertEqual(p['report']['overall'], 5.0)
+        self.assertEqual(p['report']['verdict'], 'strong_yes')
+        self.assertGreaterEqual(p['report']['phase_minutes']['requirements'], 29.9)
+        self.assertGreaterEqual(p['active_seconds'], 30 * 60)
+        self.assertEqual(p['self_rating'], 5)
+        self.assertEqual(p['mode'], 'interview_ai')
+        self.assertEqual(p['hints_used'], 1)
+        self.assertFalse(self.tool('prep_mark_phase', {'session_id': 's2', 'phase': 'api'})['marked'])
+
+    def test_prompt_matches_the_extension_format(self):
+        p = iv.interviewer_prompt(RUBRICS, SD_ITEM, 'paste', 'S1')
+        self.assertIn('estimation (Estimation, weight 0.7)', p)
+        self.assertIn('requirements (Requirements and scoping, weight 1)', p)
+        self.assertIn('```json', p)
+
+    def test_state_reports_the_connected_ai_app(self):
+        self.assertEqual(self.api('GET', 'state').json()['ai_client'], None)   # only the extension's client so far
+        c = OAuthClient.objects.create(client_id='gpt', name='ChatGPT', redirect_uris=['https://chatgpt.com/connector_platform_oauth_redirect'])
+        OAuthToken.objects.create(access_hash='a' * 64, refresh_hash='b' * 64, client=c, user=self.user,
+                                  access_expires_at=aware(WED), refresh_expires_at=aware(WED), last_used_at=aware(WED))
+        self.assertEqual(self.api('GET', 'state').json()['ai_client'], 'chatgpt')
+
+    def test_quiz_stats_sync(self):
+        r = self.api('POST', 'sync/push', {'records': [{'entity_type': 'quiz_stat', 'record_id': 'sd:url-shortener#ab12cd34',
+                                                        'updated_at': 5, 'payload': {'qid': 'sd:url-shortener#ab12cd34', 'box': 2}}]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(SyncRecord.objects.filter(entity_type='quiz_stat').exists())
 
 
 class WebAppTests(PrepBase):

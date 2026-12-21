@@ -22,7 +22,8 @@ INSTRUCTIONS = (
     "changed directly: send changes to propose_changes, show the user the summary it returns, and call "
     "apply_proposal only after the user explicitly says yes. There are no logging tools for the board: the user logs "
     "in the app. The exception is interview prep (prep_* tools, Software Prep Companion): run a system design, coding "
-    "or resume round with prep_start_session, then record it with prep_log_performance. "
+    "or resume round with prep_start_session, then record it with prep_log_performance; for a mock interview the user "
+    "starts from the extension, call prep_get_interview_brief first and follow its instructions. "
     "Prompts (curate_fitness_plan, weekly_checkin, analyse_habits, routine_tuneup, focus_review) run the common flows."
 )
 

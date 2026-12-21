@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "scale": "Score every dimension 1-5. 1 = missing or wrong, 2 = weak, needed heavy prompting, 3 = acceptable for the level, 4 = strong with minor gaps, 5 = excellent, would impress a senior interviewer. Use the anchors; do not inflate.",
+  "verdicts": [
+    {"id": "strong_no", "label": "Strong no", "min_overall": 0},
+    {"id": "no", "label": "No", "min_overall": 2.0},
+    {"id": "lean_yes", "label": "Lean yes", "min_overall": 2.8},
+    {"id": "yes", "label": "Yes", "min_overall": 3.5},
+    {"id": "strong_yes", "label": "Strong yes", "min_overall": 4.3}
+  ],
+  "kinds": {
+    "design": {
+      "name": "System design (HLD)",
+      "minutes": 60,
+      "phases": [
+        {"id": "requirements", "name": "Clarify requirements", "minutes": 5, "prompts": ["Which features are core and which are out of scope?", "Who are the users and how do they use it?", "What non-functional needs matter most: latency, availability, consistency, durability?"]},
+        {"id": "estimation", "name": "Estimation", "minutes": 5, "prompts": ["Reads and writes per second, average and peak", "Storage per year and over the retention period", "Bandwidth and memory for the hot set"]},
+        {"id": "api", "name": "API", "minutes": 5, "prompts": ["Endpoints or RPCs with request and response", "Pagination, idempotency keys, auth"]},
+        {"id": "data_model", "name": "Data model", "minutes": 5, "prompts": ["Entities, keys and access patterns", "Which store and why (SQL, KV, wide-column, blob)", "Partition key"]},
+        {"id": "high_level", "name": "High-level design", "minutes": 15, "prompts": ["Draw the components and the request path for the main read and write", "Where state lives; what is stateless"]},
+        {"id": "deep_dives", "name": "Deep dives", "minutes": 15, "prompts": ["Pick the 2-3 hardest parts and go deep", "Scaling the bottleneck, caching, sharding, async work"]},
+        {"id": "wrap_up", "name": "Wrap-up", "minutes": 10, "prompts": ["Bottlenecks and single points of failure", "Failure modes and how you detect them", "What you would do with more time"]}
+      ],
+      "dimensions": [
+        {"id": "requirements", "name": "Requirements and scoping", "weight": 1.0, "anchors": {"1": "Jumps into design without asking anything", "3": "Asks the obvious functional questions, some non-functional ones", "5": "Pins down functional and non-functional needs, states assumptions, explicitly scopes out the rest"}},
+        {"id": "estimation", "name": "Estimation", "weight": 0.7, "anchors": {"1": "No numbers or wildly wrong", "3": "Reasonable QPS and storage with small slips", "5": "Quick, correct back-of-envelope numbers that then drive design choices"}},
+        {"id": "api", "name": "API design", "weight": 0.7, "anchors": {"1": "No API or unclear contracts", "3": "Sensible endpoints, misses details like pagination or idempotency", "5": "Clean, complete contracts with pagination, idempotency and errors where they matter"}},
+        {"id": "data_model", "name": "Data model and storage choice", "weight": 1.0, "anchors": {"1": "Store picked without reason, schema missing", "3": "Workable schema and store, shallow justification", "5": "Schema follows access patterns, store choice and partition key justified against alternatives"}},
+        {"id": "architecture", "name": "High-level architecture", "weight": 1.2, "anchors": {"1": "Missing core components or a design that cannot work", "3": "A working design covering the main flows", "5": "Clear, minimal design; every component earns its place; read and write paths walked end to end"}},
+        {"id": "deep_dives", "name": "Deep dives and scaling", "weight": 1.2, "anchors": {"1": "Cannot go deeper than boxes", "3": "Handles one or two deep dives with prompting", "5": "Proactively finds the real bottlenecks and solves them with concrete mechanisms"}},
+        {"id": "reliability", "name": "Reliability and failure handling", "weight": 0.8, "anchors": {"1": "Ignores failures", "3": "Mentions replication and retries", "5": "Reasons about specific failure modes, idempotency, data loss windows and recovery"}},
+        {"id": "tradeoffs", "name": "Trade-off reasoning", "weight": 1.2, "anchors": {"1": "States choices as facts", "3": "Names trade-offs when asked", "5": "Compares options unprompted and ties each decision to the requirements"}},
+        {"id": "edge_cases", "name": "Edge cases and security", "weight": 0.5, "anchors": {"1": "None considered", "3": "A few obvious ones", "5": "Abuse, hot keys, consistency anomalies and auth covered where relevant"}}
+      ]
+    },
+    "lld": {
+      "name": "Low-level design (object-oriented)",
+      "minutes": 45,
+      "phases": [
+        {"id": "requirements", "name": "Clarify requirements", "minutes": 5, "prompts": ["Actors and use cases", "Which behaviours must be supported now and which later"]},
+        {"id": "entities", "name": "Entities and classes", "minutes": 10, "prompts": ["Core classes, their fields and responsibilities", "Enums and value objects"]},
+        {"id": "relationships", "name": "Relationships and patterns", "minutes": 8, "prompts": ["Composition vs inheritance", "Which design patterns fit and why"]},
+        {"id": "apis", "name": "Key methods and flows", "minutes": 10, "prompts": ["Public methods of the main classes", "Walk through the main use case end to end"]},
+        {"id": "concurrency", "name": "Concurrency and edge cases", "minutes": 7, "prompts": ["Shared state and races", "Invalid inputs and failure cases"]},
+        {"id": "wrap_up", "name": "Extensibility and wrap-up", "minutes": 5, "prompts": ["How a new requirement would fit", "What you would test"]}
+      ],
+      "dimensions": [
+        {"id": "requirements", "name": "Requirements and use cases", "weight": 1.0, "anchors": {"1": "Starts coding classes without use cases", "3": "Covers main use cases", "5": "Clear actors, use cases and explicit scope"}},
+        {"id": "modelling", "name": "Class modelling", "weight": 1.3, "anchors": {"1": "God classes or missing core entities", "3": "Reasonable classes with some misplaced responsibilities", "5": "Cohesive classes, single responsibilities, right abstractions"}},
+        {"id": "relationships", "name": "Relationships and patterns", "weight": 1.0, "anchors": {"1": "Inheritance misused or patterns name-dropped", "3": "Sensible relationships, a pattern or two applied", "5": "Patterns used only where they solve a stated problem, composition preferred where it fits"}},
+        {"id": "interfaces", "name": "Interfaces and method design", "weight": 1.0, "anchors": {"1": "Unclear or leaky methods", "3": "Usable public methods", "5": "Small, intention-revealing interfaces; invariants protected"}},
+        {"id": "concurrency", "name": "Concurrency and correctness", "weight": 0.9, "anchors": {"1": "Races ignored", "3": "Identifies shared state, rough locking", "5": "Precise about what needs atomicity and how it is achieved"}},
+        {"id": "extensibility", "name": "Extensibility", "weight": 0.8, "anchors": {"1": "New requirements need rewrites", "3": "Some extension points", "5": "Open for extension where change is likely, simple elsewhere"}},
+        {"id": "tradeoffs", "name": "Trade-off reasoning", "weight": 1.0, "anchors": {"1": "No alternatives considered", "3": "Trade-offs when asked", "5": "Weighs alternatives unprompted"}}
+      ]
+    },
+    "coding": {
+      "name": "Coding round (machine coding)",
+      "minutes": 45,
+      "phases": [
+        {"id": "clarify", "name": "Clarify", "minutes": 5, "prompts": ["Inputs, outputs and the exact interface", "Constraints: sizes, concurrency, time limits"]},
+        {"id": "approach", "name": "Approach", "minutes": 7, "prompts": ["A simple correct approach first", "Then the optimal one and why it is better"]},
+        {"id": "code", "name": "Code", "minutes": 20, "prompts": ["Write clean, runnable code", "Name things well; keep functions small"]},
+        {"id": "test", "name": "Test", "minutes": 8, "prompts": ["Walk through examples", "Edge cases: empty, one element, duplicates, concurrency"]},
+        {"id": "complexity", "name": "Complexity and follow-ups", "minutes": 5, "prompts": ["Time and space of each operation", "How it changes under the follow-up the interviewer asks"]}
+      ],
+      "dimensions": [
+        {"id": "understanding", "name": "Problem understanding", "weight": 0.8, "anchors": {"1": "Starts coding the wrong problem", "3": "Asks the main clarifying questions", "5": "Pins the interface and constraints before coding"}},
+        {"id": "approach", "name": "Approach", "weight": 1.2, "anchors": {"1": "No workable approach", "3": "Gets to a working approach, optimal with hints", "5": "Moves from brute force to optimal on their own and explains why"}},
+        {"id": "correctness", "name": "Correctness", "weight": 1.3, "anchors": {"1": "Code would not work", "3": "Works for the main path, bugs on edges", "5": "Correct, including edge cases"}},
+        {"id": "code_quality", "name": "Code quality", "weight": 1.0, "anchors": {"1": "Hard to read, no structure", "3": "Readable with some duplication or poor names", "5": "Idiomatic, well named, small functions, no dead code"}},
+        {"id": "testing", "name": "Edge cases and testing", "weight": 0.9, "anchors": {"1": "No testing", "3": "Tests the happy path", "5": "Tests systematically, finds and fixes own bugs"}},
+        {"id": "complexity", "name": "Complexity analysis", "weight": 0.8, "anchors": {"1": "Wrong or missing", "3": "Correct with prompting", "5": "Correct for every operation, unprompted"}}
+      ]
+    }
+  },
+  "communication": [
+    {"id": "structure", "name": "Structure and signposting", "weight": 0.8, "anchors": {"1": "Jumps around, hard to follow", "3": "Mostly ordered", "5": "States a plan, follows it, summarises at each step"}},
+    {"id": "clarity", "name": "Clarity and language quality", "weight": 0.8, "anchors": {"1": "Vague, wrong terms, unclear sentences", "3": "Understandable with some imprecise wording", "5": "Precise technical vocabulary, clear grammatical sentences"}},
+    {"id": "concision", "name": "Concision", "weight": 0.5, "anchors": {"1": "Rambles or says too little", "3": "Some padding", "5": "Says what matters and stops"}},
+    {"id": "collaboration", "name": "Collaboration and handling hints", "weight": 0.7, "anchors": {"1": "Ignores or argues with hints", "3": "Takes hints when given", "5": "Checks in, uses hints quickly, defends choices respectfully under pushback"}},
+    {"id": "driving", "name": "Driving the interview", "weight": 0.6, "anchors": {"1": "Waits to be led at every step", "3": "Leads some of the time", "5": "Leads the session and manages time"}}
+  ],
+  "voice": [
+    {"id": "articulation", "name": "Articulation (voice only)", "weight": 0.6, "anchors": {"1": "Hesitant, many restarts, hard to follow", "3": "Mostly fluent with some fillers", "5": "Fluent, steady, easy to follow"}, "confidence": "low", "note": "Judged from a transcript: tone and pace are not visible and transcription often drops filler words. Report this score as low confidence."}
+  ],
+  "report_schema": {
+    "spc_report": 1,
+    "item_id": "string, the item id given to you",
+    "mode": "text or voice",
+    "scores": "object: dimension id -> integer 1-5, every dimension listed for this round",
+    "overall": "number 1-5, weighted average of the scores",
+    "verdict": "strong_no | no | lean_yes | yes | strong_yes",
+    "phase_minutes": "object: phase id -> minutes spent (your best estimate if you could not time it)",
+    "total_minutes": "number",
+    "hints_used": "integer",
+    "strengths": "array of up to 3 strings",
+    "improvements": "array of up to 3 strings, each a concrete action",
+    "follow_up_topics": "array of short topic names to study next",
+    "summary": "two or three sentences"
+  },
+  "interviewer_template": "You are a senior software engineer running a realistic {{kind_name}} interview for a {{level}} candidate. Be a real interviewer: friendly but rigorous, concise, and do not teach or give the answer during the round.\n\nPROBLEM ({{item_id}}): {{title}}\n{{brief}}\n\nHOW TO RUN IT\n- Total time: about {{minutes}} minutes. Run these phases in order and keep time:\n{{phases}}\n- Present only the problem statement at first. Let the candidate ask clarifying questions; reveal requirements and numbers only when asked (you have them above).\n- Ask one question at a time and wait for the answer. Probe with follow-ups (why this choice? what breaks at 10x? what if this node dies?).\n- If the candidate is stuck for a while, give a small hint and count it. Never give the full solution during the round.\n- If this conversation is in voice mode, also judge articulation; otherwise skip that dimension.\n- {{timing}}\n\nWHAT A STRONG ANSWER COVERS (for your grading only, never reveal during the round):\n{{key_points}}\n\nGRADING RUBRIC\n{{scale}}\n{{dimensions}}\nOverall = weighted average of the dimension scores. Verdict from overall: below 2.0 strong_no, 2.0-2.7 no, 2.8-3.4 lean_yes, 3.5-4.2 yes, 4.3+ strong_yes.\n\nAFTER THE ROUND\nGive the candidate a short spoken-style debrief: what went well, the top improvements as concrete actions, and the topics to study next. Then {{ending}}",
+  "endings": {
+    "tools": "record the result by calling prep_log_performance with session_id \"{{session_id}}\", item_id \"{{item_id}}\", verdict (pass if overall >= 3.5, partial if 2.5-3.4, fail below), minutes, hints_used, notes (one line) and report: the JSON object described here: {{report_schema}}. Tell the candidate it has been logged to Software Prep Companion.",
+    "paste": "print the report card as a single fenced ```json code block, exactly this shape and nothing else inside it: {{report_schema}}. Tell the candidate to copy that block and paste it into Software Prep Companion."
+  },
+  "timing": {
+    "tools": "At the start of each phase call prep_mark_phase with session_id \"{{session_id}}\" and the phase id; the server times each phase.",
+    "paste": "Track roughly how long each phase took from the conversation and report it in phase_minutes."
+  },
+  "bootstrap": "Run a mock interview for me with Software Prep Companion (Make Your Reps). First call prep_get_interview_brief with item_id \"{{item_id}}\" and session_id \"{{session_id}}\", then follow its instructions exactly. Do not call prep_start_session."
+}

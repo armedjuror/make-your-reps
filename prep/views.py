@@ -23,7 +23,7 @@ from prep.models import (
 )
 
 ENTITY_TYPES = {'plan', 'plan_day', 'attempt', 'review', 'custom_item', 'custom_list', 'application',
-                'follow_up_rule', 'follow_up', 'item_note'}
+                'follow_up_rule', 'follow_up', 'item_note', 'quiz_stat'}
 MAX_PUSH = 500
 PULL_PAGE = 500
 MAX_PAYLOAD_BYTES = 64 * 1024
@@ -147,8 +147,9 @@ def state(request, user_id, token, body):
         prompts.append({'type': 'archived_on_reconnect'})
     latest = BankRelease.objects.order_by('-imported_at').values_list('version', flat=True).first()
     detail = UserDetail.objects.filter(user_id=user_id).first()
+    from prep.interview import connected_ai
     return ok({'theme': _theme(detail), 'habit': {'id': active.id, 'status': active.status} if active else None,
-               'prompts': prompts, 'day_types': day_types, 'bank_version': latest})
+               'prompts': prompts, 'day_types': day_types, 'bank_version': latest, 'ai_client': connected_ai(user_id)})
 
 
 # ── Record sync ────────────────────────────────────────────

@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from board.days import logical_today
 from prep import habit as ph
+from prep import interview as iv
 from prep.models import BankRelease, PrepPlan, PrepProfile, SyncRecord
 from prep.views import save_profile, upsert_record
 
@@ -36,6 +37,14 @@ def _catalog(user_id):
         items[it['id']] = it
     topics = {t['id']: t['name'] for t in (rel.data.get('topics', []) if rel else [])}
     return items, topics
+
+
+def _rubrics():
+    rel = BankRelease.objects.order_by('-imported_at').first()
+    r = rel.data.get('rubrics') if rel else None
+    if not r:
+        raise PrepToolError('Interview rubrics are not available yet: the problem bank on the server needs updating.')
+    return r
 
 
 def _item_json(items, iid):
@@ -188,6 +197,20 @@ def log_performance(user_id, args):
     if existing and existing.payload.get('result') != 'open':
         return {'logged': False, 'note': 'already logged', 'attempt_id': key}
     result, default_rating = VERDICTS[verdict]
+    report = None
+    if args.get('report') is not None:
+        items, _ = _catalog(user_id)
+        item = items.get(item_id) or {'id': item_id, 'track': 'system_design'}
+        try:
+            report = iv.clean_report(_rubrics(), item, args['report'])
+        except ValueError as e:
+            raise PrepToolError(f'report: {e}')
+        if args.get('rating') is None:
+            default_rating = max(1, min(5, round(report['overall'])))
+        if not args.get('hints_used'):
+            args = {**args, 'hints_used': report['hints_used']}
+        if not args.get('minutes') and report['total_minutes']:
+            args = {**args, 'minutes': report['total_minutes']}
     try:
         minutes = max(0, min(600, float(args.get('minutes') or 0)))
         rating = int(args['rating']) if args.get('rating') is not None else default_rating
@@ -204,6 +227,17 @@ def log_performance(user_id, args):
     payload = {**base, 'id': key, 'item_id': item_id, 'result': result, 'ended_at': now_ms,
                'active_seconds': int(minutes * 60), 'self_rating': rating, 'hints_used': hints,
                'notes': str(args.get('notes') or '')[:4000], 'source': 'ai', 'updated_at': now_ms}
+    if report is not None:
+        marks = base.get('phases') or []
+        if marks and not report['phase_minutes']:
+            report['phase_minutes'] = iv.phase_minutes_from_marks(marks, now_ms)
+        elif marks:   # the server's timing beats the AI's estimate
+            report['phase_minutes'] = {**report['phase_minutes'], **iv.phase_minutes_from_marks(marks, now_ms)}
+        if marks and not args.get('minutes'):
+            payload['active_seconds'] = int((now_ms - marks[0]['at']) / 1000)
+            report['total_minutes'] = round(payload['active_seconds'] / 60, 1)
+        payload['report'] = report
+        payload['mode'] = 'interview_ai'
     upsert_record(user_id, 'attempt', key, payload, now_ms, source='mcp')
     if result == 'self_done':
         items, _ = _catalog(user_id)
@@ -211,6 +245,62 @@ def log_performance(user_id, args):
         ph.add_one(user_id, module, today, habit=ph.active_habit(user_id))
     return {'logged': True, 'attempt_id': key, 'result': result,
             'note': 'Recorded. It shows in Software Prep Companion after its next sync; revision is scheduled there.'}
+
+
+def get_interview_brief(user_id, args):
+    item_id = str(args.get('item_id') or '')
+    if not item_id:
+        raise PrepToolError('item_id is required')
+    items, _ = _catalog(user_id)
+    item = items.get(item_id)
+    if not item or item.get('track') not in ('system_design', 'coding_round'):
+        raise PrepToolError(f'{item_id} is not a system design or coding-round item')
+    sid = str(args.get('session_id') or '')
+    if not sid:
+        sid = start_session(user_id, {'item_id': item_id})['session_id']
+    else:
+        _ensure_session(user_id, item_id, sid)
+    r = _rubrics()
+    kind = iv.round_kind(item)
+    return {
+        'session_id': sid, 'item_id': item_id, 'title': item.get('title'), 'kind': kind,
+        'instructions': iv.interviewer_prompt(r, item, 'tools', sid),
+        'phases': [{'id': p['id'], 'name': p['name'], 'minutes': p['minutes']} for p in r['kinds'][kind]['phases']],
+        'rubric_dimensions': [d['id'] for d in iv.dimensions(r, kind, voice=True)],
+    }
+
+
+def _ensure_session(user_id, item_id, sid):
+    """The extension names the session (its attempt id). If it has not synced yet, open it here under that id."""
+    rec = SyncRecord.objects.filter(user_id=user_id, entity_type='attempt', record_id=sid).first()
+    if rec:
+        if rec.payload.get('item_id') != item_id:
+            raise PrepToolError('session_id belongs to another item')
+        return rec
+    payload = _new_attempt(user_id, item_id, sid)
+    upsert_record(user_id, 'attempt', sid, payload, payload['updated_at'], source='mcp')
+    return SyncRecord.objects.get(user_id=user_id, entity_type='attempt', record_id=sid)
+
+
+def mark_phase(user_id, args):
+    sid = str(args.get('session_id') or '')
+    phase = str(args.get('phase') or '')[:30]
+    if not sid or not phase:
+        raise PrepToolError('session_id and phase are required')
+    rec = SyncRecord.objects.filter(user_id=user_id, entity_type='attempt', record_id=sid).first()
+    if not rec:
+        raise PrepToolError('Unknown session_id: call prep_get_interview_brief first')
+    if rec.payload.get('result') != 'open':
+        return {'marked': False, 'note': 'This session is already logged.'}
+    now_ms = max(int(timezone.now().timestamp() * 1000), rec.updated_at + 1)
+    marks = [m for m in (rec.payload.get('phases') or []) if isinstance(m, dict)]
+    if marks and marks[-1].get('phase') == phase:
+        return {'marked': False, 'note': f'Already in {phase}.'}
+    marks.append({'phase': phase, 'at': now_ms})
+    payload = {**rec.payload, 'phases': marks[-40:], 'mode': 'interview_ai', 'updated_at': now_ms}
+    upsert_record(user_id, 'attempt', sid, payload, now_ms, source='mcp')
+    elapsed = iv.phase_minutes_from_marks(marks[:-1], now_ms) if len(marks) > 1 else {}
+    return {'marked': True, 'phase': phase, 'minutes_so_far': elapsed}
 
 
 def add_custom_item(user_id, args):
@@ -272,14 +362,26 @@ TOOLS = [
      'Start a timed practice session (system design, coding round or problem) before you run it with the user. '
      'Returns a session_id for prep_log_performance.',
      {'type': 'object', 'properties': {'item_id': ITEM}, 'required': ['item_id']}),
+    ('prep_get_interview_brief', get_interview_brief, False,
+     'Start a mock interview: returns the interviewer instructions (problem, hidden requirements, phases, what a '
+     'strong answer covers, the grading rubric and how to log the result). Follow them exactly. Pass the session_id '
+     'the user gave you (from Software Prep Companion); without one a new session is opened.',
+     {'type': 'object', 'properties': {'item_id': ITEM, 'session_id': {'type': 'string'}}, 'required': ['item_id']}),
+    ('prep_mark_phase', mark_phase, False,
+     'Mark the start of an interview phase (e.g. requirements, estimation, api, high_level). The server times each '
+     'phase from these marks.',
+     {'type': 'object', 'properties': {'session_id': {'type': 'string'}, 'phase': {'type': 'string'}},
+      'required': ['session_id', 'phase']}),
     ('prep_log_performance', log_performance, False,
      'Log how a session went once it is over: verdict pass / partial / fail, minutes, hints used, 1-5 rating '
-     '(1 = struggled, 5 = easy) and short notes on gaps. Counts toward the prep habit; idempotent per session.',
+     '(1 = struggled, 5 = easy) and short notes on gaps. For a mock interview also pass report: the rubric report '
+     'card (scores per dimension, phase_minutes, strengths, improvements, follow_up_topics, summary). Counts toward '
+     'the prep habit; idempotent per session.',
      {'type': 'object', 'properties': {
          'item_id': ITEM, 'session_id': {'type': 'string'}, 'idempotency_key': {'type': 'string'},
          'verdict': {'type': 'string', 'enum': list(VERDICTS)}, 'minutes': {'type': 'number'},
          'hints_used': {'type': 'integer'}, 'rating': {'type': 'integer', 'minimum': 1, 'maximum': 5},
-         'notes': {'type': 'string'}}, 'required': ['item_id', 'verdict']}),
+         'notes': {'type': 'string'}, 'report': {'type': 'object'}}, 'required': ['item_id', 'verdict']}),
     ('prep_add_custom_item', add_custom_item, False,
      'Add a practice item (a system design or coding-round question that is not in the bank) to the user\'s prep items.',
      {'type': 'object', 'properties': {'track': MODULE, 'title': {'type': 'string'}, 'url': {'type': 'string'},
