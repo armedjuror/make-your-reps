@@ -56,10 +56,20 @@ Read: `prep_get_today_plan`, `prep_get_next_item`, `prep_get_revision_due`, `pre
 session; source `ai`; +1 on the module's tracker until the extension's next total replaces it), `prep_add_custom_item`,
 `prep_save_profile` (structured resume profile, versions kept, never the file), `prep_delete_profile`.
 
+Mock interviews (`prep/interview.py`): `prep_get_interview_brief(item_id, session_id?)` returns the interviewer
+instructions rendered from the bank's rubrics (the same template the extension uses), and opens the session under the
+extension's attempt id if it hasn't synced yet. `prep_mark_phase(session_id, phase)` stores server-timed phase marks on
+the attempt. `prep_log_performance` takes an optional `report` (rubric scores, phase minutes, strengths, improvements,
+follow-up topics); it is validated and its overall and verdict are recomputed from the scores, and server phase marks
+override the AI's timing. `GET /api/prep/state` reports `ai_client` (claude, chatgpt, gemini, perplexity, other) from
+the user's most recently used OAuth client that isn't the extension or the web app, so the extension can open that AI
+in one click. Quiz history syncs as the `quiz_stat` entity.
+
 ## Problem bank
 
 `python manage.py import_prep_bank path/to/bank.json` (from `bank/dist/bank.json` in the extension repo). Connected
-users who opt in pull newer releases; MCP tools use it for titles.
+users who opt in pull newer releases; MCP tools use it for titles, interview briefs, key points and rubrics (bank 1.2.0
+or later is needed for `prep_get_interview_brief`). `prep/testdata/rubrics.json` is a copy for tests.
 
 ## Web app
 
