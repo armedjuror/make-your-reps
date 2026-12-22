@@ -452,3 +452,10 @@ class WebAppTests(PrepBase):
         item = [i for i in self.client.get('/board/api/reading_list/?featured=1').json()['data'] if i['name'] == 'Prep'][0]
         self.assertTrue(item['url'].endswith('/prep/app/'))
         self.assertTrue(item['virtual'])
+        from integrations.models import OAuthClient
+        from prep.models import PrepConnection
+        ext = 'abcdefghijklmnop' * 2
+        client = OAuthClient.objects.create(client_id='prep-ext', redirect_uris=[f'https://{ext}.chromiumapp.org/'])
+        PrepConnection.objects.update(client=client)
+        item = [i for i in self.client.get('/board/api/reading_list/?featured=1').json()['data'] if i['name'] == 'Prep'][0]
+        self.assertEqual(item['extension_ids'], [ext])

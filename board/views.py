@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from calendar import monthrange
 from datetime import date, datetime, time, timedelta
 
@@ -1194,11 +1195,21 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
         """Software Prep Companion's web app, shown as a bookmark while it is connected. Not stored, not editable."""
         from django.conf import settings
         from prep.models import ConnectionState, PrepConnection
-        if not PrepConnection.objects.filter(user_id=user_id, state=ConnectionState.ACTIVE).exists():
+        connections = list(PrepConnection.objects.filter(user_id=user_id, state=ConnectionState.ACTIVE)
+                           .select_related('client').order_by('-last_sync_at'))
+        if not connections:
             return []
+        # The OAuth redirect (https://<id>.chromiumapp.org/) names the installed extension, so
+        # Make Your Reps' own extension can open its dashboard instead of the web app.
+        extension_ids = []
+        for conn in connections:
+            for uri in (conn.client.redirect_uris if conn.client else []):
+                found = re.match(r'https://([a-p]{32})\.chromiumapp\.org/', uri)
+                if found and found.group(1) not in extension_ids:
+                    extension_ids.append(found.group(1))
         site = settings.SITE_URL.rstrip('/')
         return [{'id': 0, 'name': 'Prep', 'url': f'{site}/prep/app/', 'icon': f'{site}{settings.STATIC_URL}prep_app/icons/icon-48.png',
-                 'is_featured': True, 'virtual': True}]
+                 'is_featured': True, 'virtual': True, 'extension_ids': extension_ids}]
 
     def create(self, request, **kwargs):
         user_id = request.session.get('user_id')
