@@ -766,11 +766,11 @@ body::after {
 }
 
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-control, .form-control::placeholder {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-control, .form-control::placeholder {
     color: var(--ink-black);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-control:focus {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-control:focus {
     color: var(--ink-black);
 }
 
@@ -920,7 +920,7 @@ body::after {
     pointer-events: none;
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .loader-overlay {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .loader-overlay {
     background: var(--overlay-bg);
 }
 
@@ -1310,12 +1310,12 @@ body::after {
 }
 
 /* Dark theme support */
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-popup {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-popup {
     background: var(--surface-raised);
     color: white;
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .hamburger-line {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .hamburger-line {
     background: rgba(var(--accent-rgb), 0.9);
 }
 
@@ -1339,11 +1339,11 @@ body::after {
     color: rgba(var(--accent-rgb), 1);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-link {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-link {
     color: rgba(var(--accent-rgb), 0.9);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-link:hover {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .nav-link:hover {
     background: rgba(var(--accent-rgb), 0.2);
     color: rgba(var(--accent-rgb), 1);
 }
@@ -1528,20 +1528,20 @@ body::after {
 }
 
 /* Dark theme support */
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .current-habit-display {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .current-habit-display {
     background: rgba(var(--accent-rgb), 0.1);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .habit-action-btn {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .habit-action-btn {
     background: var(--surface-raised);
     color: inherit;
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .partner-management {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .partner-management {
     background: rgba(23, 162, 184, 0.1);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .current-partner-card {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .current-partner-card {
     background: var(--surface-raised);
 }
 

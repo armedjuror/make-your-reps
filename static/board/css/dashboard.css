@@ -505,7 +505,7 @@
     display: block;
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .search-engine-dropdown {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .search-engine-dropdown {
     background: var(--surface-raised);
 }
 
@@ -650,11 +650,11 @@
 /*    background: linear-gradient(to top, var(--paper-bg), transparent);*/
 /*}*/
 
-/*:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .timeline-gradient-top {*/
+/*:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .timeline-gradient-top {*/
 /*    background: linear-gradient(to bottom, var(--paper-bg), transparent);*/
 /*}*/
 
-/*:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .timeline-gradient-bottom {*/
+/*:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .timeline-gradient-bottom {*/
 /*    background: linear-gradient(to top, var(--paper-bg), transparent);*/
 /*}*/
 
@@ -1317,7 +1317,7 @@
 }
 
 /* ── Form switch in dark mode ── */
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-check-input:checked {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .form-check-input:checked {
     background-color: var(--ink-brown);
     border-color: var(--ink-brown);
 }
@@ -1437,7 +1437,7 @@
     align-items: stretch;
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]).mobile-bottom-nav {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]).mobile-bottom-nav {
     background: var(--paper-bg-end);
     color: var(--ink-gray);
 }
@@ -2760,7 +2760,7 @@
     background: var(--paper-bg-end);
 }
 
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .tab-nav-group .dropdown-menu {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .tab-nav-group .dropdown-menu {
     background: var(--paper-bg-end);
 }
 
