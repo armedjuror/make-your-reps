@@ -35,7 +35,58 @@ const Trackers = {
         if (document.body.dataset.pane === 'trackers') this.loadChart();
     },
 
-    _fmt(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); },
+    _fmt(n) {
+        if (Math.abs(n) >= 10000) return Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
+        return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+    },
+
+    // ── Periods ──────────────────────────────────────────────
+    PERIODS: {
+        daily: { per: 'a day', now: 'today', one: 'day' },
+        weekly: { per: 'a week', now: 'this week', one: 'week' },
+        biweekly: { per: 'every two weeks', now: 'this fortnight', one: 'fortnight' },
+        monthly: { per: 'a month', now: 'this month', one: 'month' },
+        quarterly: { per: 'a quarter', now: 'this quarter', one: 'quarter' },
+        yearly: { per: 'a year', now: 'this year', one: 'year' },
+        ever: { per: 'in all', now: 'so far', one: 'month' },
+    },
+    isDaily(m) { return !m.period || m.period === 'daily'; },
+    /** A non-daily 'one value' tracker is a balance: it carries over until changed. */
+    isBalance(m) { return !this.isDaily(m) && m.kind === 'single'; },
+
+    /** "5 of 24 books", or for a balance "4,50,000, aiming for 0". */
+    figure(m) {
+        const t = m.today_target, unit = m.unit ? ` ${m.unit}` : '';
+        if (this.isBalance(m)) {
+            if (!m.has_value) return 'Not logged yet';
+            return `${this._fmt(m.today)}${unit}${t != null ? `, aiming for ${this._fmt(t)}` : ''}`;
+        }
+        return `${this._fmt(m.today)}${t != null ? ` of ${m.direction === 'at_most' ? 'max ' : ''}${this._fmt(t)}` : ''}${unit}`;
+    },
+
+    /** How far along, 0 to 100. A balance is measured from its first reading to the target. */
+    _percent(m) {
+        const t = m.today_target;
+        if (this.isBalance(m)) {
+            if (t == null || !m.has_value) return 0;
+            if (this._met(m, m.today, t)) return 100;
+            const span = t - m.start_value;
+            return span ? Math.max(0, Math.min(100, (m.today - m.start_value) / span * 100)) : 0;
+        }
+        return t ? Math.min(100, m.today / t * 100) : m.today ? 100 : 0;
+    },
+
+    /** Balances get an arrow, green when it moved the way the target points. Totals show the last period. */
+    changeHtml(m) {
+        if (this.isDaily(m) || m.previous == null) return '';
+        const one = this.PERIODS[m.period].one;
+        if (!this.isBalance(m)) return `Last ${one}: ${this._fmt(m.previous)}`;
+        const diff = Math.round((m.today - m.previous) * 100) / 100;
+        const since = m.period === 'ever' ? 'since the entry before' : `since last ${one}`;
+        if (!diff) return `No change ${since}`;
+        const good = (diff > 0) === (m.direction === 'at_least');
+        return `<span style="color:var(${good ? '--u-rival' : '--u-warn'})">${diff > 0 ? '&#9650;' : '&#9660;'} ${diff > 0 ? 'Up' : 'Down'} ${this._fmt(Math.abs(diff))}</span> ${since}`;
+    },
 
     async loadChart() {
         const id = this.sel;
@@ -51,6 +102,8 @@ const Trackers = {
     /** Did a day meet its target? A limit counts only on days with something logged. */
     _met(m, value, target) {
         if (target == null) return value > 0;
+        // A balance can rightly reach 0 (a debt paid off)
+        if (this.isBalance(m) && m.direction === 'at_most') return m.has_value !== false && value <= target;
         return m.direction === 'at_most' ? value > 0 && value <= target : value >= target;
     },
 
@@ -66,24 +119,40 @@ const Trackers = {
         const t = m.today_target, days = this.dailyOf === m.id ? this.daily : [];
         const hits = days.filter(d => this._met(m, d.value, d.target)).length;
         const noun = m.system_key === 'sleep' ? 'hours slept' : `${m.unit ? `${m.unit} of ` : ''}${m.name}`.toLowerCase();
-        const lede = (t != null ? `${m.direction === 'at_most' ? 'At most' : 'Aim for'} ${this._fmt(t)} ${UI.esc(m.unit || '')}. ` : '') + (days.length && hits ? `You did it on ${hits} of the last ${days.length} days` : '');
+        const daily = this.isDaily(m), period = this.PERIODS[m.period || 'daily'];
+        const aim = t != null ? `${m.direction === 'at_most' ? 'At most' : 'Aim for'} ${this._fmt(t)} ${UI.esc(m.unit || '')}${daily ? '' : ` ${period.per}`}. ` : '';
+        const lede = aim + (daily
+            ? (days.length && hits ? `You did it on ${hits} of the last ${days.length} days` : '')
+            : this.changeHtml(m));
+        const label = (iso) => daily ? UI.date(iso, { weekday: 'narrow' })
+            : m.period === 'yearly' ? iso.slice(0, 4)
+            : m.period === 'weekly' || m.period === 'biweekly' ? UI.date(iso, { day: 'numeric' })
+            : UI.date(iso, { month: 'short' });
+        const tip = (iso) => daily ? UI.date(iso, { weekday: 'short', day: 'numeric', month: 'short' })
+            : m.period === 'weekly' || m.period === 'biweekly' ? `From ${UI.date(iso, { day: 'numeric', month: 'short' })}`
+            : m.period === 'yearly' ? iso.slice(0, 4)
+            : UI.date(iso, { month: 'short', year: 'numeric' });
+        const span = `last ${days.length} ${daily ? 'days' : `${period.one}s`}`;
         const max = Math.max(1, t || 0, ...days.map(d => d.value)) * 1.06;
-        root.innerHTML = UI.head({ be: this._fmt(m.today), act: UI.esc(noun), lede, tools })
-            + (days.length ? `<div role="img" aria-label="${UI.attr(m.name)}, last ${days.length} days"><div class="cbars">${t != null ? `<div class="target" style="bottom:${t / max * 100}%"></div>` : ''}
-                ${days.map((d, i) => `<i class="${i === days.length - 1 ? 'now' : this._met(m, d.value, d.target) ? 'met' : ''}" style="height:${d.value / max * 100}%" title="${UI.date(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${this._fmt(d.value)}"></i>`).join('')}</div>
-                <div class="clabels" aria-hidden="true">${days.map(d => `<span>${UI.date(d.date, { weekday: 'narrow' })}</span>`).join('')}</div></div>` : '')
+        root.innerHTML = UI.head({ be: this.isBalance(m) && !m.has_value ? 'Log' : this._fmt(m.today), act: UI.esc(daily ? noun : `${noun} ${period.now}`), lede, tools })
+            + (days.length ? `<div role="img" aria-label="${UI.attr(m.name)}, ${span}"><div class="cbars">${t != null ? `<div class="target" style="bottom:${t / max * 100}%"></div>` : ''}
+                ${days.map((d, i) => `<i class="${i === days.length - 1 ? 'now' : this._met(m, d.value, d.target) ? 'met' : ''}" style="height:${d.value / max * 100}%" title="${tip(d.date)}: ${this._fmt(d.value)}"></i>`).join('')}</div>
+                <div class="clabels" aria-hidden="true">${days.map(d => `<span>${label(d.date)}</span>`).join('')}</div></div>` : '')
             + `<div id="trackerGrid">${list.map(x => this.rowHtml(x)).join('')}
                 ${st.has_pin ? `<div class="trk"><span class="nm" style="cursor:default;color:var(--u-muted)">${st.unlocked ? 'Private trackers are showing' : 'Private trackers are hidden'}</span><button type="button" class="btn-s" data-rs="lock">${st.unlocked ? 'Lock again' : 'Unlock with PIN'}</button></div>` : ''}</div>`;
     },
 
     rowHtml(m) {
-        const t = m.today_target, over = m.direction === 'at_most' && t != null && m.today > t, met = t != null && this._met(m, m.today, t) && m.direction !== 'at_most';
+        const t = m.today_target, balance = this.isBalance(m);
+        const over = !balance && m.direction === 'at_most' && t != null && m.today > t;
+        const met = t != null && this._met(m, m.today, t) && (balance || m.direction !== 'at_most');
+        const logged = this.isDaily(m) ? m.today : m.entries_in_period;
         const steps = m.kind === 'single' ? [] : (m.quick_steps && m.quick_steps.length ? m.quick_steps : [1]).slice(0, 3);
-        return `<div class="trk" data-metric="${m.id}"><button type="button" class="nm" data-ui="tracker-pick" data-id="${m.id}" aria-pressed="${m.id === this.sel}">${UI.esc(m.name)}${m.is_private ? ` <span title="Private">${UI.icon('lock')}</span>` : ''}</button>
-            <span class="bar ${met ? 'full' : ''}"><i style="width:${t ? Math.min(100, m.today / t * 100) : m.today ? 100 : 0}%${over ? ';background:var(--u-warn)' : ''}"></i></span>
-            <span class="val" ${over ? 'style="color:var(--u-warn)"' : ''}>${this._fmt(m.today)}${t != null ? ` of ${m.direction === 'at_most' ? 'max ' : ''}${this._fmt(t)}` : ''} ${UI.esc(m.unit || '')}</span>
+        return `<div class="trk" data-metric="${m.id}"><button type="button" class="nm" data-ui="tracker-pick" data-id="${m.id}" aria-pressed="${m.id === this.sel}">${UI.esc(m.name)}${this.isDaily(m) ? '' : ` <small style="font-weight:400;color:var(--u-muted)">${m.period}</small>`}${m.is_private ? ` <span title="Private">${UI.icon('lock')}</span>` : ''}</button>
+            <span class="bar ${met ? 'full' : ''}"><i style="width:${this._percent(m)}%${over ? ';background:var(--u-warn)' : ''}"></i></span>
+            <span class="val" ${over ? 'style="color:var(--u-warn)"' : ''}>${UI.esc(this.figure(m))}${balance && m.previous != null ? `<br><small>${this.changeHtml(m)}</small>` : ''}</span>
             <span class="row-gap">${steps.map(s => `<button type="button" class="btn-s" style="padding:0 14px" data-rs="metric-add" data-metric="${m.id}" data-val="${s}">+${this._fmt(s)}</button>`).join('')}
-                <button type="button" class="btn-s" style="padding:0 14px" data-rs="metric-open" data-metric="${m.id}">Log</button>${m.today ? `<button type="button" class="btn-t mut wd" data-rs="metric-undo" data-metric="${m.id}">Undo</button>` : ''}</span></div>`;
+                <button type="button" class="btn-s" style="padding:0 14px" data-rs="metric-open" data-metric="${m.id}">Log</button>${logged ? `<button type="button" class="btn-t mut wd" data-rs="metric-undo" data-metric="${m.id}">Undo</button>` : ''}</span></div>`;
     },
 
     // ── Create / edit ────────────────────────────────────────
@@ -164,16 +233,18 @@ const Trackers = {
               html: `I want to track <input data-f="name" class="form-input" maxlength="64" value="${v(m && m.name)}" placeholder="water">
                      in <input data-f="unit" class="form-input" maxlength="16" value="${v(m && m.unit)}" placeholder="litres">` },
             { msg: 'Water adds up through the day, coffee is counted one cup at a time, sleep is one number for the day. The target is optional; Tab to skip.',
-              html: `Each entry is ${R.pick('data-f="kind"', m ? m.kind : 'additive', [['additive', 'an amount that adds up'], ['counter', 'one more (a count)'], ['single', 'the day&rsquo;s one value']])},
+              html: `Each entry is ${R.pick('data-f="kind"', m ? m.kind : 'additive', [['additive', 'an amount that adds up'], ['counter', 'one more (a count)'], ['single', 'one value I update (like sleep or a balance)']])},
                      and I&rsquo;m aiming for ${R.pick('data-f="direction"', m ? m.direction : 'at_least', [['at_least', 'at least'], ['at_most', 'at most']])}
-                     <input data-f="target" type="number" step="any" class="form-input" value="${v(m && m.target)}" placeholder="3"> a day` },
+                     <input data-f="target" type="number" step="any" class="form-input" value="${v(m && m.target)}" placeholder="3">
+                     ${m && m.is_system ? 'a day<input type="hidden" data-f="period" value="daily">'
+                         : R.pick('data-f="period"', (m && m.period) || 'daily', Object.entries(this.PERIODS).map(([k, p]) => [k, p.per]))}` },
             { msg: 'On Light days you can aim lower. Leave it empty to keep the same target.',
               html: `or <input data-f="target_light" type="number" step="any" class="form-input" value="${v(m && m.target_light)}" placeholder="2"> on Light days` },
             { msg: 'These become one-tap buttons on the card, so logging takes a second.',
               html: `Give me quick buttons for <input data-f="quick_steps" class="form-input" value="${v(m && (m.quick_steps || []).join(', '))}" placeholder="0.5, 1">` },
             { msg: 'A reminder puts a &ldquo;Log&rdquo; card on your timeline at that time. Or link it to a habit you already have.',
-              html: `Remind me at <input data-f="remind_at" type="time" class="form-input" value="${v(m && m.remind_at)}"> every day,
-                     and link it to ${R.pick('data-f="habit"', linked, [['', 'no habit'], ...habits.map(h => [h.id, esc(h.habit)])])}.` },
+              html: `Remind me at <input data-f="remind_at" type="time" class="form-input" value="${v(m && m.remind_at)}">
+                     <span data-daily>every day, and link it to ${R.pick('data-f="habit"', linked, [['', 'no habit'], ...habits.map(h => [h.id, esc(h.habit)])])}</span><span data-longer>on the last day of the period if I haven&rsquo;t logged (on Sundays for &ldquo;in all&rdquo;)</span>.` },
             { msg: 'Optional. Want to note something each time you log, like where you were or how you felt? Add a question and I&rsquo;ll ask it every time. Your answers help spot patterns.',
               html: `Each time I log, also ask me:
                      <div data-questions>${((m && m.fields) || []).map(f => this._questionHtml(f)).join('')}</div>
@@ -194,10 +265,11 @@ const Trackers = {
             if (!name) return 'Tell me what you want to track';
             const steps = g('quick_steps').value.split(',').map(x => x.trim()).filter(Boolean).map(Number);
             if (steps.some(Number.isNaN)) return 'Quick-add buttons must be numbers';
+            const period = g('period').value, daily = period === 'daily';
             const payload = {
-                name, unit: g('unit').value.trim(), kind: g('kind').value, direction: g('direction').value,
+                period, name, unit: g('unit').value.trim(), kind: g('kind').value, direction: g('direction').value,
                 target: g('target').value === '' ? null : Number(g('target').value),
-                target_light: g('target_light').value === '' ? null : Number(g('target_light').value),
+                target_light: !daily || g('target_light').value === '' ? null : Number(g('target_light').value),
                 quick_steps: steps, remind_at: g('remind_at').value || null,
                 fields: this._readQuestions(ov), is_private: g('is_private').value === 'true',
             };
@@ -205,7 +277,8 @@ const Trackers = {
                           : await apiClient.post('board/api/metrics/', payload);
             if (res.status !== 'success') return res.error || 'Could not save the tracker';
             const metricId = res.data.id;
-            const chosen = Number(g('habit').value) || null;
+            // A habit is ticked by the day, so longer trackers aren't linked to one
+            const chosen = daily ? Number(g('habit').value) || null : null;
             if (chosen !== (Number(linked) || null)) {
                 if (linked) await apiClient.patch(`board/api/habits/${linked}/`, { metric: null });
                 if (chosen) await apiClient.patch(`board/api/habits/${chosen}/`, { metric: metricId });
@@ -216,6 +289,16 @@ const Trackers = {
         } });
         const dlg = Resilient.dialog(m ? `Edit ${m.name}` : 'New tracker', body, buttons, 'fa-chart-line', { revealAll: !!m });
         this._bindQuestions(dlg);
+        const periodPick = dlg.querySelector('[data-f="period"]');
+        const showFor = () => {
+            const daily = periodPick.value === 'daily';
+            dlg.querySelectorAll('[data-daily]').forEach(el => el.classList.toggle('d-none', !daily));
+            dlg.querySelectorAll('[data-longer]').forEach(el => el.classList.toggle('d-none', daily));
+            const light = dlg.querySelector('[data-f="target_light"]').closest('.convo-line');
+            if (light) light.classList.toggle('d-none', !daily);
+        };
+        periodPick.addEventListener('change', showFor);
+        showFor();
     },
 
     // ── Habit checklist ──────────────────────────────────────

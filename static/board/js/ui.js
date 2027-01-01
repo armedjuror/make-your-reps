@@ -234,7 +234,7 @@ const UI = {
         const list = Resilient.metrics.filter(m => m.system_key !== 'slip');
         if (!list.length) return Trackers.editor(null);
         this.sheet('Log a tracker', `<div class="opts">${list.map(m => `<button type="button" class="opt" data-rs="metric-open" data-metric="${m.id}" data-ui="close-sheet"><b>${this.esc(m.name)}</b>
-            <small>${this.n(m.today)}${m.today_target != null ? ` of ${m.direction === 'at_most' ? 'max ' : ''}${this.n(m.today_target)}` : ''} ${this.esc(m.unit || '')}</small></button>`).join('')}</div>`);
+            <small>${this.esc(Trackers.figure(m))}${Trackers.isDaily(m) ? '' : ` ${Trackers.PERIODS[m.period].now}`}</small></button>`).join('')}</div>`);
     },
 
     // ── Top row stats ────────────────────────────────────────

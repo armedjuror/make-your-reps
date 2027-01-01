@@ -624,15 +624,27 @@ class MetricKind(models.TextChoices):
     SINGLE = 'single'
 
 
+class MetricPeriod(models.TextChoices):
+    DAILY = 'daily'
+    WEEKLY = 'weekly'
+    BIWEEKLY = 'biweekly'
+    MONTHLY = 'monthly'
+    QUARTERLY = 'quarterly'
+    YEARLY = 'yearly'
+    EVER = 'ever'
+
+
 class Metric(BoardScoped):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='metrics')   # creator
     name = models.CharField(max_length=64)          # Walk, Coffee, Water, Sleep
     unit = models.CharField(max_length=16, blank=True)
     kind = models.CharField(max_length=8, choices=MetricKind.choices, default=MetricKind.ADDITIVE)
     direction = models.CharField(max_length=8, default='at_least')  # at_least / at_most
-    target = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
-    target_light = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
-    quick_steps = ArrayField(models.DecimalField(max_digits=8, decimal_places=2), default=list)
+    # How long the target runs. Only daily trackers count towards the day's score.
+    period = models.CharField(max_length=10, choices=MetricPeriod.choices, default=MetricPeriod.DAILY)
+    target = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    target_light = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    quick_steps = ArrayField(models.DecimalField(max_digits=14, decimal_places=2), default=list)
     fields = models.JSONField(default=list)  # [{key, label, type: choice|scale|text, options?, allow_other?, max?}]
     is_private = models.BooleanField(default=False)
     is_system = models.BooleanField(default=False)  # built-in, cannot be deleted
@@ -656,7 +668,7 @@ class MetricEntry(models.Model):
     metric = models.ForeignKey(Metric, on_delete=models.CASCADE, related_name='entries')
     date = models.DateField()        # follows day_start
     at = models.DateTimeField()      # auto now, editable for back-logging
-    value = models.DecimalField(max_digits=8, decimal_places=2)
+    value = models.DecimalField(max_digits=14, decimal_places=2)
     data = models.JSONField(default=dict)  # {trigger: 'after meal', urge: 4}; single: {previous: 6.5}
     source = models.CharField(max_length=8, default='manual')   # manual / workout / strava / mcp / linked
     late = models.BooleanField(default=False)

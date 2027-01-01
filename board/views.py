@@ -2166,7 +2166,8 @@ def _productivity_scores(user_id, dates, now=None, include_private=False):
     #   at least + target: earned once the target is reached
     #   no target:        earned by logging; part of the day when it has a reminder (or is logged)
     # Slips never count.
-    trackers_qs = visible_items(user_id, Metric, squads=False).exclude(system_key='slip')
+    # Weekly and longer trackers have no daily due, so they stay out of the day's score
+    trackers_qs = visible_items(user_id, Metric, squads=False).filter(period='daily').exclude(system_key='slip')
     if not include_private:
         trackers_qs = trackers_qs.filter(is_private=False)
     trackers = [(m, timezone.localtime(m.created_at).date(), reminder_time(m, detail) is not None)

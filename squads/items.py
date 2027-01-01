@@ -255,6 +255,7 @@ def materialize_tracker(squad_metric, user_id):
     return Metric.objects.create(
         user_id=user_id, board=Board.personal_for(user_id), name=squad_metric.name, unit=squad_metric.unit,
         kind=squad_metric.kind, direction=squad_metric.direction, target=squad_metric.target,
+        period=squad_metric.period,
         quick_steps=list(squad_metric.quick_steps or []), linked_squad_tracker=squad_metric,
     )
 

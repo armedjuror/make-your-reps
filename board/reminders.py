@@ -51,13 +51,18 @@ def tracker_and_system_items(user_id, d, hidden_metrics=()):
     reminded = list(visible_items(user_id, Metric, squads=False).exclude(id__in=hidden_metrics)
                     .filter(Q(remind_at__isnull=False) | Q(system_key='sleep')))
     entries = {}
-    for e in mx.MetricEntry.objects.filter(metric__in=[m.id for m in reminded], date=d):
+    daily = [m.id for m in reminded if mx.is_daily(m)]
+    others = [m.id for m in reminded if not mx.is_daily(m)]
+    for e in mx.MetricEntry.objects.filter(Q(metric__in=daily, date=d)
+                                           | Q(metric__in=others, date__gte=d - timedelta(days=366), date__lte=d)):
         entries.setdefault(e.metric_id, []).append(e)
     for m in reminded:
         at = mx.reminder_time(m, detail)
         if at is None:
             continue
-        logged = mx.value_of(m, entries.get(m.id, [])) > 0
+        logged = mx.reminder_due(m, d, entries.get(m.id, []))
+        if logged is None:
+            continue
         sleep = m.system_key == 'sleep'
         out.append(_item(f'metric-{m.id}-{d}', timezone.make_aware(datetime.combine(d, at)),
                          TimelineEventType.SLEEP_TRACKER if sleep else TimelineEventType.TEXT,

@@ -7,6 +7,7 @@ from functools import wraps
 
 from django.contrib.auth.models import User
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status as http
 from rest_framework.response import Response
@@ -21,7 +22,7 @@ from board.days import (
 from board.gamification import award_points, deduct_points, update_daily_streak
 from board.models import (
     FITNESS_HABIT_KINDS, MANAGED_HABIT_KINDS, BlockLog, DayMode, DayPlan, Habit, HabitLog, HabitStatus, HabitStep, HabitStepLog,
-    Journal, JournalEntry, Metric, MetricEntry, MetricKind, RoutineEntry, RoutineType, Tier,
+    Journal, JournalEntry, Metric, MetricEntry, MetricKind, MetricPeriod, RoutineEntry, RoutineType, Tier,
 )
 from board.streaks import refresh_streak
 from squads.scoping import visible_items
@@ -442,7 +443,9 @@ def metrics_json(metrics):
     since = timezone.localdate() - timedelta(days=90)   # chips window
     oldest = min([since] + [c[0] for c in ctx.values()])
     entries = {}
-    for e in MetricEntry.objects.filter(metric_id__in=[m.id for m in metrics], date__gte=oldest):
+    longer = [m.id for m in metrics if not mx.is_daily(m)]
+    for e in MetricEntry.objects.filter(Q(metric_id__in=[m.id for m in metrics], date__gte=oldest)
+                                        | Q(metric_id__in=longer)):
         entries.setdefault(e.metric_id, []).append(e)
     out = []
     for metric in metrics:
@@ -459,7 +462,10 @@ def metrics_json(metrics):
             'system_key': metric.system_key,
             'remind_at': (lambda t: t.strftime('%H:%M') if t else None)(mx.reminder_time(metric, detail)),
             'habit_ids': habit_ids.get(metric.id, []),
-            'today': float(mx.value_of(metric, [e for e in mine if e.date == today])),
+            # The figure for the current period (today, for a daily tracker)
+            'today': float(mx.period_value(metric, mine, today)),
+            # A daily tracker's response has no 'period'; the others add theirs and how far they've come
+            **({} if mx.is_daily(metric) else {'period': metric.period, **mx.progress_of(metric, mine, today)}),
             'today_target': float(target) if target is not None else None,
             'chips': mx.chips(metric, entries=[e.data for e in mine if e.date >= since]),
         })
@@ -483,6 +489,12 @@ def apply_metric_payload(metric, data):
         if data['direction'] not in ('at_least', 'at_most'):
             raise ValueError('direction must be at_least or at_most')
         metric.direction = data['direction']
+    if 'period' in data:
+        if data['period'] not in MetricPeriod.values:
+            raise ValueError('invalid period')
+        if data['period'] != MetricPeriod.DAILY and (metric.is_system or metric.domain):
+            raise ValueError('Built-in trackers are daily')
+        metric.period = data['period']
     for key in ('target', 'target_light'):
         if key in data:
             metric_val = data[key]
@@ -621,8 +633,10 @@ class MetricEntriesView(APIView):
         if not metric:
             return fail('Metric not found', http.HTTP_404_NOT_FOUND)
         target = parse_date(request.GET.get('date')) or logical_today(user_id)
-        rows = MetricEntry.objects.filter(metric=metric, date=target).order_by('at', 'id')
-        return ok({'date': target.isoformat(), 'unit': metric.unit, 'kind': metric.kind,
+        # Without a date, a longer tracker lists its whole current period
+        start, end = (target, target) if request.GET.get('date') else mx.period_bounds(metric, target)
+        rows = MetricEntry.objects.filter(metric=metric, date__range=(start, end)).order_by('date', 'at', 'id')
+        return ok({'date': target.isoformat(), 'unit': metric.unit, 'kind': metric.kind, 'period': metric.period,
                    'entries': [{'id': e.id, 'at': timezone.localtime(e.at).isoformat(),
                                 'value': float(e.value), 'source': e.source,
                                 'note': ', '.join(f'{k}: {v}' for k, v in (e.data or {}).items() if k != 'previous')}

@@ -434,7 +434,10 @@ const Resilient = {
     async entriesDialog(id, name) {
         const box = document.createElement('div');
         box.className = 'rs-entries';
-        const el = this.dialog(`${name || 'Tracker'}: today`, '', [{ label: 'Done', primary: true }], 'fa-list');
+        const m = this.metrics.find(x => x.id === id);
+        const longer = m && m.period && m.period !== 'daily';
+        const now = longer ? Trackers.PERIODS[m.period].now : 'today';
+        const el = this.dialog(`${name || 'Tracker'}: ${now}`, '', [{ label: 'Done', primary: true }], 'fa-list');
         el.querySelector('.modal-body').prepend(box);
         let changed = false;
         const load = async () => {
@@ -444,13 +447,13 @@ const Resilient = {
             const total = entries.reduce((n, e) => n + (e.value || 0), 0);
             box.innerHTML = entries.length
                 ? `<ul class="rs-entry-list">${entries.map(e => `<li>
-                        <span class="rs-entry-time">${new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <span class="rs-entry-time">${longer ? new Date(e.at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                         <span class="rs-entry-val">${e.value == null ? '&ndash;' : this.esc(String(+e.value.toFixed(2)))} ${this.esc(unit || '')}</span>
                         ${e.note ? `<span class="rs-entry-note">${this.esc(e.note)}</span>` : ''}
                         <button type="button" class="btn btn-paper btn-sm ms-auto" data-entry-del="${e.id}" aria-label="Delete this entry"><i class="fas fa-trash"></i></button>
                     </li>`).join('')}</ul>
-                    ${entries.length > 1 ? `<p class="rs-muted mb-0">Total ${this.esc(String(+total.toFixed(2)))} ${this.esc(unit || '')}</p>` : ''}`
-                : '<p class="rs-muted mb-0">Nothing logged today.</p>';
+                    ${entries.length > 1 && !(longer && m.kind === 'single') ? `<p class="rs-muted mb-0">Total ${this.esc(String(+total.toFixed(2)))} ${this.esc(unit || '')}</p>` : ''}`
+                : `<p class="rs-muted mb-0">Nothing logged ${now}.</p>`;
         };
         box.addEventListener('click', async (ev) => {
             const b = ev.target.closest('[data-entry-del]');
@@ -481,6 +484,7 @@ const Resilient = {
         const num = '<input id="rs-m-val" type="number" step="any" class="form-input" placeholder="0">';
         const first = m.system_key === 'sleep' ? { html: `Last night I slept ${num} hours`, need: true, msg: 'Roughly how many hours? Halves are fine, like 6.5.' }
             : m.kind === 'counter' ? { html: `One more ${name}.` }
+            : m.kind === 'single' && m.period && m.period !== 'daily' ? { html: `My ${name} is now ${num} ${unit}`, need: true, msg: `What is your ${name} now?` }
             : m.kind === 'single' ? { html: `Today my ${name} was ${num} ${unit}`, need: true, msg: `How much ${name} today?` }
             : { html: `Add ${num} ${unit} to my ${name}`, need: true, msg: `How much ${name} are you adding?` };
         const fields = (m.fields || []).map((f, i) => {
@@ -723,7 +727,7 @@ const Resilient = {
                 ${section('Routine and tracker',
                     line(`On workdays, tick it with ${blocks(wres, 'workday')}.`),
                     line(`On holidays, tick it with ${blocks(ores, 'holiday')}.`),
-                    line(`Also log it in ${P('metric', h.metric ?? '', [['', 'no tracker'], ...metrics.map(m => [m.id, this.esc(m.name)])])}.`))}
+                    line(`Also log it in ${P('metric', h.metric ?? '', [['', 'no tracker'], ...metrics.filter(m => !m.period || m.period === 'daily' || m.id === h.metric).map(m => [m.id, this.esc(m.name)])])}.`))}
                 ${section('Hard days',
                     line(`On Light days it is ${P('on_light', h.on_light || 'required', [['required', 'still required'], ['excused', 'excused']])}.`),
                     line(`On Disrupted days it is ${P('on_disrupted', h.on_disrupted || 'excused', [['excused', 'excused'], ['required', 'still required']])}.`))}

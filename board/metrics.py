@@ -12,7 +12,7 @@ from django.utils import timezone
 from board.days import get_detail, logical_today
 from board.models import (
     DailyData, DayMode, DayPlan, Habit, HabitLog, HabitStatus, Journal, JournalEntry,
-    Metric, MetricEntry, MetricKind,
+    Metric, MetricEntry, MetricKind, MetricPeriod,
 )
 from squads.scoping import visible_items
 
@@ -32,7 +32,7 @@ def logical_date_of(user_id, moment):
 
 def effective_target(metric, user_id, target_date):
     """target_light applies on Light and Disrupted days when set."""
-    if metric.target_light is not None:
+    if metric.target_light is not None and is_daily(metric):
         plan = DayPlan.objects.filter(user_id=user_id, date=target_date).first()
         if plan and plan.mode in (DayMode.LIGHT, DayMode.DISRUPTED):
             return metric.target_light
@@ -67,17 +67,90 @@ def light_dates(user_id, start, end):
 
 def target_on(metric, is_light):
     """``effective_target`` when the day's mode is already known."""
-    if metric.target_light is not None and is_light:
+    if metric.target_light is not None and is_light and is_daily(metric):
         return metric.target_light
     return metric.target
 
 
 def breached(metric, user_id, target_date):
     """An 'at most' metric over its target for the day."""
-    if metric.direction != 'at_most':
+    if metric.direction != 'at_most' or not is_daily(metric):
         return False
     target = effective_target(metric, user_id, target_date)
     return target is not None and day_value(metric, target_date) > target
+
+
+# ── Periods ────────────────────────────────────────────────
+
+def is_daily(metric):
+    return metric.period == MetricPeriod.DAILY
+
+
+def period_bounds(metric, day):
+    """First and last date of the period ``day`` falls in. Weeks start on Monday."""
+    p = metric.period
+    if p == MetricPeriod.EVER:
+        return date.min, date.max
+    if p in (MetricPeriod.WEEKLY, MetricPeriod.BIWEEKLY):
+        start = day - timedelta(days=day.weekday())
+        if p == MetricPeriod.WEEKLY:
+            return start, start + timedelta(days=6)
+        # Fortnights are counted from the week the tracker was made
+        made = timezone.localtime(metric.created_at).date()
+        anchor = made - timedelta(days=made.weekday())
+        start -= timedelta(days=(start - anchor).days % 14)
+        return start, start + timedelta(days=13)
+    if p in (MetricPeriod.MONTHLY, MetricPeriod.QUARTERLY, MetricPeriod.YEARLY):
+        months = {MetricPeriod.MONTHLY: 1, MetricPeriod.QUARTERLY: 3, MetricPeriod.YEARLY: 12}[p]
+        first = day.month - (day.month - 1) % months
+        after = first + months
+        start = date(day.year, first, 1)
+        next_start = date(day.year + (after > 12), (after - 1) % 12 + 1, 1)
+        return start, next_start - timedelta(days=1)
+    return day, day
+
+
+def carries(metric):
+    """A non-daily 'one value' tracker is a balance: it stands until you change it."""
+    return metric.kind == MetricKind.SINGLE and not is_daily(metric)
+
+
+def _latest(entries):
+    return max(entries, key=lambda e: (e.date, e.at, e.id))
+
+
+def period_value(metric, entries, day):
+    """The figure for the period holding ``day``, from the tracker's entries."""
+    start, end = period_bounds(metric, day)
+    if carries(metric):
+        seen = [e for e in entries if e.date <= end]
+        return _latest(seen).value if seen else Decimal(0)
+    return value_of(metric, [e for e in entries if start <= e.date <= end])
+
+
+def progress_of(metric, entries, day):
+    """
+    What a non-daily card needs besides the current figure. ``start_value`` is a
+    balance's first reading; ``previous`` is what to compare with: the last
+    period, or for an 'ever' balance the reading before the latest.
+    """
+    start, end = period_bounds(metric, day)
+    current = [e for e in entries if start <= e.date <= end]
+    seen = sorted((e for e in entries if e.date <= end), key=lambda e: (e.date, e.at, e.id))
+    first = previous = None
+    if carries(metric) and seen:
+        first = seen[0].value
+    if metric.period == MetricPeriod.EVER:
+        if carries(metric) and len(seen) > 1:
+            previous = seen[-2].value
+    else:
+        before = [e for e in entries if e.date < start]
+        if before:
+            last_start, last_end = period_bounds(metric, start - timedelta(days=1))
+            previous = (_latest(before).value if carries(metric)
+                        else value_of(metric, [e for e in before if last_start <= e.date <= last_end]))
+    return {'has_value': bool(seen if carries(metric) else current), 'entries_in_period': len(current),
+            'start_value': _f(first), 'previous': _f(previous)}
 
 
 # ── Field validation ───────────────────────────────────────
@@ -201,7 +274,8 @@ def log_entry(metric, *, value=None, data=None, note='', at=None, source='manual
 
 def undo_last(metric, target_date):
     """Undo removes the last entry (counter, additive) or clears the value (single)."""
-    entry = MetricEntry.objects.filter(metric=metric, date=target_date).order_by('-at', '-id').first()
+    start, end = period_bounds(metric, target_date)
+    entry = MetricEntry.objects.filter(metric=metric, date__range=(start, end)).order_by('-date', '-at', '-id').first()
     if not entry:
         return False
     delete_entry(entry)
@@ -231,7 +305,8 @@ def sync_metric_habits(metric, target_date):
     the target (and unmarked if an undo drops it below). 'At most' habits are
     settled at day close.
     """
-    if metric.direction != 'at_least':
+    # A habit is a daily thing, so only a daily target can tick it off
+    if metric.direction != 'at_least' or not is_daily(metric):
         return
     target = effective_target(metric, metric.user_id, target_date)
     if target is None:
@@ -260,13 +335,18 @@ def insights(metric, days=30):
     user_id = metric.user_id
     today = logical_today(user_id)
     since = today - timedelta(days=days - 1)
+    series = None
+    if not is_daily(metric):
+        every = list(MetricEntry.objects.filter(metric=metric))
+        series = period_series(metric, every, today, days)
+        since = date.fromisoformat(series[0]['date']) if series else today
     entries = list(MetricEntry.objects.filter(metric=metric, date__gte=since))
     by_day = {}
     for e in entries:
         by_day.setdefault(e.date, []).append(e)
     light = light_dates(user_id, since, today) if metric.target_light is not None else set()
     daily = []
-    for i in range(days):
+    for i in range(days if series is None else 0):
         d = since + timedelta(days=i)
         daily.append({'date': d.isoformat(), 'value': float(value_of(metric, by_day.get(d, []))),
                       'target': _f(target_on(metric, d in light))})
@@ -280,7 +360,49 @@ def insights(metric, days=30):
         local = timezone.localtime(e.at)
         hours[local.hour] += 1
         weekdays[e.date.weekday()] += 1
-    return {'daily': daily, 'triggers': triggers, 'time_of_day': hours, 'weekday': weekdays}
+    # For other periods 'daily' holds one point per period (per month for 'ever')
+    return {'daily': daily if series is None else series,
+            **({} if series is None else {'period': metric.period}), 'triggers': triggers, 'time_of_day': hours, 'weekday': weekdays}
+
+
+def period_series(metric, entries, today, limit):
+    """
+    The last ``limit`` periods, oldest first, from the one with the first entry.
+    'Ever' has one period, so it shows the running figure at each month's end.
+    """
+    if not entries:
+        return []
+    ever = metric.period == MetricPeriod.EVER
+    step = Metric(period=MetricPeriod.MONTHLY) if ever else metric
+    first = min(e.date for e in entries)
+    out, day = [], today
+    while len(out) < limit:
+        start, end = period_bounds(step, day)
+        if end < first:
+            break
+        if ever:
+            upto = [e for e in entries if e.date <= end]
+            value = _latest(upto).value if carries(metric) else value_of(metric, upto)
+        else:
+            value = period_value(metric, entries, day)
+        out.append({'date': start.isoformat(), 'value': float(value), 'target': _f(metric.target)})
+        day = start - timedelta(days=1)
+    return out[::-1]
+
+
+def reminder_due(metric, day, entries):
+    """
+    Daily trackers remind every day. The others remind only on the last day of
+    their period ('ever': on Sundays), and not if something was logged in it.
+    Returns None when there is no reminder that day, else whether it's logged.
+    """
+    if is_daily(metric):
+        return value_of(metric, [e for e in entries if e.date == day]) > 0
+    span = Metric(period=MetricPeriod.WEEKLY) if metric.period == MetricPeriod.EVER else metric
+    start, end = period_bounds(span, day)
+    if day != end:
+        return None
+    return any(start <= e.date <= end for e in entries)
 
 
 def _f(v):

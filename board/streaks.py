@@ -136,7 +136,8 @@ def _settle_metric_habits(user_id, target_date):
     """At day close, 'at most' habits are done if the day's total stayed within target."""
     from board.metrics import day_value, effective_target
     for habit in visible_items(user_id, Habit, squads=False).filter(status=HabitStatus.ACTIVE.value,
-                                      metric__isnull=False, metric__direction='at_most'):
+                                      metric__isnull=False, metric__direction='at_most',
+                                      metric__period='daily'):
         m = habit.metric
         target = effective_target(m, user_id, target_date)
         if target is None:
