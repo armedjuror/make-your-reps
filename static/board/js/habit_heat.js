@@ -7,10 +7,12 @@
  * Companion, so their tile has no log button and shades squares by quantity instead.
  */
 const HabitHeat = {
-    ranges: { week: 'Last 7 days', month: 'Month', year: 'Last 12 months' },
+    ranges: { week: 'Week', month: 'Month', year: 'Last 12 months' },
     state: {},          // habit id → {done:Set, late:Set, notes:{}}
     quantities: null,   // prep habit: date → total reps (from Prep)
     names: {},          // habit id → name
+    weekBack: 0,        // how many weeks / years before the current one the grid shows
+    yearBack: 0,
 
     get range() {
         try { return localStorage.getItem('habit-range') || 'month'; } catch (e) { return 'month'; }
@@ -29,8 +31,15 @@ const HabitHeat = {
     /** [start, end] of the dates the grid shows. */
     span() {
         const today = new Date(); today.setHours(12, 0, 0, 0);
-        if (this.range === 'week') return [this.addDays(today, -6), today];
-        if (this.range === 'year') return [this.monday(this.addDays(today, -52 * 7)), this.addDays(this.monday(today), 6)];
+        if (this.range === 'week') {
+            const mon = this.addDays(this.monday(today), -7 * this.weekBack);
+            return [mon, this.addDays(mon, 6)];
+        }
+        if (this.range === 'year') {
+            if (!this.yearBack) return [this.monday(this.addDays(today, -52 * 7)), this.addDays(this.monday(today), 6)];
+            const y = today.getFullYear() - this.yearBack;
+            return [this.monday(new Date(y, 0, 1, 12)), new Date(y, 11, 31, 12)];
+        }
         const [y, m] = typeof HabitMonth !== 'undefined' ? HabitMonth.current() : [today.getFullYear(), today.getMonth()];
         return [new Date(y, m, 1, 12), new Date(y, m + 1, 0, 12)];
     },
@@ -85,14 +94,23 @@ const HabitHeat = {
                 b.className = 'btn btn-paper btn-sm';
                 b.dataset.range = k;
                 b.textContent = label;
-                b.addEventListener('click', () => { this.range = k; this.syncHeader(); this.loadAll(); });
+                b.addEventListener('click', () => { this.range = k; this.weekBack = this.yearBack = 0; this.syncHeader(); this.loadAll(); });
                 box.appendChild(b);
             }
-            const title = document.createElement('span');
-            title.className = 'habit-range-title ms-2';
-            title.hidden = true;
-            bar.appendChild(box);
-            bar.appendChild(title);
+            // week and year have their own ‹ › ; the month uses the month picker beside it
+            const nav = document.createElement('div');
+            nav.className = 'hh-nav';
+            nav.innerHTML = `<button type="button" class="btn-i bare" data-step="1" aria-label="Earlier">${UI.icon('left')}</button><b class="habit-range-title" aria-live="polite"></b><button type="button" class="btn-i bare" data-step="-1" aria-label="Later">${UI.icon('right')}</button>`;
+            nav.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-step]');
+                if (!b) return;
+                const k = this.range === 'week' ? 'weekBack' : 'yearBack';
+                this[k] = Math.max(0, this[k] + Number(b.dataset.step));
+                this.syncHeader();
+                this.loadAll();
+            });
+            bar.prepend(box);
+            bar.appendChild(nav);
         }
         this.syncHeader();
     },
@@ -105,9 +123,15 @@ const HabitHeat = {
             b.classList.toggle('active', on);
             b.setAttribute('aria-pressed', on);
         });
-        const title = bar.querySelector('.habit-range-title');
-        title.hidden = this.range === 'month';
-        title.textContent = this.ranges[this.range];
+        const nav = bar.querySelector('.hh-nav');
+        nav.hidden = this.range === 'month';
+        if (nav.hidden) return;
+        const back = this.range === 'week' ? this.weekBack : this.yearBack;
+        const [from, to] = this.span();
+        const short = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        nav.querySelector('b').textContent = this.range === 'week' ? `${short(from)} – ${short(to)}`
+            : back ? String(to.getFullYear()) : this.ranges.year;
+        nav.querySelector('[data-step="-1"]').disabled = !back;
     },
 
     // ── Grid ─────────────────────────────────────────────
@@ -122,7 +146,7 @@ const HabitHeat = {
             // Keep the days outside this range: the habit table marks those
             const old = this.state[id] || { done: new Set(), late: new Set(), notes: {} };
             const outside = (set) => [...set].filter(d => d < this.iso(start) || d > this.iso(end));
-            this.state[id] = { done: new Set([...outside(old.done), ...v.done]), late: new Set([...outside(old.late), ...v.late]), notes: { ...old.notes, ...(v.notes || {}) } };
+            this.state[id] = { done: new Set([...outside(old.done), ...v.done]), late: new Set([...outside(old.late), ...v.late]), part: new Set([...outside(old.part || new Set()), ...(v.partial || [])]), notes: { ...old.notes, ...(v.notes || {}) } };
         }
         if (boxes.some((b) => b.dataset.kind === 'prep') && this.quantities === null) {
             const q = await apiClient.get('board/api/prep/heatmap/', { silent: true });
@@ -155,6 +179,7 @@ const HabitHeat = {
             if (out) { c.style.visibility = 'hidden'; grid.appendChild(c); continue; }
             const done = st.done.has(key);
             if (done) c.classList.add('done');
+            else if (st.part && st.part.has(key)) c.classList.add('part');
             if (done && st.late.has(key)) c.classList.add('late');
             if (key === today) c.classList.add('today');
             if (key > today) c.classList.add('future');
@@ -167,7 +192,7 @@ const HabitHeat = {
             else if (range === 'month') c.textContent = d.getDate();
             const note = st.notes[key] ? ` — ${st.notes[key]}` : '';
             const qty = prep && this.quantities && this.quantities[key] ? `, ${this.quantities[key]} reps` : '';
-            c.title = `${d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${done ? ' · done' : ''}${qty}${note}`;
+            c.title = `${d.toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${done ? ' · done' : c.classList.contains('part') ? ' · partly done' : ''}${qty}${note}`;
             if (!prep && !c.classList.contains('future') && !c.classList.contains('pre')) {
                 c.addEventListener('click', () => this.openLog(id, key));
             }

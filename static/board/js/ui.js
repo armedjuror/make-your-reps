@@ -56,9 +56,9 @@ const UI = {
         if (!rail) return;
         const link = ([pane, label, icon]) => `<a class="nav" href="${pane === 'home' ? '#home' : '#' + pane}" data-go="${pane}" title="${label}"${pane === 'squads' ? ' data-squads-entry' : ''}>
             ${this.icon(icon)}<span class="lb">${label}</span><span class="ct" data-count="${pane}"></span></a>`;
-        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">${this.logo()}<span class="rail-name">Make Your <b>Reps</b></span></a>
-                <button type="button" class="rail-toggle" data-ui="rail"></button></div>
-            ${this.NAV.map(g => `<div class="rail-group">${g.map(link).join('')}</div>`).join('')}`;
+        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">${this.logo()}<span class="rail-name">Make Your <b>Reps</b></span></a></div>
+            ${this.NAV.map(g => `<div class="rail-group">${g.map(link).join('')}</div>`).join('')}
+            <button type="button" class="rail-toggle" data-ui="rail"></button>`;
         this.syncRail();
     },
 

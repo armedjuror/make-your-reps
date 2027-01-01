@@ -20,7 +20,7 @@ from board.models import (
     RoutineEntry, ReadingListItem, TimelineEvent, TimelineEventType, SearchEngine,
     AccountabilityPartner, AccountabilityPartnerStatus,
     Friend, FriendRequest, FriendRequestStatus,
-    Achievement, UserAchievement, Feedback, Metric,
+    Achievement, UserAchievement, Feedback, Metric, HabitStepLog,
 )
 from board.serializers import (
     TaskSerializer, TaskGroupSerializer, DailyDataSerializer, UserDetailSerializer, HabitSerializer,
@@ -834,6 +834,12 @@ class HabitViewSet(AuthenticatedModelViewSet):
                 h['late'].append(d)
             if log['note']:
                 h['notes'][d] = log['note']
+        # days with some sub-tasks ticked but the habit not done yet
+        for habit_id, day in HabitStepLog.objects.filter(step__habit__in=habits, date__gte=start, date__lte=end, done=True) \
+                .values_list('step__habit_id', 'date').distinct():
+            h = out.setdefault(habit_id, {'done': [], 'late': [], 'notes': {}})
+            if day.isoformat() not in h['done']:
+                h.setdefault('partial', []).append(day.isoformat())
         return Response({'status': 'success', 'data': out})
 
     @action(detail=False, methods=['get'])
