@@ -223,19 +223,14 @@ function showHabitSettings(habitId, habit, whenWhere, identity, notifyAt = null)
         identity: identity,
         notifyAt: notifyAt ? String(notifyAt).slice(0, 5) : ''
     };
-    showReminder(currentHabitData.notifyAt);
-
-    document.getElementById('currentHabit').textContent = habit;
-    document.getElementById('currentHabit').textContent = habit;
-    document.getElementById('currentWhenWhere').textContent = whenWhere;
-    document.getElementById('currentIdentity').textContent = identity;
+    document.getElementById('editHabit').value = habit || '';
+    document.getElementById('editWhenWhere').value = whenWhere || '';
+    document.getElementById('editIdentity').value = identity || '';
 
     // Update partner display
     updatePartnerDisplay();
 
     // Reset form state
-    document.getElementById('editHabitForm').style.display = 'none';
-    document.getElementById('editActions').style.display = 'none';
     document.getElementById('partnerSection').style.display = 'none';
     document.getElementById('partnerActions').style.display = 'none';
     document.getElementById('habit_settings_message').innerHTML = '';
@@ -245,94 +240,22 @@ function showHabitSettings(habitId, habit, whenWhere, identity, notifyAt = null)
     modal.show();
 }
 
-// Show the reminder time (24h "HH:MM") in the settings modal
-function showReminder(hhmm) {
-    const el = document.getElementById('reminderDisplay');
-    if (!el) return;
-    if (!hhmm) { el.textContent = 'None'; return; }
-    const [h, m] = hhmm.split(':').map(Number);
-    const clock = document.body.getAttribute('data-clock') || '12h';
-    el.textContent = clock === '24h'
-        ? hhmm
-        : `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
-// Toggle edit form
-function toggleEditForm() {
-    const editForm = document.getElementById('editHabitForm');
-    const editActions = document.getElementById('editActions');
-
-    if (editForm.style.display === 'none') {
-        // Show edit form and populate with current values
-        document.getElementById('editHabit').value = currentHabitData.habit;
-        document.getElementById('editWhenWhere').value = currentHabitData.whenWhere;
-        document.getElementById('editIdentity').value = currentHabitData.identity;
-
-        editForm.style.display = 'block';
-        editActions.style.display = 'block';
-
-        // Auto-resize inputs
-        if (typeof resizeInputs === 'function') resizeInputs();
-
-        document.getElementById('habit_settings_message').innerHTML =
-            '<div class="alert alert-info"><i class="fas fa-edit me-2"></i>Edit your habit details below.</div>';
-    } else {
-        cancelEdit();
-    }
-}
-
 // Save habit changes
 function saveHabitChanges() {
     const habit = document.getElementById('editHabit').value.trim();
-    const whenWhere = document.getElementById('editWhenWhere').value.trim();
+    const detail = document.getElementById('editWhenWhere').value.trim();
     const identity = document.getElementById('editIdentity').value.trim();
-
-    if (habit && whenWhere && identity) {
-        // Update current data
-        currentHabitData.habit = habit;
-        currentHabitData.whenWhere = whenWhere;
-        currentHabitData.identity = identity;
-
-        // Update display
-        document.getElementById('currentHabit').textContent = habit;
-        document.getElementById('currentWhenWhere').textContent = whenWhere;
-        document.getElementById('currentIdentity').textContent = identity;
-
-        // Hide edit form
-        cancelEdit();
-
-        // Show success message
+    if (!habit || !detail || !identity) {
         document.getElementById('habit_settings_message').innerHTML =
-            '<div class="alert alert-success"><i class="fas fa-check me-2"></i>Habit updated successfully!</div>';
-
-        // Here you would typically make an API call to save the changes
-        apiClient.put('board/api/habits/' + currentHabitData.id + "/",
-            {
-                'habit': habit,
-                'detail': whenWhere,
-                'identity': identity,
-            }
-        ).then((response) => {
-                currentHabitData = {};
-            if (response.status === 'success') {
-                loadHabits()
-            } else {
-                showError(response.error);
-                currentHabitData = {};
-            }
-        });
-
-    } else {
-        document.getElementById('habit_settings_message').innerHTML =
-            '<div class="alert alert-danger"><i class="fas fa-exclamation-triangle me-2"></i>Please fill in all fields.</div>';
+            '<div class="alert alert-danger">Please fill in all three fields.</div>';
+        return;
     }
-}
-
-// Cancel edit
-function cancelEdit() {
-    document.getElementById('editHabitForm').style.display = 'none';
-    document.getElementById('editActions').style.display = 'none';
-    document.getElementById('habit_settings_message').innerHTML = '';
+    apiClient.put(`board/api/habits/${currentHabitData.id}/`, { habit, detail, identity }).then((response) => {
+        if (response.status !== 'success') return showError(response.error);
+        Object.assign(currentHabitData, { habit, whenWhere: detail, identity });
+        bootstrap.Modal.getInstance(document.getElementById('habitSettingsModal'))?.hide();
+        loadHabits();
+    });
 }
 
 

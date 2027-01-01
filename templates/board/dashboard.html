@@ -42,6 +42,7 @@
     <link rel="stylesheet" href="{% static 'board/css/fitness.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/focus-player.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/ui.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'board/css/forms.css' %}?v={{ ASSET_VERSION }}">
     <!-- three.js for the exercise viewer: pinned, loaded only when a player or exercise screen asks -->
     <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
     <!-- PWA -->
@@ -519,135 +520,43 @@
     </div>
 
     <!-- Habit Settings Modal -->
-    <div class="modal fade" id="habitSettingsModal" tabindex="-1" aria-labelledby="habitSettingsModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal fade hf-modal" id="habitSettingsModal" tabindex="-1" aria-labelledby="habitSettingsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="habitSettingsModalLabel">
-                    <div class="modal-icon info">
-                        <i class="fas fa-cog"></i>
-                    </div>
-                    Habit Settings
-                </h5>
+                <h5 class="modal-title" id="habitSettingsModalLabel">Edit habit</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div id="habit_settings_message" class="mb-3"></div>
-
-                <!-- Current Habit Display -->
-                <div class="current-habit-display mb-4">
-                    <h6>Current Habit:</h6>
-                    <div class="habit-statement" id="currentHabitStatement">
-                        I will <span id="currentHabit">read a page</span> <span id="currentWhenWhere">when I wake up</span> so that I can become <span id="currentIdentity">a wise person</span>.
-                    </div>
-
-                    <!-- Accountability Partner Display -->
-                    <div class="accountability-partner-info mt-3" id="accountabilityInfo">
-                        <div class="d-flex align-items-center">
-                            <i class="fas fa-user-friends me-2"></i>
-                            <span>Accountability Partner: </span>
-                            <span id="partnerDisplay" class="ms-2 text-brown">None assigned</span>
-                                <button type="button" class="tl-link ms-2" id="habit-partner-edit">edit</button>
-                        </div>
-                        <div class="d-flex align-items-center mt-2">
-                            <i class="fas fa-bell me-2"></i>
-                            <span>Reminder: </span>
-                            <span id="reminderDisplay" class="ms-2 text-brown">None</span>
-                        </div>
-                    </div>
+                <div id="habit_settings_message"></div>
+                <div id="editHabitForm" class="hf-line hf-main">
+                    I will <input type="text" class="form-input" id="editHabit" placeholder="read a page" aria-label="Habit">,
+                    <input type="text" class="form-input" id="editWhenWhere" placeholder="after breakfast" aria-label="When or where">,
+                    so that I can become <input type="text" class="form-input" id="editIdentity" placeholder="a wise person" aria-label="Who I become">.
                 </div>
-
-                <!-- Accountability Partner Section (Initially Hidden) -->
-                <div id="partnerSection" style="display: none;" class="mt-4">
-                    <div class="partner-management">
-                        <h6 class="mb-3">
-                            <i class="fas fa-user-friends me-2"></i>
-                            Accountability Partners
-                        </h6>
-                        <div id="partnersList" class="mb-3">
-                            <!-- Loaded dynamically -->
-                        </div>
-                        <div class="assign-partner">
-                            <label class="form-label">Add Partner:</label>
-                            <div class="input-group">
-                                <input type="email" class="form-control" id="partnerEmail" placeholder="Enter partner's email address">
-                                <button class="btn btn-paper btn-primary" id="assign-partner-btn">
-                                    <i class="fas fa-plus"></i> Add
-                                </button>
-                            </div>
-                            <small class="form-text text-brown mt-1">
-                                Friends are added immediately. Others receive an invitation.
-                            </small>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Partner Section Actions -->
-                <div id="partnerActions" class="text-end mt-3" style="display: none;">
-                    <button type="button" class="btn btn-paper" id="partner-close-btn">Close</button>
-                </div>
-
-                <div id="editHabitForm" style="display: none;">
-                    <h6 class="mb-3">Edit your habit:</h6>
-                    <div class="paragraph-form">
-                        I will
-                        <input type="text"
-                               class="form-input habit-input"
-                               name="habit"
-                               id="editHabit"
-                               placeholder="read a page"
-                               required>
-                        <input type="text"
-                               class="form-input when-where-input"
-                               name="whenWhere"
-                               id="editWhenWhere"
-                               placeholder="when I wake up"
-                               required>
-                        so that I can become
-                        <input type="text"
-                               class="form-input identity-input"
-                               name="identity"
-                               id="editIdentity"
-                               placeholder="a wise person"
-                               required>
-                    </div>
-                </div>
-
-                <!-- Steps, reminder, hard days and privacy (resilient.js) -->
                 <div id="rs-habit-sections"></div>
-
-                <!-- Action Buttons -->
-                <div class="habit-actions mt-4">
-                    <div class="row">
-                        <div class="col-lg-4 col-md-6 mb-3">
-                            <button type="button" class="btn habit-action-btn" id="habit-toggle-edit-btn">
-                                <i class="fas fa-edit"></i>
-                                <span class="btn-text">Adjust Habit</span>
-                                <small class="btn-subtitle">Modify your habit details</small>
-                            </button>
-                        </div>
-                        <div class="col-lg-4 col-md-6 mb-3">
-                            <button type="button" class="btn habit-action-btn" id="habit-hallmark-btn">
-                                <i class="fas fa-star"></i>
-                                <span class="btn-text">Hallmark Habit</span>
-                                <small class="btn-subtitle">Mark as successfully formed</small>
-                            </button>
-                        </div>
-                        <div class="col-lg-4 col-md-6 mb-3">
-                            <button type="button" class="btn habit-action-btn" id="habit-delete-btn">
-                                <i class="fas fa-trash"></i>
-                                <span class="btn-text">Delete Habit</span>
-                                <small class="btn-subtitle">Remove this habit</small>
-                            </button>
+                <section class="hf-sec">
+                    <h6>Accountability</h6>
+                    <div class="hf-line">My partner is <b id="partnerDisplay">None assigned</b>. <button type="button" class="hf-link" id="habit-partner-edit">Change</button></div>
+                    <div id="partnerSection" style="display: none;">
+                        <div class="partner-management">
+                            <div id="partnersList"></div>
+                            <div class="assign-partner">
+                                <label class="form-label" for="partnerEmail">Add by email</label>
+                                <div class="input-group">
+                                    <input type="email" class="form-control" id="partnerEmail" placeholder="friend@example.com">
+                                    <button type="button" class="btn btn-paper btn-primary" id="assign-partner-btn">Add</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
-
-                <!-- Save/Cancel buttons for edit mode -->
-                <div id="editActions" class="text-end mt-3" style="display: none;">
-                    <button type="button" class="btn btn-paper me-2" id="habit-cancel-edit-btn">Cancel</button>
-                    <button type="button" class="btn btn-paper btn-primary" id="habit-save-changes-btn">Save Changes</button>
-                </div>
+                    <div id="partnerActions" style="display: none;"><button type="button" class="hf-link" id="partner-close-btn">Done with partners</button></div>
+                </section>
+            </div>
+            <div class="modal-footer hf-foot">
+                <button type="button" class="hf-link" id="habit-hallmark-btn">Mark as formed</button>
+                <button type="button" class="hf-link danger" id="habit-delete-btn">Delete</button>
+                <button type="button" class="btn btn-paper btn-primary" id="habit-save-changes-btn">Save</button>
             </div>
         </div>
     </div>

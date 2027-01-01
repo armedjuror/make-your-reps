@@ -708,29 +708,29 @@ const Resilient = {
         const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
         const P = (k, v, o) => this.pick(`data-hopt="${k}"`, v, o);
         box.dataset.habit = habit.id;
-        const section = (title, body) => `<div class="rs-habit-section"><h6 class="mb-2">${title}</h6>${body}</div>`;
+        const line = (html) => `<div class="hf-line">${html}</div>`;
+        const section = (title, ...lines) => `<section class="hf-sec"><h6>${title}</h6>${lines.filter(Boolean).join('')}</section>`;
+        const more = box.querySelector('details')?.open;
         box.innerHTML =
-            section('Steps:', this.say(
-                steps.length ? `Count it done when ${P('complete_when', h.complete_when || 'all', [['all', 'all the steps'], ['any', 'any step'], ['final', 'the last step']])} ${h.complete_when === 'any' || h.complete_when === 'final' ? 'is' : 'are'} ticked.` : '',
-                ...steps.map((st, i) => `${i + 1}. ${this.esc(st.name)} <button type="button" class="tl-link ms-1" data-hstep="del" data-id="${st.id}">remove</button>`),
-                `${steps.length ? 'Then' : 'First'} I <input type="text" id="rs-new-step" class="form-input" maxlength="80" placeholder="${steps.length ? 'add another step' : 'add a step'}"> <button type="button" class="btn btn-paper btn-sm" data-hstep="add">Add</button>`,
-            )) +
-            section('Reminder:', this.say(
-                `Remind me at <input type="time" class="form-input" data-hopt="notify_at" value="${this.esc((h.notify_at || '').slice(0, 5))}"> ${this.hint('(empty for none)')}`,
-                `on every <span class="freq-days">${days.map((d, i) => `<button type="button" class="freq-day-btn ${freq.includes(i) ? 'active' : ''}" data-hday="${i}">${d}</button>`).join('')}</span>`,
-                `and log it in ${P('metric', h.metric ?? '', [['', 'no tracker'], ...metrics.map(m => [m.id, this.esc(m.name)])])}.`,
-            ) + `<div class="rs-habit-or">or tie it to your routine</div>` + this.say(
-                `Tick it when I mark ${blocks(wres, 'workday')} done on workdays`,
-                `and ${blocks(ores, 'holiday')} on holidays. ${this.hint('No reminder needed then: the block is your cue.')}`,
-            )) +
-            section('On hard days:', this.say(
-                `On Light days this habit is ${P('on_light', h.on_light || 'required', [['required', 'still required'], ['excused', 'excused']])}`,
-                `and on Disrupted days it&rsquo;s ${P('on_disrupted', h.on_disrupted || 'excused', [['excused', 'excused'], ['required', 'still required']])}.`,
-            )) +
-            section('Privacy:', this.say(
-                `Keep it ${P('is_private', h.is_private ? 'true' : 'false', [['false', 'visible'], ['true', 'private until I unlock']])}`,
-                h.is_private ? `and while locked, remind me with ${P('private_reminder', h.private_reminder ? 'true' : 'false', [['false', 'nothing'], ['true', 'a plain &ldquo;Reminder&rdquo;']])}.` : '',
-            ));
+            section('When',
+                line(`I do it on <span class="freq-days">${days.map((d, i) => `<button type="button" class="freq-day-btn ${freq.includes(i) ? 'active' : ''}" aria-pressed="${freq.includes(i)}" data-hday="${i}">${d}</button>`).join('')}</span>`),
+                line(`Remind me at <input type="time" class="form-input" data-hopt="notify_at" value="${this.esc((h.notify_at || '').slice(0, 5))}" aria-label="Reminder time">`)) +
+            section('Steps',
+                ...steps.map((st, i) => `<div class="hf-step"><span>${i + 1}. ${this.esc(st.name)}</span><button type="button" class="hf-link" data-hstep="del" data-id="${st.id}" aria-label="Remove ${this.esc(st.name)}">&times;</button></div>`),
+                line(`${steps.length ? 'Then' : 'First'} I <input type="text" id="rs-new-step" class="form-input" maxlength="80" placeholder="${steps.length ? 'add another step' : 'add a step'}" aria-label="New step"> <button type="button" class="hf-link" data-hstep="add">Add</button>`),
+                steps.length > 1 ? line(`It counts when ${P('complete_when', h.complete_when || 'all', [['all', 'all the steps are'], ['any', 'any step is'], ['final', 'the last step is']])} ticked.`) : '') +
+            `<details class="hf-more" ${more ? 'open' : ''}><summary>Routine, tracker, hard days and privacy</summary>
+                ${section('Routine and tracker',
+                    line(`On workdays, tick it with ${blocks(wres, 'workday')}.`),
+                    line(`On holidays, tick it with ${blocks(ores, 'holiday')}.`),
+                    line(`Also log it in ${P('metric', h.metric ?? '', [['', 'no tracker'], ...metrics.map(m => [m.id, this.esc(m.name)])])}.`))}
+                ${section('Hard days',
+                    line(`On Light days it is ${P('on_light', h.on_light || 'required', [['required', 'still required'], ['excused', 'excused']])}.`),
+                    line(`On Disrupted days it is ${P('on_disrupted', h.on_disrupted || 'excused', [['excused', 'excused'], ['required', 'still required']])}.`))}
+                ${section('Privacy',
+                    line(`Keep it ${P('is_private', h.is_private ? 'true' : 'false', [['false', 'visible'], ['true', 'private until I unlock']])}.`),
+                    h.is_private ? line(`While locked, remind me with ${P('private_reminder', h.private_reminder ? 'true' : 'false', [['false', 'nothing'], ['true', 'a plain &ldquo;Reminder&rdquo;']])}.`) : '')}
+            </details>`;
         resizeInputs(box);
         const input = box.querySelector('#rs-new-step');
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); box.querySelector('[data-hstep="add"]').click(); } });

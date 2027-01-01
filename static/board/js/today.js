@@ -28,7 +28,9 @@ const Today = {
     isToday() { return Timeline.currentDate === Resilient.logicalToday(); },
 
     // ── Sorting the day ──────────────────────────────────────
-    title(e) {
+    /** Names are shown with a capital, however they were typed. */
+    title(e) { return UI.cap(this.named(e)); },
+    named(e) {
         if (e.event_type === 'habit') return (this.habitFor(e) || {}).habit || String(e.event).replace(/^time to:\s*/i, '').replace(/\s*\([^()]*\)$/, '');
         if (e.event_type === 'journal') return 'Write two lines';
         if (e.event_type === 'sleep_tracker') return 'How did you sleep?';
@@ -172,7 +174,14 @@ const Today = {
         this.render();
     },
 
-    /** The day being raced: { key, name, say, end, points, step, mine }. */
+    /* A line on the chart is [[minute, value so far]]: the productivity score out of 10, or a count of items */
+    counts(points, step = 1) { return points.map((m, i) => [m, (i + 1) * step]); },
+    series(day) { return day.score || this.counts(day.points); },   // an older server sends no score
+    valueAt(line, minute) { return line.reduce((v, [m, x]) => (m <= minute ? x : v), 0); },
+    final(line) { return line.length ? line[line.length - 1][1] : 0; },
+    mineFor(rv) { return rv && rv.key === 'squad' && !rv.scored ? this.counts(rv.mine || this.race.points) : this.series(this.race); },
+
+    /** The day being raced: { key, name, say, end, line, scored, mine }. */
     rivals() {
         const r = this.race;
         if (!r) return [];
@@ -181,14 +190,14 @@ const Today = {
             const back = Math.round((new Date(r.date + 'T12:00') - new Date(r.last.date + 'T12:00')) / 864e5);
             const day = back === 1 ? 'Yesterday' : `Last ${UI.date(r.last.date, { weekday: 'long' })}`;
             const say = back === 1 ? 'yesterday' : day.replace('Last', 'last');
-            out.push({ key: 'last', name: day, say, points: r.last.points, step: 1, end: (n) => `${day} ended on ${n}` });
+            out.push({ key: 'last', name: day, say, line: this.series(r.last), scored: !!r.last.score, end: (n) => `${day} ended on ${n}` });
         }
         if (r.best && (!r.last || r.best.date !== r.last.date)) {
-            out.push({ key: 'best', name: 'My best day', say: 'your best day', points: r.best.points, step: 1,
-                       end: (n) => `${UI.date(r.best.date, { day: 'numeric', month: 'short' })} reached ${n}` });
+            out.push({ key: 'best', name: 'My best day', say: 'your best day', line: this.series(r.best), scored: !!r.best.score,
+                       end: (n) => `${UI.date(r.best.date, { day: 'numeric', month: 'short' })} ${r.best.score ? `scored ${n} of 10` : `reached ${n}`}` });
         }
-        if (r.squad) out.push({ key: 'squad', name: 'Squad average', say: r.squad.name, points: r.squad.points, step: r.squad.step, mine: r.squad.mine,
-                                end: (n) => `${r.squad.name} usually reaches ${n}` });
+        if (r.squad) out.push({ key: 'squad', name: 'Squad average', say: r.squad.name, line: r.squad.score || this.counts(r.squad.points, r.squad.step), scored: !!r.squad.score, mine: r.squad.mine,
+                                end: (n) => `${r.squad.name} usually ${r.squad.score ? `scores ${n} of 10` : `reaches ${n}`}` });
         return out;
     },
     rivalNow() { const l = this.rivals(); return l.find(x => x.key === this.rival) || l[0] || null; },
@@ -209,44 +218,47 @@ const Today = {
         const left = (s.now ? 1 : 0) + s.later.filter(e => Timeline._isUndone(e)).length;
         const r = today && this.rivalNow();
         if (!today) {
-            const n = this.race ? this.race.points.length : 0;
-            return n ? `<b>${n} rep${n === 1 ? '' : 's'}.</b>` : left ? `${left} planned` : '';
+            const n = this.race ? this.final(this.series(this.race)) : 0;
+            const done = this.race && this.race.score ? `${n} of 10` : `${n} rep${n === 1 ? '' : 's'}`;
+            return n ? `<b>${done}.</b>` : left ? `${left} planned` : '';
         }
         if (!r && this.race) return `<b>Day one.</b> Every rep today is one to beat next ${UI.date(Timeline.currentDate, { weekday: 'long' })}`;
         if (!r) return `<span id="greeting-text" aria-live="polite">${this.greeting || ''}</span>`;
-        const mine = r.mine || this.race.points, n = mine.length, at = this.nowMinute();
-        const then = this.round(r.points.filter(m => m <= at).length * r.step), total = this.round(r.points.length * r.step);
+        const mine = this.mineFor(r), n = this.round(this.final(mine)), at = this.nowMinute();
+        const then = this.round(this.valueAt(r.line, at)), total = this.round(this.final(r.line));
         const diff = this.round(n - then);
         const race = diff > 0 ? `${diff} ahead of ${UI.esc(r.say)}` : diff < 0 ? `${-diff} behind ${UI.esc(r.say)}` : `Level with ${UI.esc(r.say)}`;
         const mode = Resilient.day && Resilient.day.mode, need = Math.floor(total) + 1 - n;
         const goal = mode && mode !== 'normal' && left ? `${UI.cap(mode)} day. ${left} to go`
             : n > total ? 'You beat it' : !left ? 'Nothing left to do'
             : diff < -2 ? 'Switch to Light and aim smaller'
-            : need <= left || r.key === 'squad' ? `${need} more to beat it` : `${left} to go today`;
+            : !r.scored && (need <= left || r.key === 'squad') ? `${need} more to beat it` : `${left} to go today`;
         return `<b>${race}.</b> ${goal}`;
     },
 
     raceHtml(today) {
         const r = this.race, rv = today ? this.rivalNow() : null;
-        if (!r || (!rv && !r.points.length)) return '';
-        const mine = (rv && rv.mine) || r.points, n = mine.length;
-        const last = Math.max(23 * 60, ...mine, ...(rv ? rv.points : []));
-        const from = Math.min(5 * 60, ...mine, ...(rv ? rv.points : []), today ? this.nowMinute() : 9999);
-        const until = today ? Math.max(this.nowMinute(), mine[n - 1] || 0) : last;
-        const total = rv ? rv.points.length * rv.step : 0;
-        const top = Math.max(n, total, 3);
+        if (!r || (!rv && !this.series(r).length)) return '';
+        const mine = this.mineFor(rv), n = this.round(this.final(mine));
+        const scored = rv ? rv.scored : !!r.score;
+        const mineAt = mine.map(p => p[0]), theirs = rv ? rv.line.map(p => p[0]) : [];
+        const last = Math.max(23 * 60, ...mineAt, ...theirs);
+        const from = Math.min(5 * 60, ...mineAt, ...theirs, today ? this.nowMinute() : 9999);
+        const until = today ? Math.max(this.nowMinute(), mineAt[mineAt.length - 1] || 0) : last;
+        const total = rv ? this.final(rv.line) : 0;
+        const top = scored ? 10 : Math.max(n, total, 3);
         const name = rv ? rv.name : '';
-        const label = `You have done ${n} rep${n === 1 ? '' : 's'}${today ? ' so far' : ''}.${rv ? ` ${rv.end(this.round(total))}.` : ''}`;
+        const label = `${scored ? `Your score is ${n} of 10` : `You have done ${n} rep${n === 1 ? '' : 's'}`}${today ? ' so far' : ''}.${rv ? ` ${rv.end(this.round(total))}.` : ''}`;
         const draw = (w, h, base, unit, pad, dot, hours, size, cls) => {
-            const X = (m) => pad + (m - from) / (last - from) * (w - pad - dot), U = Math.min(unit, (base - (rv ? size * 2.2 : dot)) / top), Y = (v) => base - v * U;
-            const path = (pts, step, end) => `M${X(from).toFixed(1)} ${base}` + pts.map((m, i) => ` L${X(m).toFixed(1)} ${Y(i * step).toFixed(1)} L${X(m).toFixed(1)} ${Y((i + 1) * step).toFixed(1)}`).join('')
-                + ` L${X(end).toFixed(1)} ${Y(pts.length * step).toFixed(1)}`;
+            const X = (m) => pad + (m - from) / (last - from) * (w - pad - dot), U = Math.min(scored ? Infinity : unit, (base - (rv ? size * 2.2 : dot)) / top), Y = (v) => base - v * U;
+            const path = (line, end) => `M${X(from).toFixed(1)} ${base}` + line.map(([m, v], i) => ` L${X(m).toFixed(1)} ${Y(i ? line[i - 1][1] : 0).toFixed(1)} L${X(m).toFixed(1)} ${Y(v).toFixed(1)}`).join('')
+                + ` L${X(end).toFixed(1)} ${Y(this.final(line)).toFixed(1)}`;
             const my = Math.min(Y(n), base - dot - 2);
             const ticks = hours.filter(x => x * 60 > from && x * 60 < last - 20).map(x => `<text x="${X(x * 60).toFixed(1)}" y="${h - 8}" font-size="${size}" text-anchor="middle">${x === 12 ? '12 pm' : x < 12 ? `${x} am` : `${x - 12} pm`}</text>`).join('');
             return `<svg class="race ${cls}" role="img" aria-label="${UI.attr(label)}" viewBox="0 0 ${w} ${h}"><line class="base" x1="0" y1="${base}" x2="${w}" y2="${base}"/>${ticks}
-                ${rv ? `<path class="rv" d="${path(rv.points, rv.step, last)}"/><text class="end" x="${w - dot}" y="${(Y(total) - 12).toFixed(1)}" font-size="${size + 1}" text-anchor="end">${UI.esc(rv.end(this.round(total)))}</text>` : ''}
-                <path class="me" d="${path(mine, 1, until)}"/><circle class="dot" cx="${X(until).toFixed(1)}" cy="${my.toFixed(1)}" r="${dot}"/>
-                <text class="n" x="${X(until).toFixed(1)}" y="${(my + dot * .35).toFixed(1)}" font-size="${dot}" text-anchor="middle">${n}</text></svg>`;
+                ${rv ? `<path class="rv" d="${path(rv.line, last)}"/><text class="end" x="${w - dot}" y="${(Y(total) - 12).toFixed(1)}" font-size="${size + 1}" text-anchor="end">${UI.esc(rv.end(this.round(total)))}</text>` : ''}
+                <path class="me" d="${path(mine, until)}"/><circle class="dot" cx="${X(until).toFixed(1)}" cy="${my.toFixed(1)}" r="${dot}"/>
+                <text class="n" x="${X(until).toFixed(1)}" y="${(my + dot * .35).toFixed(1)}" font-size="${String(n).length > 2 ? dot * .8 : dot}" text-anchor="middle">${n}</text></svg>`;
         };
         // On a wide screen the chart takes what the height allows, so the Now card and its icons stay in view
         const wide = document.getElementById('today-root').clientWidth || 1100;

@@ -1,0 +1,27 @@
+/* Habit settings and the fitness questions: sentences with blanks, grouped and easy to read */
+.hf-modal .modal-body { display: flex; flex-direction: column; gap: 20px; }
+#habit_settings_message:empty, .hf-modal .rs-err:empty { display: none; }
+.hf-modal [hidden] { display: none !important; }
+.hf-line, .hf-modal .convo-line { font-size: 17px; line-height: 2.3; color: var(--ink-black); margin: 0; }
+.hf-main { font-size: 20px; line-height: 2.2; }
+.ui .hf-modal .form-input { min-height: 0; max-width: 100%; margin: 0 2px; padding: 2px 8px; border: 0; border-bottom: 2px solid var(--ink-brown); border-radius: 6px 6px 0 0; background-color: color-mix(in srgb, var(--ink-brown) 12%, transparent); color: var(--ink-black); font-weight: 600; line-height: 1.5; }
+.ui .hf-modal .form-input:focus { background-color: color-mix(in srgb, var(--ink-brown) 22%, transparent); }
+.hf-modal option { color: #111; background: #fff; }
+.hf-sec { display: flex; flex-direction: column; gap: 4px; padding-top: 16px; border-top: 1px solid var(--u-line); }
+#rs-habit-options { display: flex; flex-direction: column; gap: 20px; }
+.hf-sec h6 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--u-muted); }
+.hf-link { min-height: 32px; padding: 0 6px; border: 0; background: none; color: var(--ink-black); font: inherit; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.hf-link.danger { color: var(--u-warn); }
+.hf-foot { display: flex; align-items: center; gap: 12px; } .hf-foot .btn-primary { margin-left: auto; min-width: 96px; }
+.hf-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 17px; }
+.hf-step .hf-link { font-size: 20px; text-decoration: none; }
+.hf-more summary { cursor: pointer; font-weight: 600; min-height: 36px; } .hf-more[open] { display: flex; flex-direction: column; gap: 16px; }
+.hf-modal .freq-days { display: inline-flex; flex-wrap: wrap; gap: 6px; vertical-align: middle; }
+.hf-step-no { font-size: 13px; color: var(--u-muted); margin-bottom: 4px; }
+.hf-h { margin: 0; font-size: 22px; font-weight: 700; color: var(--ink-black); }
+.hf-note { margin: 0 0 8px; font-size: 15px; line-height: 1.5; color: var(--u-muted); }
+.fit-onboard .fit-q-page .conversational-form { display: flex; flex-direction: column; gap: 10px; }
+.fit-onboard .fit-q-check { display: flex; align-items: center; gap: 12px; min-height: 40px; margin: 0; font-size: 16px; line-height: 1.4; }
+.fit-onboard .fit-q-check input { width: 20px; height: 20px; flex: none; accent-color: var(--ink-brown); }
+.fit-onboard .fit-q-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 16px; }
+.habit-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; } .habit-top .lede { margin: 0; flex: 1 1 140px; } .habit-top .row-gap { margin-left: auto; flex-wrap: nowrap; }

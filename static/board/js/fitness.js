@@ -514,20 +514,18 @@ const Fitness = {
         const time = (k, v) => `<input type="time" class="form-input" data-q="${k}" value="${v || ''}">`;
         const check = (k, label, on) => `<label class="fit-q-check"><input type="checkbox" data-q="${k}" ${on ? 'checked' : ''}> ${label}</label>`;
         const eq = new Set(a.equipment || ['band_tube', 'door_anchor', 'mat']);
-        // First time through, each part of a sentence waits for the one before it; editing shows everything
-        const fresh = !a.goal;
-        const L = (html) => (fresh ? { step: true, html } : html);
+        const L = (html) => html;
         const pages = [
-            { msg: 'What do you want from this?', lines: [
+            { msg: 'Your goal', lines: [
                 L(`I want to ${S('goal', a.goal || 'lean_muscle', [['lean_muscle', 'build lean muscle'], ['lose_fat', 'lose fat'], ['general', 'get fit and active'], ['strength', 'build strength']])}`),
                 L(`because <input type="text" class="form-input" data-q="why" maxlength="200" value="${this.esc(a.why || '')}" placeholder="I want to keep up with my kids">.
                 <div class="fit-muted mt-1">Your reason shows at the start of every workout.</div>`)] },
-            { msg: 'The numbers for your targets. They stay private.', lines: [
+            { msg: 'About you', lines: [
                 { need: true, html: `I weigh ${num('weight_kg', a.weight_kg, 'step="0.1" min="30" max="300"')} kg,` },
                 { need: true, html: `I&rsquo;m ${num('height_cm', a.height_cm, 'min="120" max="230"')} cm tall,` },
                 { need: true, html: `${num('age', a.age, 'min="16" max="90"')} years old,` },
                 L(`and ${S('sex', a.sex || 'male', [['male', 'male'], ['female', 'female']])}.`)] },
-            { msg: 'A quick health check. Any yes gives you a gentler start.', html: `<div class="fit-q-list">
+            { msg: 'Health check', html: `<p class="hf-note">Tick what applies. Any yes gives you a gentler start.</p><div class="fit-q-list">
                 ${check('heart', 'A heart condition, or a doctor told me to limit activity', h.heart)}
                 ${check('chest_pain', 'Chest pain during activity or at rest', h.chest_pain)}
                 ${check('dizziness', 'Dizziness or fainting', h.dizziness)}
@@ -536,25 +534,25 @@ const Fitness = {
                 <div class="fit-q-joints">${['knee', 'lower_back', 'shoulder', 'wrist', 'hip', 'ankle'].map(j => check('joint_' + j, j.replace('_', ' '), (h.joints || []).includes(j))).join('')}</div>
                 ${check('pregnant', 'Pregnant, or gave birth in the last 6 months', h.pregnant)}
                 ${check('surgery', 'Surgery in the last 6 months', h.surgery)}</div>` },
-            { msg: 'How much have you trained lately?', html: `In the last 6 months I&rsquo;ve trained ${S('experience', a.experience || 'none', [['none', 'not at all'], ['some', 'now and then'], ['regular', 'regularly']])}.` },
-            { msg: 'Where and with what?', html: `I&rsquo;ll train ${S('setting', a.setting || 'home', [['home', 'at home'], ['gym', 'at a gym']])} and I have:
+            { msg: 'Your training', html: `In the last 6 months I&rsquo;ve trained ${S('experience', a.experience || 'none', [['none', 'not at all'], ['some', 'now and then'], ['regular', 'regularly']])}.<br>
+                I&rsquo;ll train ${S('setting', a.setting || 'home', [['home', 'at home'], ['gym', 'at a gym']])} and I have:
                 <div class="fit-q-list fit-q-cols">${[['band_tube', 'bands with handles'], ['band_loop', 'loop bands'], ['door_anchor', 'a door anchor'], ['dumbbell', 'dumbbells'], ['kettlebell', 'a kettlebell'], ['bench', 'a bench'], ['pullup_bar', 'a pull-up bar'], ['mat', 'a mat']]
                     .map(([k, l]) => check('eq_' + k, l, eq.has(k))).join('')}</div>` },
-            { msg: 'When does training fit your day?', lines: [
+            { msg: 'Your week', lines: [
                 L(`I can train ${S('days_per_week', a.days_per_week || 3, [[2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']])} days a week for
                 ${S('minutes', a.minutes || 25, [[15, '15'], [25, '20–30'], [45, '45'], [60, '60']])} minutes, around ${time('workout', t.workout || '18:00')}.`),
-                L(`I wake at ${time('wake', t.wake || '06:00')}`),
-                L(`and eat breakfast at ${time('breakfast', m.breakfast || '08:00')}, lunch at ${time('lunch', m.lunch || '13:00')},`),
-                L(`a snack at ${time('snack', m.snack || '17:00')} and dinner at ${time('dinner', m.dinner || '20:30')}.`)] },
-            { msg: 'Outside workouts, how active is your day?', html: `Most days I&rsquo;m ${S('daily_activity', a.daily_activity || 'sitting', [['sitting', 'mostly sitting'], ['some', 'on my feet some of the time'], ['most', 'on my feet most of the day']])}.` },
-            { msg: 'Last one.', lines: [
-                L(`I eat ${S('diet', a.diet || 'nonveg', [['veg', 'vegetarian'], ['egg', 'vegetarian with eggs'], ['nonveg', 'non-vegetarian']])} food,`),
-                L(`${S('track_calories', a.track_calories ? '1' : '0', [['0', 'don&rsquo;t want'], ['1', 'want']])} to track calories,`),
-                { need: true, html: `and sleep about ${num('sleep_hours', a.sleep_hours || 7, 'step="0.5" min="3" max="12"')} hours.
-                <div class="fit-muted mt-1">Calorie logging is optional: protein and water do most of the work.</div>` }] },
+                L(`I wake at ${time('wake', t.wake || '06:00')}.`)] },
+            { msg: 'Your meals', lines: [
+                L(`I have breakfast at ${time('breakfast', m.breakfast || '08:00')} and lunch at ${time('lunch', m.lunch || '13:00')},`),
+                L(`a snack at ${time('snack', m.snack || '17:00')} and dinner at ${time('dinner', m.dinner || '20:30')}.`),
+                L(`I eat ${S('diet', a.diet || 'nonveg', [['veg', 'vegetarian'], ['egg', 'vegetarian with eggs'], ['nonveg', 'non-vegetarian']])} food`),
+                L(`and ${S('track_calories', a.track_calories ? '1' : '0', [['0', 'don&rsquo;t want'], ['1', 'want']])} to track calories.`)] },
+            { msg: 'Your days', lines: [
+                L(`Most days I&rsquo;m ${S('daily_activity', a.daily_activity || 'sitting', [['sitting', 'mostly sitting'], ['some', 'on my feet some of the time'], ['most', 'on my feet most of the day']])}`),
+                { need: true, html: `and I sleep about ${num('sleep_hours', a.sleep_hours || 7, 'step="0.5" min="3" max="12"')} hours.` }] },
         ];
         let page = 0;
-        const body = `<div class="rs-convo-host"><div class="rs-lead" data-rs-msg></div>
+        const body = `<div class="rs-convo-host"><div class="hf-step-no" data-step-no></div><h6 class="hf-h" data-rs-msg></h6>
             <div class="fit-q-progress" aria-hidden="true">${pages.map(() => '<i></i>').join('')}</div>
             ${pages.map((p, i) => `<div class="fit-q-page" data-page="${i}" ${i ? 'hidden' : ''}>${p.lines ? Resilient.say(...p.lines)
                 : `<div class="conversational-form"><div class="convo-line">${p.html}</div></div>`}</div>`).join('')}
@@ -581,6 +579,8 @@ const Fitness = {
             el.querySelectorAll('.fit-q-page').forEach(p => { p.hidden = String(p.dataset.page) !== String(i); });
             el.querySelectorAll('.fit-q-progress i').forEach((d, j) => d.classList.toggle('on', i === 'preview' || j <= i));
             el.querySelector('[data-rs-msg]').innerHTML = i === 'preview' ? 'Here&rsquo;s your plan. Nothing changes until you start it.' : pages[i].msg;
+            el.querySelector('[data-step-no]').textContent = i === 'preview' ? '' : `Step ${i + 1} of ${pages.length}`;
+            el.querySelector('.modal-body').scrollTop = 0;
             const btns = el.querySelectorAll('.modal-footer button');
             btns[0].textContent = i === 0 ? 'Cancel' : 'Back';
             btns[1].textContent = i === 'preview' ? 'Start my plan' : (i === pages.length - 1 ? 'See my plan' : 'Next');
@@ -620,20 +620,10 @@ const Fitness = {
                     showSuccess(`${r.data.template.name} starts today. Your first workout and targets are on your timeline.`, 'Plan ready');
                     return true;
                 }
-                // One line at a time: Next shows the next part of the sentence before the next page
-                const cur = m.querySelector(`.fit-q-page[data-page="${page}"]`);
-                const lines = [...cur.querySelectorAll('.convo-line')];
-                const empty = lines.find(l => !l.hidden && 'need' in l.dataset && !Resilient._filled(l));
+                const empty = [...m.querySelectorAll(`.fit-q-page[data-page="${page}"] .convo-line[data-need]`)].find(l => !Resilient._filled(l));
                 if (empty) {
                     Resilient._textInputs(empty).find(i => !i.value.trim())?.focus();
                     return 'Fill this in to go on';
-                }
-                const hidden = lines.find(l => l.hidden);
-                if (hidden) {
-                    lines.forEach(l => { if (!l.hidden) l.dataset.touched = '1'; });
-                    cur.querySelector('[data-rs-convo]').dispatchEvent(new Event('change'));
-                    hidden.querySelector('input:not([type=hidden]), select')?.focus();
-                    return;
                 }
                 if (page === pages.length - 1) {
                     const err = await preview(m);
@@ -643,8 +633,8 @@ const Fitness = {
                 }
                 show(m, page + 1);
             } },
-        ], 'fa-dumbbell');
-        el.classList.add('fit-modal', 'fit-onboard');
+        ], 'fa-dumbbell', { revealAll: true });
+        el.classList.add('fit-modal', 'fit-onboard', 'hf-modal');
         el.addEventListener('input', () => { el.querySelector('.rs-err').textContent = ''; });
         el.addEventListener('shown.bs.modal', () => show(el, 0), { once: true });
     },

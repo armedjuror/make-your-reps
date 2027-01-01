@@ -60,7 +60,7 @@ const HabitsPage = {
         }
         const s = lead.stats || {};
         const lede = left.length ? `${s.streak > 1 ? `${s.streak} days in a row say you already are. ` : ''}${left.length} left today` : 'Every rep done today';
-        root.innerHTML = UI.head({ be: left.length ? `Be ${UI.esc(UI.who(lead.identity))}` : 'That is who', act: left.length ? UI.esc(lead.habit) : 'You are now', lede, tools })
+        root.innerHTML = `<div>${UI.head({ be: left.length ? `Be ${UI.esc(UI.who(lead.identity))}` : 'That is who', act: left.length ? UI.esc(UI.cap(lead.habit)) : 'You are now' })}<div class="habit-top"><div class="lede">${lede}</div><div class="row-gap">${tools}</div></div></div>`
             + `<div class="cols"><div class="wide" id="habitTracker"><table class="ht"><thead><tr><th scope="col">I am becoming</th><th scope="col"><span class="wd">Last 21 days</span><span class="ph">Last 7</span></th><th scope="col">Streak</th></tr></thead>
                 <tbody>${list.map(h => this.rowHtml(h, start, today)).join('')}</tbody></table>
                 <p class="mut" style="margin-top:14px">Bright is done, grey is a day off, dark is missed. Tap a day to change it</p></div>
@@ -79,7 +79,7 @@ const HabitsPage = {
         }).join('');
         const when = [h.detail, h.frequency && h.frequency.length && h.frequency.length < 7 ? h.frequency.slice().sort().map(d => this.KINDS[d]).join(', ') : ''].filter(Boolean).join(', ');
         return `<tr><th scope="row"><div class="who"><button type="button" class="tick" data-ui="habit-tick" data-id="${h.id}" aria-pressed="${done}" ${prep ? 'disabled' : ''} aria-label="${UI.attr(`${done ? 'Change' : 'Mark done'}: ${h.habit}`)}"><span class="ring ${done ? 'on' : ''}" ${due ? '' : 'style="opacity:.5"'}></span></button>
-                <button type="button" class="name" data-ui="habit-open" data-id="${h.id}" aria-pressed="${String(h.id) === String(this.sel)}"><b>${UI.esc(UI.cap(UI.who(h.identity)) || h.habit)}</b><small>${UI.esc(h.habit)}<i style="font-style:normal">${when ? `, ${UI.esc(when)}` : ''}</i></small></button></div></th>
+                <button type="button" class="name" data-ui="habit-open" data-id="${h.id}" aria-pressed="${String(h.id) === String(this.sel)}"><b>${UI.esc(UI.cap(UI.who(h.identity)) || UI.cap(h.habit))}</b><small>${UI.esc(UI.cap(h.habit))}<i style="font-style:normal">${when ? `, ${UI.esc(when)}` : ''}</i></small></button></div></th>
             <td><div class="cells">${cells}</div></td><td>${(h.stats && h.stats.streak) || 0}</td></tr>`;
     },
 
@@ -91,7 +91,7 @@ const HabitsPage = {
         const s = h.stats || {}, prep = h.kind === 'prep';
         const days = !(h.frequency || []).length || h.frequency.length === 7 ? 'Every day' : h.frequency.slice().sort().map(d => this.KINDS[d]).join(', ');
         box.innerHTML = `<button type="button" class="btn-t shut" data-ui="habit-shut">Close</button>
-            <div><h2>${UI.esc(UI.cap(UI.who(h.identity)) || h.habit)}</h2><p>I will ${UI.esc(h.habit.charAt(0).toLowerCase() + h.habit.slice(1))} ${UI.esc(h.detail || '')}, so I can become ${UI.esc(UI.who(h.identity))}</p></div>
+            <div><h2>${UI.esc(UI.cap(UI.who(h.identity)) || UI.cap(h.habit))}</h2><p>I will ${UI.esc(h.habit.charAt(0).toLowerCase() + h.habit.slice(1))} ${UI.esc(h.detail || '')}, so I can become ${UI.esc(UI.who(h.identity))}</p></div>
             <dl class="facts"><dt>Days</dt><dd>${days}</dd><dt>Reminder</dt><dd>${h.notify_at ? UI.clock(h.notify_at) : 'None'}</dd>
                 <dt>Light day</dt><dd>${UI.cap(h.on_light || 'required')}</dd><dt>Disrupted</dt><dd>${UI.cap(h.on_disrupted || 'excused')}</dd>
                 <dt>Partner</dt><dd id="habit-partner-name">None yet</dd><dt>Best streak</dt><dd>${s.max_streak || 0} day${s.max_streak === 1 ? '' : 's'}</dd><dt>Reps so far</dt><dd>${UI.n(s.total_reps)}</dd>
@@ -102,8 +102,7 @@ const HabitsPage = {
                         <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year">${UI.icon('right')}</button></div><div class="mp-grid" id="habit-mp-grid"></div></div></div>
                 <div class="calendar-nav" style="display:flex"><button type="button" class="btn-i bare" id="habit-prev-month" aria-label="Previous month">${UI.icon('left')}</button><button type="button" class="btn-t" id="habit-this-month" hidden>This month</button><button type="button" class="btn-i bare" id="habit-next-month" aria-label="Next month">${UI.icon('right')}</button></div></div>
             <div class="habit-heat" data-habit="${h.id}" data-name="${UI.attr(h.habit)}" data-created="${UI.attr(h.created_at)}" data-kind="${UI.attr(h.kind || '')}"></div>
-            <div class="row-gap">${UI.btnIcon('habit-edit', 'edit', 'Edit, steps and reminders')}${UI.btnIcon('habit-partner', 'partner', 'Add a partner')}
-                ${h.step_count ? `<button type="button" class="btn-i" data-tr="habit-steps" data-habit="${h.id}" data-name="${UI.attr(h.habit)}" title="Checklist" aria-label="Checklist">${UI.icon('list')}</button>` : ''}</div>
+            <div class="row-gap">${UI.btnIcon('habit-edit', 'edit', 'Edit, steps and reminders')}${UI.btnIcon('habit-partner', 'partner', 'Add a partner')}</div>
             <div class="row-gap" style="justify-content:space-between"><button type="button" class="btn-t" data-ui="habit-hallmark">Hallmark as formed</button>
                 <button type="button" class="btn-i bare" style="color:var(--u-warn)" data-ui="habit-delete" title="Delete" aria-label="Delete this habit">${UI.icon('trash')}</button></div>`;
         const id = h.id;
@@ -236,7 +235,9 @@ const PrepPage = {
         if (st.status !== 'success') { root.innerHTML = UI.head({ act: 'Interview prep', lede: 'Could not load. Try again in a moment' }); return; }
         const s = st.data, live = (s.connections || []).filter(c => c.state === 'active');
         const t = today.status === 'success' ? today.data : {}, slots = t.slots || [], left = slots.filter(x => !x.done);
-        const open = `<a class="btn-s" href="${Prep.base()}prep/app/" target="_blank" rel="noopener">Open Prep Companion</a>`;
+        // In the extension this opens the installed Prep Companion, like its bookmark does; otherwise the web page
+        const app = ReadingList.items.find(i => i.virtual && i.extension_ids && i.extension_ids.length);
+        const open = `<a class="btn-s" href="${Prep.base()}prep/app/" target="_blank" rel="noopener"${app ? ` data-ext-bookmark="${app.id}"` : ''}>Open Prep Companion</a>`;
         if (!live.length && !s.habit) {
             root.innerHTML = UI.head({ be: 'Be an engineer', act: 'Practise daily', lede: 'The free Software Prep Companion extension turns an interview plan into a daily habit here', tools: `<button type="button" class="btn-s" data-ui="prep-connect">How to connect it</button>` });
             return;
@@ -306,7 +307,7 @@ const ProgressPage = {
             + `<div class="cols"><section class="wide"><h2 class="t">Trophies: ${earned} of ${all} levels earned</h2><div class="badges">
                 ${[...trophies].sort((x, y) => (y.level > 0) - (x.level > 0)).map(t => this.trophyHtml(t)).join('')}</div></section>
             <section class="side" style="display:flex;flex-direction:column;gap:24px"><div><h2 class="t">Today&rsquo;s score ${General.score ? `${General.score.total} of 10` : ''}</h2><div class="score-breakdown">${General.score ? General.scoreBreakdownHtml(General.score) : ''}</div></div>
-                <div id="hallmarked-habits-list"><h2 class="t">Habits you&rsquo;ve formed</h2>${this.hallmarks.map(h => `<div style="margin-bottom:14px"><b>${UI.esc(h.habit)}</b><div class="mut">Becoming ${UI.esc(UI.who(h.identity))}. ${UI.n(h.stats.total_reps)} reps, best streak ${h.stats.max_streak}</div>
+                <div id="hallmarked-habits-list"><h2 class="t">Habits you&rsquo;ve formed</h2>${this.hallmarks.map(h => `<div style="margin-bottom:14px"><b>${UI.esc(UI.cap(h.habit))}</b><div class="mut">Becoming ${UI.esc(UI.who(h.identity))}. ${UI.n(h.stats.total_reps)} reps, best streak ${h.stats.max_streak}</div>
                     <div class="row-gap" style="justify-content:space-between"><button type="button" class="btn-t" data-share="hallmark" data-habit-id="${h.id}">Share</button>
                     <button type="button" class="btn-i bare" style="color:var(--u-warn)" data-ui="hallmark-delete" data-id="${h.id}" title="Delete" aria-label="${UI.attr(`Delete ${h.habit}`)}">${UI.icon('trash')}</button></div></div>`).join('') || '<div class="mut">When a habit runs on its own, hallmark it and it lands here</div>'}</div>
                 <div class="row-gap"><button type="button" class="btn-s" data-share="streak">Share my streak</button><button type="button" class="btn-s" data-share="level">Share my level</button></div></section></div>`;

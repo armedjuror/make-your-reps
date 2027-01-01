@@ -3,9 +3,11 @@ Race: today against one of your own past days.
 
 The Today page draws reps done through the day as a line, next to the same line
 for last week's same weekday, your best recent day, or your squad's usual pace.
-A rep is one finished habit, routine block or todo. Each rep is returned as
-minutes since midnight of its day, so the chart can place it on the clock; a day
-that runs past midnight (``day_start``) goes above 1440.
+``score`` is the day's productivity score (out of 10) as it built up, so a day with
+little planned and all of it done beats a long list half done. ``points`` lists the
+reps (finished habits, routine blocks and todos), which the squad line counts.
+Times are minutes since midnight of the day, so the chart can place them on the
+clock; a day that runs past midnight (``day_start``) goes above 1440.
 """
 from collections import Counter
 from datetime import datetime, time, timedelta
@@ -13,7 +15,7 @@ from datetime import datetime, time, timedelta
 from django.db.models import Q
 from django.utils import timezone
 
-from board.models import BlockLog, BlockStatus, HabitLog, Task
+from board.models import BlockLog, BlockStatus, HabitLog, MetricEntry, Task, UserDetail
 from squads.scoping import visible_items
 
 BEST_WINDOW_DAYS = 90
@@ -70,21 +72,58 @@ def day_points(user_id, detail, day, private=False):
     return sorted(out)
 
 
-def _best_day(user_id, detail, today, private):
-    """The day with the most reps in the last 90, latest one on a tie. None without any."""
+def _score_steps(user_id, detail, day, result, today, private):
+    """[[minute, score so far]] for ``day``, ending on that day's productivity score."""
+    habits, blocks, todos = _sources(user_id, detail, day, day, private)
+    trackers = {}
+    for metric_id, at in MetricEntry.objects.filter(metric__user_id=user_id, date=day, **({} if private else {'metric__is_private': False})).values_list('metric_id', 'at'):
+        trackers[metric_id] = max(at, trackers.get(metric_id, at))
+    times = {
+        'habit': [logged or updated for logged, updated in habits.values_list('logged_at', 'updated_at')],
+        'routine': list(blocks.values_list('logged_at', flat=True)),
+        'todo': list(todos.values_list('updated_at', flat=True)),
+        'tracker': list(trackers.values()),
+    }
+    steps, untimed = [], []
+    for part in result['parts']:
+        done, share = int(part['done']), result[part['key']]
+        if not done or not share:
+            continue
+        known = sorted(_minute(day, at, detail) for at in times.get(part['key'], []) if at)[:done]
+        steps += [(m, share / done) for m in known]
+        untimed += [share / done] * (done - len(known))
+    if untimed:
+        # No time on record (the journal, a limit you simply stayed under): counted at the
+        # latest moment there is, which for today is now
+        if day == today:
+            last = _minute(day, timezone.now(), detail)
+        else:
+            last = max((m for m, _ in steps), default=detail.day_start.hour * 60 + 24 * 60 - 1)
+        steps += [(last, value) for value in untimed]
+    out, total = [], 0
+    for minute, value in sorted(steps):
+        total += value
+        out.append([minute, round(total, 1)])
+    if out:
+        out[-1][1] = result['total']      # the shares are rounded; end exactly on the score
+    return out
+
+
+def _active_days(user_id, detail, today, private):
+    """Past logical days in the window with at least one rep."""
     start, end = today - timedelta(days=BEST_WINDOW_DAYS), today - timedelta(days=1)
     habits, blocks, todos = _sources(user_id, detail, start, end, private)
-    done = set(habits.values_list('date', 'habit_id'))
-    totals = Counter(d for d, _ in done)
-    totals.update(d for d, h in blocks.values_list('date', 'entry__habit_id') if (d, h) not in done)
-    totals.update(_logical_date(at, detail) for at in todos.values_list('updated_at', flat=True))
-    return max(totals, key=lambda d: (totals[d], d)) if totals else None
+    days = set(habits.values_list('date', flat=True))
+    days.update(blocks.values_list('date', flat=True))
+    days.update(_logical_date(at, detail) for at in todos.values_list('updated_at', flat=True))
+    return {d for d in days if start <= d <= end}
 
 
 def _squad(user_id, squad_id, detail, today):
     """
-    The squad's usual pace, from the contribution ledger every member already sees: only
-    squad items count, on both sides. Needs two or more others, so no one's day is readable.
+    The other members' usual day. ``score`` is their average productivity score as it
+    builds through the day; ``points`` counts squad items from the contribution ledger, for
+    clients that don't read scores. Needs two or more others, so no one's day is readable.
     """
     from squads.models import Board, BoardType, Contribution, ContributionReason
     from squads.scoping import is_member
@@ -99,25 +138,62 @@ def _squad(user_id, squad_id, detail, today):
         reversal_of__isnull=True, reversed_by__isnull=True)
     usual = rows.filter(user_id__in=others, day__gte=today - timedelta(days=SQUAD_WINDOW_DAYS), day__lt=today)
     points = sorted(_minute(d, at, detail) for d, at in usual.values_list('day', 'created_at'))
-    if not points:
+    score = _squad_score(others, today)
+    if not points and not score:
         return None
     mine = sorted(_minute(today, at, detail)
                   for at in rows.filter(user_id=user_id, day=today).values_list('created_at', flat=True))
-    return {'name': board.name, 'points': points, 'step': 1 / (len(others) * SQUAD_WINDOW_DAYS), 'mine': mine}
+    return {'name': board.name, 'score': score, 'points': points, 'step': 1 / (len(others) * SQUAD_WINDOW_DAYS), 'mine': mine}
+
+
+def _squad_score(others, today):
+    """
+    [[minute, score]]: the productivity score of the other members, averaged over the days
+    each was active in the last week. Private items stay out. None unless two of them were.
+    """
+    from board.views import _productivity_scores
+    since = today - timedelta(days=SQUAD_WINDOW_DAYS)
+    changes, days, who = Counter(), 0, set()
+    for detail in UserDetail.objects.filter(user_id__in=others):
+        member = detail.user_id
+        active = sorted(d for d in _active_days(member, detail, today, False) if d >= since)
+        if not active:
+            continue
+        scores = _productivity_scores(member, active, now=timezone.now())
+        for day in active:
+            before = 0
+            for minute, value in _score_steps(member, detail, day, scores[day], today, False):
+                changes[minute] += value - before
+                before = value
+        days += len(active)
+        who.add(member)
+    if len(who) < 2:
+        return None
+    out, total = [], 0
+    for minute in sorted(changes):
+        total += changes[minute]
+        out.append([minute, round(total / days, 1)])
+    return out
 
 
 def race(user_id, detail, today, private=False, squad_id=None):
-    out = {'date': today.isoformat(), 'points': day_points(user_id, detail, today, private),
-           'last': None, 'best': None, 'squad': None}
+    from board.views import _productivity_scores
+    active = _active_days(user_id, detail, today, private)
+    scores = _productivity_scores(user_id, sorted(active | {today}), now=timezone.now(), include_private=private)
+
+    def one(day):
+        return {'date': day.isoformat(), 'points': day_points(user_id, detail, day, private),
+                'score': _score_steps(user_id, detail, day, scores[day], today, private)}
+
+    out = {**one(today), 'last': None, 'best': None, 'squad': None}
+    # Last week's same weekday, else the latest day with something done
     for back in [7] + [d for d in range(1, FALLBACK_DAYS + 1) if d != 7]:
         day = today - timedelta(days=back)
-        points = day_points(user_id, detail, day, private)
-        if points:
-            out['last'] = {'date': day.isoformat(), 'points': points}
+        if day in active:
+            out['last'] = one(day)
             break
-    best = _best_day(user_id, detail, today, private)
-    if best:
-        out['best'] = {'date': best.isoformat(), 'points': day_points(user_id, detail, best, private)}
+    if active:
+        out['best'] = one(max(active, key=lambda d: (scores[d]['total'], d)))
     if squad_id:
         out['squad'] = _squad(user_id, squad_id, detail, today)
     return out

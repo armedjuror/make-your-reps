@@ -1124,14 +1124,29 @@ class RaceTests(Base):
         self.rep(h, 9, TODAY - timedelta(days=2))
         self.assertEqual(self.race()['last']['date'], (TODAY - timedelta(days=2)).isoformat())
         self.rep(h, 7, TODAY - timedelta(days=7))
-        self.assertEqual(self.race()['last'], {'date': (TODAY - timedelta(days=7)).isoformat(), 'points': [420]})
+        last = self.race()['last']
+        self.assertEqual((last['date'], last['points']), ((TODAY - timedelta(days=7)).isoformat(), [420]))
 
-    def test_best_is_the_fullest_day(self):
+    def test_best_is_the_highest_score_not_the_longest_list(self):
         a, b = (self.habit(user=self.user, habit=n, detail='', identity='') for n in 'ab')
         self.rep(a, 9, TODAY - timedelta(days=3))
         self.rep(b, 10, TODAY - timedelta(days=3))
         self.rep(a, 9, TODAY - timedelta(days=1))
-        self.assertEqual(self.race()['best'], {'date': (TODAY - timedelta(days=3)).isoformat(), 'points': [540, 600]})
+        best = self.race()['best']
+        self.assertEqual((best['date'], best['points']), ((TODAY - timedelta(days=3)).isoformat(), [540, 600]))
+        # A day with only its one habit due, and done, beats two reps out of a longer list
+        today = TODAY.weekday()
+        only = (TODAY - timedelta(days=2)).weekday()
+        for habit in (a, b):
+            habit.frequency = [d for d in range(7) if d not in (only, today)]
+            habit.save()
+        c = self.habit(user=self.user, habit='c', detail='', identity='', frequency=[only])
+        self.rep(c, 9, TODAY - timedelta(days=2))
+        best = self.race()['best']
+        self.assertEqual(best['date'], (TODAY - timedelta(days=2)).isoformat())
+        self.assertEqual(len(best['points']), 1)
+        self.assertEqual(best['score'][-1][1], self.client.get(
+            '/board/api/productivity_score/', {'date': best['date']}).json()['data']['total'])
 
     def test_private_and_other_people_stay_out(self):
         self.rep(self.habit(user=self.user, habit='Secret', detail='', identity='', is_private=True), 6)
