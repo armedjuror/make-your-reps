@@ -28,7 +28,7 @@ const JournalPane = {
         const root = document.getElementById('journal-root');
         if (!root || root.dataset.ready) return;
         root.dataset.ready = '1';
-        root.innerHTML = `<div class="page" data-p="head"></div><div class="cols" data-p="daily"><div class="wide write journal-editor-section"><label for="journal-editor" id="journal-ask"></label>
+        root.innerHTML = `<div class="page" data-p="head"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div><div class="cols" data-p="daily"><div class="wide write journal-editor-section"><label for="journal-editor" id="journal-ask"></label>
                 <textarea class="form-control journal-area" id="journal-editor" rows="10" placeholder="Two lines is enough" data-grow></textarea>
                 <div class="row-gap" style="justify-content:space-between"><span class="mut" id="journal-save-status" aria-live="polite">Saves as you type</span><button type="button" class="btn-t" data-ui="journal-ask">Ask me something else</button></div></div>
             <section class="side" aria-label="Past entries"><div class="row-gap" style="justify-content:space-between;margin-bottom:16px">
@@ -110,9 +110,11 @@ const JournalPane = {
 
     async loadDay(date) {
         this.date = date;
-        const res = await apiClient.get(`board/api/daily_data/${date}/`, { silent: true });
         const ed = document.getElementById('journal-editor');
-        if (ed && this.date === date) { ed.value = (res.status === 'success' && res.data.journal) || ''; ed.setAttribute('data-date', date); grow(ed); }
+        // No typing over a day whose words haven't arrived: they would be replaced when they do
+        if (ed && ed.getAttribute('data-date') !== date) { ed.disabled = true; ed.value = ''; ed.placeholder = 'Loading\u2026'; }
+        const res = await apiClient.get(`board/api/daily_data/${date}/`, { silent: true });
+        if (ed && this.date === date) { ed.disabled = false; ed.placeholder = 'Two lines is enough'; ed.value = (res.status === 'success' && res.data.journal) || ''; ed.setAttribute('data-date', date); grow(ed); }
         this.render();
         if (typeof Trackers !== 'undefined') Trackers.journalNotes(date);
     },

@@ -26,7 +26,7 @@ const AppConfig = {
 
     _applyUserDetail(d) {
         // Body attributes
-        Theme.apply(d.default_theme || 'gym');
+        Theme.apply(d.default_theme || 'forge');
         document.body.setAttribute('data-font', d.font_family || 'Montserrat');
         document.body.setAttribute('data-clock', d.clock_format || '12h');
         applyFont(d.font_family || Theme.fonts[Theme.current()]);

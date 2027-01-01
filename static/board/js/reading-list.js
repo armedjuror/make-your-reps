@@ -56,8 +56,8 @@ const ReadingList = {
         const row = document.getElementById('pins');
         if (!row) return;
         const pinned = this.items.filter(i => i.is_featured);
-        row.innerHTML = pinned.slice(0, 14).map(i => `<a class="pin" ${this.link(i)} title="${UI.attr(i.name)}" aria-label="${UI.attr(i.name)}">${this.icon(i)}</a>`).join('')
-            + `<a class="pin all" href="#reading-list" data-go="reading-list" title="All bookmarks" aria-label="All bookmarks">${UI.icon('grid')}</a>`;
+        // The server caps pins at 6; a connected app's own link comes on top of those
+        row.innerHTML = pinned.slice(0, 7).map(i => `<a class="pin" ${this.link(i)} title="${UI.attr(i.name)}" aria-label="${UI.attr(i.name)}">${this.icon(i)}</a>`).join('');
     },
 
     render() {
@@ -67,7 +67,7 @@ const ReadingList = {
         const all = this.items, pinned = all.filter(i => i.is_featured), list = all.filter(i => !i.is_featured);
         const show = { all, pinned, list }[this.view];
         root.querySelector('[data-p="head"]').innerHTML = UI.head({ be: `${all.length} <span style="color:var(--ink-black);-webkit-text-fill-color:currentColor">saved</span>`, act: `${list.length} to read`, back: 'you',
-            lede: 'Pinned links sit under the search bar on every page', tools: UI.seg('bookmark-view', 'Which bookmarks', [['all', 'All'], ['pinned', 'Pinned'], ['list', 'Reading list']], this.view) });
+            lede: 'Pin up to 6 links to the top of every page', tools: UI.seg('bookmark-view', 'Which bookmarks', [['all', 'All'], ['pinned', 'Pinned'], ['list', 'Reading list']], this.view) });
         root.querySelector('[data-p="list"]').innerHTML = show.map(i => `<div class="tile"><span class="ic">${this.icon(i)}</span><a ${this.link(i)}><b>${UI.esc(i.name)}</b></a><small>${UI.esc(this.host(i.url))}</small>
             ${i.virtual ? '' : `<span class="tools"><button type="button" class="btn-i bare" data-ui="bookmark-edit" data-id="${i.id}" title="Edit" aria-label="Edit ${UI.attr(i.name)}">${UI.icon('edit')}</button>
                 <button type="button" class="btn-i bare" data-ui="bookmark-pin" data-id="${i.id}" aria-pressed="${!!i.is_featured}" title="${i.is_featured ? 'Unpin' : 'Pin'}" aria-label="${i.is_featured ? 'Unpin' : 'Pin'} ${UI.attr(i.name)}">${UI.icon('pin')}</button></span>`}</div>`).join('') || '<div class="lede">Nothing here yet. Paste a link above</div>';

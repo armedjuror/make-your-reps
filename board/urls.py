@@ -2,7 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from board.views import (
-    RemindersView,
+    RemindersView, StreakEventsView,
     dashboard, journals,
     TaskViewSet, TaskGroupViewSet, DailyDataViewSet, UserDetailView, HabitViewSet,
     RoutineEntryViewSet, ReadingListItemViewSet, TimelineEventViewSet,
@@ -67,6 +67,7 @@ urlpatterns = [
     path('api/lapses/', SlipView.as_view(), name='lapses'),
     # Metrics, checklists, journals
     path('api/reminders/', RemindersView.as_view(), name='reminders'),
+    path('api/streak_events/', StreakEventsView.as_view(), name='streak-events'),
     path('api/metrics/', MetricsView.as_view(), name='metrics'),
     path('api/metrics/<int:pk>/', MetricDetailView.as_view(), name='metric'),
     path('api/metrics/<int:pk>/log/', MetricLogView.as_view(), name='metric-log'),

@@ -374,6 +374,7 @@ function confirmDelete() {
         if (response.status === 'success') {
             showSuccess('Habit deleted successfully.');
             loadHabits();
+            if (currentPane === 'achievements') ProgressPage.load();
         } else {
             showError(response.error);
             currentHabitData = {};

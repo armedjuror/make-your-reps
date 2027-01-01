@@ -5,6 +5,11 @@ from unittest import mock
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.utils import timezone
+import re
+from django.core import mail
+from django.core.cache import cache
+from board import privacy
+from board.models import TimelineEvent, TimelineEventType, UserDetail
 
 from board import metrics as mx
 from board.days import resolve_day
@@ -662,9 +667,9 @@ class StreakTests(Base):
         self.detail.refresh_from_db()
         self.assertEqual(self.detail.freezes, 1)                      # seventh counted day
 
-    def test_freezes_cap_at_two(self):
+    def test_freezes_are_capped(self):
         self.detail.streak_rule = 'routine'
-        self.detail.freezes = 2
+        self.detail.freezes = 5
         self.detail.save()
         wake = self.entry('Wake', 5, tier=Tier.ESSENTIAL)
         for n in range(7, 1, -1):
@@ -672,7 +677,7 @@ class StreakTests(Base):
         self.log(wake, 'done', day=TODAY - timedelta(days=1))
         close_day(self.user.id, TODAY - timedelta(days=1), now=NOW)
         self.detail.refresh_from_db()
-        self.assertEqual(self.detail.freezes, 2)
+        self.assertEqual(self.detail.freezes, 5)
 
     def test_activity_rule_keeps_todays_behaviour(self):
         habit = self.habit(user=self.user, habit='Run', identity='r', created_at=at(8, day=TODAY - timedelta(days=10)))
@@ -1157,3 +1162,147 @@ class ReminderPushTests(TestCase):
         log = NotificationLog.objects.get(user=user)
         self.assertEqual((log.kind, log.title, log.channels), ('reminder', 'Tracker reminder', ['push']))
         self.assertIn('log=trackers', log.url)
+
+
+class StreakEventTests(Base):
+    """What the streak animations are told to play."""
+
+    def events(self):
+        from board.streak_events import pending_events
+        return pending_events(self.user.id)['events']
+
+    def run_of(self, n, ending):
+        for i in range(n):
+            summary(self.user, TODAY - timedelta(days=ending + i), 'met')
+
+    def done_today(self):
+        DailyData.objects.update_or_create(user=self.user, date=TODAY, defaults={'journal': 'x'})
+
+    def seen(self, **body):
+        return self.client.post('/board/api/streak_events/', {'today': TODAY.isoformat(), **body},
+                                content_type='application/json')
+
+    def test_a_rise_plays_once(self):
+        self.run_of(3, ending=1)
+        self.done_today()
+        self.assertEqual(self.events(), [{'type': 'up', 'from': 3, 'to': 4}])
+        self.assertEqual(self.seen(up=True).status_code, 200)
+        self.assertEqual(self.events(), [])
+
+    def test_a_freeze_covering_yesterday(self):
+        self.run_of(3, ending=2)
+        summary(self.user, TODAY - timedelta(days=1), 'frozen')
+        [event] = self.events()
+        self.assertEqual((event['type'], event['streak']), ('freeze', 3))
+        self.seen()
+        self.assertEqual(self.events(), [])
+
+    def test_a_break_reports_what_was_lost_even_after_a_freeze(self):
+        self.run_of(4, ending=3)
+        summary(self.user, TODAY - timedelta(days=2), 'frozen')
+        summary(self.user, TODAY - timedelta(days=1), 'missed')
+        [event] = self.events()
+        self.assertEqual((event['type'], event['lost'], len(event['saved'])), ('broken', 4, 1))
+
+    def test_missing_with_no_streak_says_nothing(self):
+        summary(self.user, TODAY - timedelta(days=2), 'missed')
+        summary(self.user, TODAY - timedelta(days=1), 'missed')
+        self.assertEqual(self.events(), [])
+
+
+class InboxZeroTests(Base):
+    fixtures = ['achievements']
+
+    def unlocked(self):
+        from board.gamification import check_and_award_achievements
+        return 'inbox_zero' in [a['key'] for a in check_and_award_achievements(self.user.id)]
+
+    def task(self, **kw):
+        from board.models import Task
+        return Task.objects.create(user=self.user, task_name='t', **kw)
+
+    def test_deleting_the_rest_of_the_list_earns_nothing(self):
+        self.task(is_done=True)
+        self.task(is_deleted=True)
+        self.assertFalse(self.unlocked())
+
+    def test_finishing_the_list_earns_it(self):
+        self.task(is_done=True)
+        self.assertTrue(self.unlocked())
+
+
+class FreezeRewardTests(Base):
+    fixtures = ['achievements']
+
+    def freezes(self):
+        self.detail.refresh_from_db()
+        return self.detail.freezes
+
+    def test_a_level_pays_one_freeze_once_even_if_undone_and_redone(self):
+        from board.gamification import award_points, deduct_points
+        UserDetail.objects.filter(pk=self.detail.pk).update(total_points=495, level=1, freezes=0)
+        with mock.patch('board.gamification.check_and_award_achievements', return_value=[]):
+            award_points(self.user.id, 'habit')
+            deduct_points(self.user.id, 'habit')
+            award_points(self.user.id, 'habit')
+        self.assertEqual(self.freezes(), 1)
+
+    def test_a_trophy_pays_a_freeze_and_moves_to_its_next_level(self):
+        from board.gamification import check_and_award_achievements, trophy_board
+        from board.models import Task
+        UserDetail.objects.filter(pk=self.detail.pk).update(freezes=0)
+        Task.objects.create(user=self.user, task_name='t', is_done=True)
+        got = check_and_award_achievements(self.user.id)
+        self.assertEqual(self.freezes(), min(len(got), 5))
+        tasks = next(t for t in trophy_board(self.user.id) if t['name'] == 'Tasks')
+        self.assertEqual((tasks['level'], tasks['levels'], tasks['next']['have'], tasks['next']['target']), (1, 2, 1, 100))
+
+    def test_score_history_covers_the_range_asked_for(self):
+        User.objects.filter(pk=self.user.pk).update(date_joined=NOW - timedelta(days=200))
+        get = lambda n: len(self.client.get(f'/board/api/productivity_score_history/?days={n}').json()['data'])
+        self.assertEqual((get(30), get(90), get(365)), (30, 90, 201))
+
+
+class MeetingTickTests(TestCase):
+    def test_a_meeting_can_be_marked_done_and_unmarked(self):
+        user = User.objects.create_user('meet', 'meet@example.com', 'x')
+        self.client.force_login(user)
+        session = self.client.session
+        session['user_id'] = user.id
+        session.save()
+        event = TimelineEvent.objects.create(user=user, timestamp=timezone.now(), event_type=TimelineEventType.MEETING,
+                                             event='Standup', reference={'gcal_event_id': 'g1'})
+        url = f'/board/api/timeline/{event.pk}/respond/'
+        res = self.client.put(url, {'action_response': {'mark_done': True}}, content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        event.refresh_from_db()
+        self.assertEqual(event.action_response, {'mark_done': True})
+        self.assertEqual(self.client.delete(url).status_code, 200)
+        event.refresh_from_db()
+        self.assertIsNone(event.action_response)
+
+
+class PinResetCodeTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user('pin', 'pin@example.com', 'x')
+        UserDetail.objects.get_or_create(user=self.user)
+
+    def code(self):
+        privacy.send_reset_code(self.user)
+        return re.search(r'code is (\d{6})', mail.outbox[-1].body).group(1)
+
+    def test_code_outlives_the_server_process_and_works_once(self):
+        code = self.code()
+        cache.clear()
+        self.assertTrue(privacy.check_reset_code(self.user.id, f' {code} '))
+        self.assertFalse(privacy.check_reset_code(self.user.id, code))
+
+    def test_code_stops_working_after_five_wrong_tries_or_15_minutes(self):
+        code = self.code()
+        wrong = '000000' if code != '000000' else '000001'
+        for _ in range(5):
+            self.assertFalse(privacy.check_reset_code(self.user.id, wrong))
+        self.assertFalse(privacy.check_reset_code(self.user.id, code))
+        code = self.code()
+        UserDetail.objects.filter(user=self.user).update(pin_reset_expires=timezone.now())
+        self.assertFalse(privacy.check_reset_code(self.user.id, code))

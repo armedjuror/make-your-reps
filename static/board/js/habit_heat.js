@@ -138,7 +138,7 @@ const HabitHeat = {
         const id = box.dataset.habit;
         const st = this.state[id] || { done: new Set(), late: new Set(), notes: {} };
         const created = box.dataset.created ? this.iso(new Date(box.dataset.created)) : '';
-        const today = this.iso(new Date());
+        const today = Resilient.logicalToday();
         const prep = box.dataset.kind === 'prep';
         const max = prep ? Math.max(1, ...Object.values(this.quantities || {})) : 0;
         const range = this.range;
@@ -218,7 +218,7 @@ const HabitHeat = {
 
     /** One tap logs today. If today is already logged, open the dialog instead (it offers Remove). */
     async logToday(habitId) {
-        const today = this.iso(new Date());
+        const today = Resilient.logicalToday();
         const st = this.state[habitId];
         if (st && st.done.has(today)) return this.openLog(habitId, today);
         this.current = { id: habitId, done: false };
@@ -236,7 +236,7 @@ const HabitHeat = {
     openLog(habitId, date) {
         const el = this.ensureModal();
         const habit = HabitsPage.find(habitId);
-        const today = this.iso(new Date());
+        const today = Resilient.logicalToday();
         this.current = { id: habitId };
         el.querySelector('#habitLogHabit').textContent = habit ? habit.habit : '';
         const input = el.querySelector('#habitLogDate');
@@ -251,7 +251,7 @@ const HabitHeat = {
     refreshLog() {
         const el = document.getElementById('habitLogModal');
         const d = el.querySelector('#habitLogDate').value;
-        const today = this.iso(new Date());
+        const today = Resilient.logicalToday();
         const done = !!(this.state[this.current.id] && this.state[this.current.id].done.has(d));
         const other = !!d && d !== today;
         el.querySelector('#habitLogWhyBox').hidden = !other;
@@ -270,7 +270,7 @@ const HabitHeat = {
         const reason = el.querySelector('#habitLogWhy').value.trim();
         const err = el.querySelector('#habitLogError');
         if (!date) { err.textContent = 'Pick a day.'; return; }
-        if (date !== this.iso(new Date()) && !reason) { err.textContent = 'Tell us why this day is not today.'; return; }
+        if (date !== Resilient.logicalToday() && !reason) { err.textContent = 'Tell us why this day is not today.'; return; }
         const btn = el.querySelector('#habitLogConfirm');
         btn.disabled = true;
         const res = await apiClient.put(`board/api/habits/${this.current.id}/toggle/`,

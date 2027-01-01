@@ -55,7 +55,6 @@ const Today = {
         for (const e of all) {
             const at = new Date(e.timestamp), end = this.ends(e);
             if (this.isPeople(e)) { if (!e.action_response) out.people.push(e); }
-            else if (e.event_type === 'meeting') (today && end <= now ? out.done : out.later).push(e);
             else if (Timeline._isOverdue(e)) out.late.push(e);
             else if (undone(e)) {
                 if (!today) out.later.push(e);
@@ -69,9 +68,8 @@ const Today = {
         const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
         for (const list of [out.later, out.missed, out.late, out.done, out.people]) list.sort(byTime);
         if (today) {
-            const open = (e) => undone(e) || e.event_type === 'meeting';
-            const running = out.later.filter(e => open(e) && new Date(e.timestamp) <= now);
-            out.now = running[running.length - 1] || out.later.find(open) || null;
+            const running = out.later.filter(e => undone(e) && new Date(e.timestamp) <= now);
+            out.now = running[running.length - 1] || out.later.find(undone) || null;
             out.later = out.later.filter(e => e !== out.now);
         }
         return out;
@@ -100,6 +98,11 @@ const Today = {
 
     // ── Rendering ────────────────────────────────────────────
     render() {
+        // Until the day has arrived, say so: an empty day would read as "nothing planned"
+        const waiting = !Timeline.loaded || (Timeline.loading && !Timeline.events.length);
+        const home = document.getElementById('pane-home');
+        home.classList.toggle('waiting', waiting);
+        if (waiting) return;
         const root = document.getElementById('today-root');
         if (!root || !Timeline.currentDate) return;
         if (!root.dataset.ready) this.mount(root);
@@ -118,7 +121,7 @@ const Today = {
         root.querySelector('[data-t="nowcol"]').hidden = !today;
         if (today) {
             root.querySelector('[data-t="now"]').innerHTML = this.nowHtml(s);
-            root.querySelector('[data-t="under"]').innerHTML = this.quickHtml() + this.peopleHtml(s) + this.catchHtml(s);
+            root.querySelector('[data-t="under"]').innerHTML = this.quickHtml(s) + this.peopleHtml(s) + this.catchHtml(s);
         }
         document.getElementById('timeline-list').innerHTML = this.laterHtml(s, today);
         root.querySelector('[data-t="squad"]').innerHTML = this.squadHtml();
@@ -245,7 +248,11 @@ const Today = {
                 <path class="me" d="${path(mine, 1, until)}"/><circle class="dot" cx="${X(until).toFixed(1)}" cy="${my.toFixed(1)}" r="${dot}"/>
                 <text class="n" x="${X(until).toFixed(1)}" y="${(my + dot * .35).toFixed(1)}" font-size="${dot}" text-anchor="middle">${n}</text></svg>`;
         };
-        return draw(1100, 250, 216, 19, 20, 20, [6, 9, 12, 15, 18, 21], 15, '') + draw(350, 176, 146, 13.5, 4, 16, [7, 12, 17, 22], 14, 's');
+        // On a wide screen the chart takes what the height allows, so the Now card and its icons stay in view
+        const wide = document.getElementById('today-root').clientWidth || 1100;
+        const tall = Math.round(Math.max(96, Math.min(250, window.innerHeight * .42 - 175)));
+        const short = Math.round(Math.max(84, Math.min(176, window.innerHeight * .5 - 320)));
+        return draw(wide, tall, tall - 30, 19, 20, Math.min(20, tall / 8), [6, 9, 12, 15, 18, 21], 14, '') + draw(350, short, short - 30, 13.5, 4, 16, [7, 12, 17, 22], 14, 's');
     },
 
     // ── Items ────────────────────────────────────────────────
@@ -257,7 +264,9 @@ const Today = {
             if (e.status === 'done' || e.status === 'skipped') return `data-rs="block-undo" data-entry="${id}"`;
             return e.status === 'dropped' ? '' : `data-rs="block" data-st="done" data-entry="${id}"`;
         }
-        if (this.isPeople(e) || e.event_type === 'meeting') return '';   // they have their own buttons
+        if (this.isPeople(e)) return '';   // they have their own buttons
+        // A meeting is done once joined, or ticked by hand; either can be undone
+        if (e.event_type === 'meeting') return !/^\d+$/.test(String(e.id)) ? '' : e.action_response ? `data-ui="tl-undo" data-id="${e.id}"` : `data-ui="tl-done" data-id="${e.id}" data-key="mark_done"`;
         if (e.action_response) return ['habit', 'todo'].includes(e.event_type) && 'mark_done' in e.action_response && /^\d+$/.test(String(e.id))
             ? `data-ui="tl-undo" data-id="${e.id}"` : '';
         if (!e.action) return '';
@@ -274,9 +283,15 @@ const Today = {
         return key && !Resilient.owns(e) ? `data-ui="tl-done" data-id="${UI.attr(e.id)}" data-key="${UI.attr(key)}"` : '';
     },
 
+    joinUrl(e) {
+        const url = e.event_type === 'meeting' && e.action && e.action.join;
+        return /^https?:\/\//i.test(url || '') ? url : '';
+    },
+
+    joinBtn(e, cls) { return `<a class="${cls}" href="${UI.attr(this.joinUrl(e))}" target="_blank" rel="noopener" data-join="${UI.attr(e.id)}">Join</a>`; },
+
     itemHtml(e, { warn = false, side = '', note = '' } = {}) {
-        const ended = e.event_type === 'meeting' && this.isToday() && this.ends(e) <= new Date();
-        const done = ended || !!e.action_response || ['done', 'skipped', 'dropped'].includes(e.status);
+        const done = !!e.action_response || ['done', 'skipped', 'dropped'].includes(e.status);
         const tap = this.tap(e);
         const simple = tap || done || !e.action;
         const skipped = e.status === 'skipped' || e.status === 'dropped' || (e.action_response && Object.values(e.action_response).includes(false));
@@ -288,6 +303,7 @@ const Today = {
                 <span class="ring ${done && !skipped ? 'on' : ''} ${warn ? 'warn' : ''} ${simple ? '' : 'dot'}"></span><span>${UI.esc(this.title(e))}${extra ? `<small>${UI.esc(extra)}</small>` : ''}</span></button>
             ${side || `<span class="when">${UI.time(e.timestamp)}</span>`}
             ${done && tap ? `<button type="button" class="btn-t" ${tap} aria-label="${UI.attr(`Undo: ${this.title(e)}`)}">Undo</button>` : ''}
+            ${this.joinUrl(e) && this.ends(e) > new Date() ? `<div class="timeline-actions">${this.joinBtn(e, 'btn-s')}</div>` : ''}
             ${!done && this.workout(e) ? `<div class="timeline-actions">${this.workoutBtn(e.fit_workout.id.slice(-10), e.fit_workout.fit.status, 'btn-s')}</div>` : ''}
             ${simple ? '' : Timeline.renderAction(e)}
             ${Timeline.reschedTarget === e.id ? Timeline._pickerHtml(String(e.id), 'Move') : ''}</div>`;
@@ -313,6 +329,7 @@ const Today = {
         const verb = { metric: 'Log it', journal: 'Write', sleep_tracker: 'Log it' }[/^metric-/.test(String(e.id)) ? 'metric' : e.event_type] || 'Mark done';
         const main = this.workout(e)
             ? this.workoutBtn(e.fit_workout.id.slice(-10), e.fit_workout.fit.status, 'btn-p') + (tap ? `<button type="button" class="btn-s" ${tap}>${verb}</button>` : '')
+            : this.joinUrl(e) ? this.joinBtn(e, 'btn-p') + (tap ? `<button type="button" class="btn-s" ${tap}>${verb}</button>` : '')
             : tap ? `<button type="button" class="btn-p" ${tap}>${verb}</button>` : Timeline.renderAction(e);
         return `<div><div class="mut">${when}${note ? ` · ${UI.esc(note)}` : ''}</div><h2>${UI.esc(this.title(e))}</h2></div>
             <div class="acts">${main}${focus}${skip}</div>`;
@@ -324,14 +341,18 @@ const Today = {
         return `<button type="button" class="${cls}" data-fit-tl="start" data-date="${UI.attr(date)}">${status === 'in_progress' ? 'Resume workout' : 'Start workout'}</button>`;
     },
 
-    /** Logging that has no place on the timeline: water, meals, last night's sleep, a workout with no block. */
-    quickHtml() {
+    /** The day's one-tap actions in one row of icons: the workout, meals, water, last night's sleep. */
+    quickHtml(s) {
         const q = Timeline.quick;
         if (!q) return '';
-        const btn = (kind, icon, label) => `<button type="button" class="btn-s" data-ui="quick-log" data-kind="${kind}">${UI.icon(icon)}${label}</button>`;
-        const html = [q.workout && this.workoutBtn(q.workout.date, q.workout.status, 'btn-s'),
-            q.water && btn('water', 'plus', 'Log water'), (q.protein || q.kcal) && btn('meal', 'plus', 'Log meal'),
-            q.sleep && !q.sleep.logged && btn('sleep', 'plus', 'Log sleep')].filter(Boolean).join('');
+        const btn = (kind, icon, label) => `<button type="button" class="btn-i" data-ui="quick-log" data-kind="${kind}" title="${label}" aria-label="${label}">${UI.icon(icon)}</button>`;
+        // A workout carried by a block that isn't on the Now card still starts from here
+        const block = !q.workout && Timeline.visible().find(e => e !== s.now && this.workout(e));
+        const w = q.workout || (block && { date: block.fit_workout.id.slice(-10), status: block.fit_workout.fit.status });
+        const start = w && (w.status === 'in_progress' ? 'Resume workout' : 'Start workout');
+        const html = [w && `<button type="button" class="btn-i go-fit" data-fit-tl="start" data-date="${UI.attr(w.date)}" title="${start}" aria-label="${start}">${UI.icon('fitness')}</button>`,
+            (q.protein || q.kcal) && btn('meal', 'meal', 'Log meal'), q.water && btn('water', 'water', 'Log water'),
+            q.sleep && !q.sleep.logged && btn('sleep', 'sleep', 'Log sleep')].filter(Boolean).join('');
         return html ? `<div class="quick">${html}</div>` : '';
     },
 
@@ -479,4 +500,12 @@ UI.on({
         Today.loadSquad();
     },
     'open-squad': (el, e) => { e.preventDefault(); Squads.open(Number(el.dataset.id)); },
+});
+
+// Joining a call counts as attending it. The link opens as usual.
+document.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[data-join]');
+    if (!a) return;
+    const e = Timeline.events.find(x => String(x.id) === a.dataset.join);
+    if (e && !e.action_response && /^\d+$/.test(String(e.id))) Timeline.respondToggle(Number(e.id), 'mark_done', true);
 });

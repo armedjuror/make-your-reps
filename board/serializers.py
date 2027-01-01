@@ -39,7 +39,9 @@ class UserDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserDetail
         # The PIN hash never leaves the server. The freeze bank is earned, not set by the client.
-        exclude = ('created_at', 'updated_at', 'private_pin_hash')
+        # The streak bookkeeping is the server's own; the client never reads or sets it
+        exclude = ('created_at', 'updated_at', 'private_pin_hash', 'streak_seen_through', 'streak_up_seen', 'freeze_level',
+                   'pin_reset_hash', 'pin_reset_expires', 'pin_reset_tries')
         read_only_fields = ['freezes']
 
     def get_has_private_pin(self, obj):

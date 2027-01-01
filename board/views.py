@@ -1222,7 +1222,7 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
             if current_featured >= self.MAX_FEATURED:
                 return Response({
                     'status': 'failed',
-                    'error': f'Maximum {self.MAX_FEATURED} featured items allowed'
+                    'error': f'You can pin up to {self.MAX_FEATURED} links. Unpin one first.'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = self.get_serializer(data=request.data)
@@ -1250,7 +1250,7 @@ class ReadingListItemViewSet(AuthenticatedModelViewSet):
             if current_featured >= self.MAX_FEATURED:
                 return Response({
                     'status': 'failed',
-                    'error': f'Maximum {self.MAX_FEATURED} featured items allowed'
+                    'error': f'You can pin up to {self.MAX_FEATURED} links. Unpin one first.'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = self.get_serializer(item, data=request.data, partial=True)
@@ -1493,15 +1493,15 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
 
     @respond.mapping.delete
     def unrespond(self, request, **kwargs):
-        """Undo a Done or Skip on a habit or todo: the card is open again and so is its source."""
+        """Undo a Done or Skip on a habit, todo or meeting: the card is open again and so is its source."""
         user_id = request.session.get('user_id')
         event = self.get_queryset().get(pk=int(kwargs['pk']), user_id=user_id)
         response = event.action_response or {}
-        if event.event_type not in (TimelineEventType.HABIT, TimelineEventType.TODO) or 'mark_done' not in response:
+        if event.event_type not in (TimelineEventType.HABIT, TimelineEventType.TODO, TimelineEventType.MEETING) or 'mark_done' not in response:
             return Response({'status': 'failed', 'error': 'There is nothing to undo here'},
                             status=status.HTTP_400_BAD_REQUEST)
         result = {'propagated': False}
-        if response.get('mark_done'):
+        if response.get('mark_done') and event.event_type != TimelineEventType.MEETING:   # nothing behind a meeting
             result = self._propagate_action(event, {'mark_done': False}, user_id)
             if not result.get('propagated'):
                 return Response({'status': 'failed', 'error': result.get('reason') or 'Could not undo that'},
@@ -2004,7 +2004,8 @@ class GamificationView(APIView):
         if not user_id:
             return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
 
-        from board.gamification import get_level_info
+        from board.gamification import get_level_info, trophy_board
+        from board.streaks import FREEZE_BONUS_EVERY, FREEZE_EVERY, MAX_FREEZES
         # Closes any idle days, so a lapsed streak shows as lapsed instead of its old number.
         ud = refresh_streak(user_id)
         level_num, level_name, threshold, next_threshold = get_level_info(ud.total_points)
@@ -2028,10 +2029,42 @@ class GamificationView(APIView):
                 'longest_streak': ud.longest_streak,
                 'freezes': ud.freezes,
                 'achievements': serializer.data,
+                'trophies': trophy_board(user_id),
+                'freeze_rules': {'max': MAX_FREEZES, 'have': ud.freezes, 'next_streak_in': FREEZE_EVERY - ud.current_streak % FREEZE_EVERY,
+                                 'next_month_in': FREEZE_BONUS_EVERY - ud.current_streak % FREEZE_BONUS_EVERY},
                 'unlocked_count': UserAchievement.objects.filter(user_id=user_id).count(),
                 'total_count': achievements.count(),
             }
         })
+
+
+class StreakEventsView(APIView):
+    """Streak changes not yet shown to the user (GET), and marking them shown (POST)."""
+
+    def get(self, request):
+        user_id = request.session.get('user_id')
+        if not user_id:
+            return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
+        from board.streak_events import pending_events
+        return Response({'status': 'success', 'data': pending_events(user_id)})
+
+    def post(self, request):
+        user_id = request.session.get('user_id')
+        if not user_id:
+            return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
+        from board.days import logical_today
+        today = logical_today(user_id)
+        try:
+            day = date.fromisoformat(str(request.data.get('today')))
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'today (YYYY-MM-DD) is required'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        day = min(day, today)
+        changes = {'streak_seen_through': day - timedelta(days=1)}
+        if request.data.get('up'):
+            changes['streak_up_seen'] = day
+        UserDetail.objects.filter(user_id=user_id).update(**changes)
+        return Response({'status': 'success'})
 
 
 class OnboardingCompleteView(APIView):
@@ -2279,11 +2312,20 @@ class ProductivityScoreHistoryView(APIView):
             return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
 
         from datetime import timedelta
-        days = min(int(request.GET.get('days', 7)), 30)
+        try:
+            days = max(1, min(int(request.GET.get('days', 7)), 365))
+        except ValueError:
+            days = 7
         now = timezone.now()
         today = timezone.localdate()
 
-        span = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]
+        # Longer ranges stop where the account began; 30 days and under always show in full
+        from django.contrib.auth.models import User
+        from board.models import DaySummary
+        joined = timezone.localtime(User.objects.get(pk=user_id).date_joined).date()
+        first = DaySummary.objects.filter(user_id=user_id).order_by('date').values_list('date', flat=True).first()
+        start = max(today - timedelta(days=days - 1), min(joined, first or joined, today - timedelta(days=29)))
+        span = [start + timedelta(days=i) for i in range((today - start).days + 1)]
         scores = _productivity_scores(user_id, span, now=now, include_private=privacy.include_private(request))
         history = [{'date': d.isoformat(), 'score': scores[d]['total']} for d in span]
 

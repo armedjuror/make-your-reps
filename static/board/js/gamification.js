@@ -114,13 +114,19 @@ const Gamification = {
         };
     },
 
+    /** The trophy level closest to being earned: by share done, then by the smaller target. */
+    nextTrophy(d) {
+        const share = (t) => t.next.have / t.next.target;
+        return (d.trophies || []).filter(t => t.next && t.next.have < t.next.target).sort((a, b) => share(b) - share(a) || a.next.target - b.next.target)[0] || null;
+    },
+
     async celebrateAchievements(list) {
         await this.load();                       // refresh so descriptions and level are current
         for (const a of list) {
             const full = (this.data && this.data.achievements || []).find(x => x.key === a.key) || a;
             SharePoster.celebrate(this.achievementSpec({ ...full, unlocked_at: new Date().toISOString() }), {
                 heading: 'Achievement unlocked!',
-                message: `You earned "${a.name}"${a.points ? ` (+${a.points} pts)` : ''}. Show it off?`,
+                message: `You earned "${a.name}"${a.points ? ` (+${a.points} pts${a.freeze ? ', +1 streak freeze' : ''})` : ''}. Show it off?`,
             });
         }
     },

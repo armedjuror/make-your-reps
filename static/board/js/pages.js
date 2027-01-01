@@ -13,7 +13,7 @@ const HabitsPage = {
     DAYS: 21,
     KINDS: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
 
-    today() { return HabitHeat.iso(new Date()); },
+    today() { return Resilient.logicalToday(); },
     range() { const end = UI.addDays(this.today(), -this.shift * this.DAYS); return [UI.addDays(end, 1 - this.DAYS), end]; },
     find(id) { return this.habits.find(h => String(h.id) === String(id)); },
     wd(iso) { return (new Date(iso + 'T12:00:00').getDay() + 6) % 7; },
@@ -297,18 +297,28 @@ const ProgressPage = {
         const root = document.getElementById('progress-root'), d = Gamification.data;
         if (!root || !d) return;
         const togo = Math.max(0, d.xp_needed - d.xp_in_level), top = !d.xp_needed || togo === 0;
-        const won = d.achievements.filter(a => a.unlocked), rest = d.achievements.filter(a => !a.unlocked);
+        const trophies = d.trophies || [], earned = trophies.reduce((a, t) => a + t.level, 0), all = trophies.reduce((a, t) => a + t.levels, 0);
+        const next = Gamification.nextTrophy(d);
         root.innerHTML = UI.head({ flip: true, act: `Level ${d.level}`, be: top ? UI.esc(d.level_name) : `${UI.n(togo)} points to ${d.level + 1}`, back: 'you',
-                lede: `${UI.esc(d.level_name)}. ${d.current_streak} day streak, best ${d.longest_streak}, and ${d.freezes || 0} streak freeze${d.freezes === 1 ? '' : 's'} saved for bad days`,
+                lede: `${UI.esc(d.level_name)}. ${d.current_streak} day streak, best ${d.longest_streak}, and <button type="button" class="linkish" data-freeze>${d.freezes || 0} streak freeze${d.freezes === 1 ? '' : 's'}</button> saved for bad days${next ? `<br>Next trophy: ${UI.esc(next.next.title)}, ${next.next.have} of ${next.next.target}` : ''}`,
                 tools: UI.seg('progress-days', 'How far back', [[30, '30 days'], [90, '90 days'], [365, 'A year']], this.days) })
             + this.lineHtml()
-            + `<div class="cols"><section class="wide"><h2 class="t">${won.length} badge${won.length === 1 ? '' : 's'} earned, ${rest.length} in sight</h2><div class="badges">
-                ${won.map(a => `<button type="button" class="badge-u" data-share="achievement" data-key="${UI.attr(a.key)}" title="Share this badge"><b>${UI.esc(a.name)}</b><small>${a.unlocked_at ? `Earned ${new Date(a.unlocked_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : 'Earned'}</small></button>`).join('')}
-                ${rest.map(a => `<div class="badge-u"><b>${UI.esc(a.name)}</b><small>${UI.esc(a.description)}</small></div>`).join('')}</div></section>
+            + `<div class="cols"><section class="wide"><h2 class="t">Trophies: ${earned} of ${all} levels earned</h2><div class="badges">
+                ${[...trophies].sort((x, y) => (y.level > 0) - (x.level > 0)).map(t => this.trophyHtml(t)).join('')}</div></section>
             <section class="side" style="display:flex;flex-direction:column;gap:24px"><div><h2 class="t">Today&rsquo;s score ${General.score ? `${General.score.total} of 10` : ''}</h2><div class="score-breakdown">${General.score ? General.scoreBreakdownHtml(General.score) : ''}</div></div>
                 <div id="hallmarked-habits-list"><h2 class="t">Habits you&rsquo;ve formed</h2>${this.hallmarks.map(h => `<div style="margin-bottom:14px"><b>${UI.esc(h.habit)}</b><div class="mut">Becoming ${UI.esc(UI.who(h.identity))}. ${UI.n(h.stats.total_reps)} reps, best streak ${h.stats.max_streak}</div>
-                    <button type="button" class="btn-t" data-share="hallmark" data-habit-id="${h.id}">Share</button></div>`).join('') || '<div class="mut">When a habit runs on its own, hallmark it and it lands here</div>'}</div>
+                    <div class="row-gap" style="justify-content:space-between"><button type="button" class="btn-t" data-share="hallmark" data-habit-id="${h.id}">Share</button>
+                    <button type="button" class="btn-i bare" style="color:var(--u-warn)" data-ui="hallmark-delete" data-id="${h.id}" title="Delete" aria-label="${UI.attr(`Delete ${h.habit}`)}">${UI.icon('trash')}</button></div></div>`).join('') || '<div class="mut">When a habit runs on its own, hallmark it and it lands here</div>'}</div>
                 <div class="row-gap"><button type="button" class="btn-s" data-share="streak">Share my streak</button><button type="button" class="btn-s" data-share="level">Share my level</button></div></section></div>`;
+    },
+
+    trophyHtml(t) {
+        const n = t.next, won = t.level > 0;
+        const level = t.levels > 1 ? `<em>Level ${t.level} of ${t.levels}</em>` : '';
+        const when = t.unlocked_at ? `Earned ${new Date(t.unlocked_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
+        const toward = n ? `<small>${won ? `Next, ${UI.esc(n.title)}: ` : ''}${UI.esc(n.description)}</small>${n.target > 1 ? `<span class="tbar"><i style="width:${Math.round(100 * n.have / n.target)}%"></i></span><small>${UI.n(n.have)} of ${UI.n(n.target)}</small>` : ''}` : '';
+        return `<div class="badge-u ${won ? 'won' : ''}"><i class="${UI.attr(t.icon)}" aria-hidden="true"></i><div><b>${UI.esc(won ? t.title : n.title)}</b>${level}${when ? `<small>${when}</small>` : ''}${toward}</div>
+            ${won ? `<button type="button" class="shr" data-share="achievement" data-key="${UI.attr(t.key)}" title="Share" aria-label="${UI.attr(`Share ${t.title}`)}">${UI.icon('share')}</button>` : ''}</div>`;
     },
 
     /** Daily score out of 10, as the line; the dotted one is the trend. Tap a day of 7 or more to share it. */
@@ -335,6 +345,13 @@ const ProgressPage = {
     },
 };
 UI.on({
-    'progress-days': async (el) => { ProgressPage.days = Number(el.dataset.val); await ProgressPage.loadHistory(); ProgressPage.render(); General.loadProductivityScore(); },
+    'progress-days': async (el) => {
+        ProgressPage.days = Number(el.dataset.val);
+        ProgressPage.render();                     // the choice shows at once, the line dims until its data is in
+        document.querySelectorAll('#progress-root svg.line').forEach(x => x.classList.add('loading'));
+        await ProgressPage.loadHistory();
+        ProgressPage.render();
+    },
+    'hallmark-delete': (el) => { currentHabitData = { id: el.dataset.id }; HabitsPage.modal('deleteConfirmModal'); },
     'share-day': (el) => Gamification.shareDay(ProgressPage.history[Number(el.dataset.i)]),
 });

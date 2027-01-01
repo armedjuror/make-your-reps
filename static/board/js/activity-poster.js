@@ -41,7 +41,7 @@ const ActivityPoster = (() => {
     const S = () => SharePoster.internal;
     const loadPrefs = () => { try { return JSON.parse(localStorage.getItem(PREFS_KEY)) || {}; } catch (e) { return {}; } };
     const savePrefs = (p) => { try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) { /* unavailable */ } };
-    const logoUrl = () => (location.protocol === 'chrome-extension:' ? 'images/logo_128.png' : '/static/images/logo.png');
+    const logoUrl = (theme) => (location.protocol === 'chrome-extension:' ? 'images/logo_128.png' : (window.ThemeLogo ? `/static/images/logo/${SharePoster.themes[theme] ? theme : 'ink'}.png` : '/static/images/logo.png'));
 
     const images = {};
     function img(src) {
@@ -151,7 +151,7 @@ const ActivityPoster = (() => {
         const W = F.w, H = F.h, cx = W / 2;
         const icon = S().resolveIcon(spec.icon);
         await S().loadFonts(T.font, icon);
-        const logo = await img(logoUrl());
+        const logo = await img(logoUrl(state.theme));
         const placed = await Promise.all(state.stickers.map(async s => ({ ...s, im: await stickerImg(s.key) })));
 
         canvas.width = W; canvas.height = H;
@@ -294,6 +294,7 @@ const ActivityPoster = (() => {
         I.setOpen(true);
         const el = I.el;
         const prefs = loadPrefs();
+        if (prefs.theme === 'gym') prefs.theme = 'forge';
         const current = (typeof Theme !== 'undefined' && Theme.current) ? Theme.current() : 'ink';
         const statKeys = spec.stats.map(s => s.key);
         const state = {

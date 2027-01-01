@@ -12,11 +12,11 @@
 [data-theme="terminal"] { --auth-font: 'JetBrains Mono'; }
 [data-theme="tech"]     { --auth-font: 'Space Grotesk'; }
 [data-theme="aurora"], [data-theme="light"], [data-theme="paper"], [data-theme="plain"] { --auth-font: 'Plus Jakarta Sans'; }
-[data-theme="gym"]      { --auth-font: 'Figtree'; }
+[data-theme="forge"]      { --auth-font: 'Figtree'; }
 [data-theme="coach"]    { --auth-font: 'Barlow Condensed'; }
 [data-theme="garden"]   { --auth-font: 'Nunito'; }
 [data-theme="orbit"]    { --auth-font: 'Space Mono'; }
-[data-theme="quest"]    { --auth-font: 'DotGothic16'; }
+[data-theme="quest"]    { --auth-font: 'Fredoka'; }
 
 [hidden] { display: none !important; }
 .visually-hidden {

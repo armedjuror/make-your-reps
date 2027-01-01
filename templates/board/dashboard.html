@@ -10,19 +10,19 @@
     <script>
         // Apply the saved theme before first paint to avoid a flash.
         (function () {
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' }, ok = ['gym', 'ink', 'terminal', 'tech', 'aurora', 'coach', 'garden', 'orbit', 'quest'], t = null;
+            var map = { gym: 'forge', dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' }, ok = ['forge', 'ink', 'terminal', 'tech', 'aurora', 'coach', 'garden', 'orbit', 'quest'], t = null;
             try { t = localStorage.getItem('mr_theme'); } catch (e) {}
             t = map[t] || t;
-            if (ok.indexOf(t) < 0) t = '{{ user_detail.default_theme|default:"gym" }}';
+            if (ok.indexOf(t) < 0) t = '{{ user_detail.default_theme|default:"forge" }}';
             t = map[t] || t;
-            t = ok.indexOf(t) < 0 ? 'gym' : t;
+            t = ok.indexOf(t) < 0 ? 'forge' : t;
             document.documentElement.setAttribute('data-theme', t);
             // The sidebar stays how it was left: expanded unless the user made it slim
             var rail = null;
             try { rail = localStorage.getItem('mr_rail'); } catch (e) {}
             document.documentElement.setAttribute('data-rail', rail === 'slim' ? 'slim' : 'open');
             // Each theme's --paper-bg-end (style.css), before the CSS is in
-            var edge = { gym: '#12131c', ink: '#040404', terminal: '#050806', tech: '#040712', aurora: '#f4f3ff',
+            var edge = { forge: '#12131c', ink: '#040404', terminal: '#050806', tech: '#040712', aurora: '#f4f3ff',
                          coach: '#050505', garden: '#e2edd6', orbit: '#04030a', quest: '#bfe8ff' };
             var m = document.querySelector('meta[name="theme-color"]');
             if (m) m.setAttribute('content', edge[t]);
@@ -32,7 +32,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&family=Nunito:wght@400;500;600;700;900&family=Space+Mono:wght@400;700&family=DotGothic16&family=Archivo:wdth,wght@125,900&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&family=Nunito:wght@400;500;600;700;900&family=Space+Mono:wght@400;700&family=DotGothic16&family=Fredoka:wght@400;500;600;700&family=Archivo:wdth,wght@125,900&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/dashboard.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'squads/squads.css' %}?v={{ ASSET_VERSION }}">
@@ -51,6 +51,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Make Your Reps">
     <link rel="apple-touch-icon" href="{% static 'images/logo.png' %}">
+    <script src="{% static 'board/js/theme-logo.js' %}?v={{ ASSET_VERSION }}"></script>
 </head>
 <body class="ui" data-font="Figtree" data-clock="12h">
 
@@ -79,16 +80,14 @@
                     <div class="search-engine-dropdown" id="search-engine-dropdown"></div>
                 </div>
             </div>
-            <div class="top-right">
-                <div class="only-home">
-                    <a class="stats" id="stats" href="#achievements" data-go="achievements" title="Open Progress"></a>
-                    <div class="seg" id="day-bar" role="group" aria-label="What kind of day is it?"></div>
-                    <button type="button" class="btn-i" data-ui="change" title="Change today" aria-label="Change today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
-                </div>
-                <button type="button" class="btn-i add-btn" data-ui="add" title="Add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="stats" id="stats"></div>
+            <nav class="pins" id="pins" aria-label="Pinned links"></nav>
+            <button type="button" class="btn-i add-btn" data-ui="add" title="Add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="top-right only-home">
+                <div class="seg" id="day-bar" role="group" aria-label="What kind of day is it?"></div>
+                <button type="button" class="btn-i" data-ui="change" title="Change today" aria-label="Change today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
             </div>
         </div>
-        <nav class="pins" id="pins" aria-label="Pinned links"></nav>
 
         <!-- Notices: focus, invites -->
         <div id="pomodoro-toast" class="pomo-toast" role="status">
@@ -102,16 +101,16 @@
         </div>
 
         <!-- Pages. Each script draws its own into the root -->
-        <div class="pane" id="pane-home"><div id="day-note"></div><div class="page" id="today-root"></div></div>
-        <div class="pane" id="pane-habits" style="display:none;"><div class="page" id="habits-root"></div></div>
-        <div class="pane" id="pane-todos" style="display:none;"><div class="page" id="todos-root"></div></div>
-        <div class="pane" id="pane-routine" style="display:none;"><div class="page" id="routine-root"></div></div>
-        <div class="pane" id="pane-trackers" style="display:none;"><div class="page" id="trackers-root"></div></div>
-        <div class="pane" id="pane-journals" style="display:none;"><div class="page" id="journal-root"></div></div>
-        <div class="pane" id="pane-fitness" style="display:none;"><div id="fitness-root"></div></div>
-        <div class="pane" id="pane-prep" style="display:none;"><div class="page" id="prep-root"></div></div>
-        <div class="pane" id="pane-achievements" style="display:none;"><div class="page" id="progress-root"></div></div>
-        <div class="pane" id="pane-reading-list" style="display:none;"><div class="page" id="bookmarks-root"></div></div>
+        <div class="pane waiting" id="pane-home"><div id="day-note"></div><div class="page-wait" role="status"><span></span>Loading&hellip;</div><div class="page" id="today-root"></div></div>
+        <div class="pane" id="pane-habits" style="display:none;"><div class="page" id="habits-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-todos" style="display:none;"><div class="page" id="todos-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-routine" style="display:none;"><div class="page" id="routine-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-trackers" style="display:none;"><div class="page" id="trackers-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-journals" style="display:none;"><div class="page" id="journal-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-fitness" style="display:none;"><div id="fitness-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-prep" style="display:none;"><div class="page" id="prep-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-achievements" style="display:none;"><div class="page" id="progress-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
+        <div class="pane" id="pane-reading-list" style="display:none;"><div class="page" id="bookmarks-root"><div class="page-wait" role="status"><span></span>Loading&hellip;</div></div></div>
         <div class="pane" id="pane-plan" style="display:none;"><div class="page" id="plan-root"></div></div>
         <div class="pane" id="pane-you" style="display:none;"><div class="page" id="you-root"></div></div>
 
@@ -179,6 +178,7 @@
                                     <option value="Barlow Condensed">Barlow Condensed</option>
                                     <option value="Nunito">Nunito</option>
                                     <option value="Space Mono">Space Mono</option>
+                                    <option value="Fredoka">Fredoka</option>
                                     <option value="DotGothic16">DotGothic16</option>
                                 </select>
                             </div>
@@ -912,7 +912,7 @@
 
     <!-- PWA Install Banner (mobile only) -->
     <div id="pwa-banner" class="pwa-banner" style="display:none;" role="banner">
-        <img src="{% static 'images/logo.png' %}" class="pwa-banner-icon" alt="">
+        <img data-logo src="{% static 'images/logo.png' %}" class="pwa-banner-icon" alt="">
         <div class="pwa-banner-text">
             <strong>Make Your Reps</strong>
             <span id="pwa-banner-sub">Add to Home Screen for the best experience</span>
@@ -987,7 +987,9 @@
     <script src="{% static 'board/js/activity-poster.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/integrations.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/prep.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/busy.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/gamification.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/streak-fx.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/greeting.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'squads/squads.js' %}?v={{ ASSET_VERSION }}"></script>
     <script>

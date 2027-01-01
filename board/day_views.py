@@ -1066,7 +1066,7 @@ class PrivatePinView(APIView):
         if detail.private_pin_hash:
             ok_, err, wait = privacy.try_unlock(request, detail, request.data.get('current_pin'))
             if not ok_:
-                return fail('Current PIN is wrong' if err == 'wrong_pin' else err,
+                return fail('Current PIN is wrong' if err == 'wrong_pin' else privacy.message(err, wait),
                             http.HTTP_403_FORBIDDEN, retry_after=wait)
         privacy.set_pin(detail, pin)
         minutes = request.data.get('unlock_minutes')
@@ -1083,7 +1083,7 @@ class PrivateUnlockView(APIView):
         ok_, err, wait = privacy.try_unlock(request, detail, request.data.get('pin'))
         if not ok_:
             code = http.HTTP_429_TOO_MANY_REQUESTS if err == 'locked_out' else http.HTTP_403_FORBIDDEN
-            return fail(err, code, retry_after=wait)
+            return fail(privacy.message(err, wait), code, retry_after=wait)
         return ok({'unlocked': True, 'unlock_minutes': detail.private_unlock_minutes})
 
 

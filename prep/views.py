@@ -129,7 +129,7 @@ def uninstalled(request):
 def _theme(detail):
     theme = getattr(detail, 'default_theme', None) or 'ink'
     return {'dark': 'ink', 'light': 'aurora', 'paper': 'aurora', 'plain': 'aurora', 'sensei': 'garden',
-            'gym': 'ink'}.get(theme, theme)   # the Prep apps have no gym theme
+            'gym': 'forge'}.get(theme, theme)
 
 
 @bearer

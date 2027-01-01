@@ -9,10 +9,15 @@ locked, nothing hints at private items: they are absent, not placeholders.
 """
 import random
 import time
+from datetime import timedelta
 
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.core.mail import send_mail
+from django.db.models import F
+from django.utils import timezone
+
+from board.models import UserDetail
 
 MAX_WRONG_PINS = 5
 LOCKOUT_SECONDS = 15 * 60
@@ -26,6 +31,14 @@ def is_unlocked(request):
 def include_private(request):
     """True when private rows may be shown on this request."""
     return is_unlocked(request)
+
+
+def message(err, wait=0):
+    """What to tell the person for a try_unlock error."""
+    if err == 'locked_out':
+        minutes = max(1, -(-int(wait) // 60))
+        return f"Too many wrong tries. Try again in {minutes} minute{'' if minutes == 1 else 's'}."
+    return {'wrong_pin': "That PIN isn't right.", 'no_pin': "You haven't set a PIN yet."}.get(err, err)
 
 
 def valid_pin(pin):
@@ -78,13 +91,13 @@ def lock(request):
 
 # ── Forgotten PIN: email one-time code ─────────────────────
 
-def _otp_key(user_id):
-    return f'pin-otp:{user_id}'
-
-
 def send_reset_code(user):
     code = f'{random.SystemRandom().randrange(10**6):06d}'
-    cache.set(_otp_key(user.id), make_password(code), OTP_SECONDS)
+    # Kept in the database: the default cache lives inside one server process, so a code
+    # saved there is lost on restart and unseen by the other workers
+    UserDetail.objects.filter(user_id=user.id).update(
+        pin_reset_hash=make_password(code), pin_reset_tries=0,
+        pin_reset_expires=timezone.now() + timedelta(seconds=OTP_SECONDS))
     if user.email:
         send_mail(
             'Your Make Your Reps privacy PIN reset code',
@@ -95,8 +108,14 @@ def send_reset_code(user):
 
 
 def check_reset_code(user_id, code):
-    hashed = cache.get(_otp_key(user_id))
-    if not hashed or not check_password(str(code), hashed):
+    detail = UserDetail.objects.filter(user_id=user_id)
+    row = detail.values('pin_reset_hash', 'pin_reset_expires', 'pin_reset_tries').first()
+    if not row or not row['pin_reset_hash'] or row['pin_reset_expires'] < timezone.now():
         return False
-    cache.delete(_otp_key(user_id))
+    if row['pin_reset_tries'] >= MAX_WRONG_PINS:
+        return False
+    if not check_password(str(code).strip(), row['pin_reset_hash']):
+        detail.update(pin_reset_tries=F('pin_reset_tries') + 1)
+        return False
+    detail.update(pin_reset_hash='', pin_reset_expires=None)
     return True

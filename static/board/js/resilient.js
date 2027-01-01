@@ -612,8 +612,8 @@ const Resilient = {
     pinSetupDialog() {
         this.dialog('Set a PIN for private items',
             this.lead('Private habits and trackers stay hidden until you unlock them with this PIN.') +
-            this.say({ html: 'My new PIN is <input id="rs-pin" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="4&ndash;12 digits">', need: true,
-                       msg: 'Pick 4 to 12 digits you&rsquo;ll remember.' },
+            this.say({ html: 'My new PIN is <input id="rs-pin" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="4&ndash;6 digits">', need: true,
+                       msg: 'Pick 4 to 6 digits you&rsquo;ll remember.' },
                      { html: 'and once more: <input id="rs-pin2" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="repeat it">', need: true,
                        msg: 'Type it again so we know it&rsquo;s right.' }), [
             { label: 'Cancel' },
@@ -633,8 +633,8 @@ const Resilient = {
         this.dialog('Reset PIN', this.lead('Tap &ldquo;Send code&rdquo; and we&rsquo;ll email you a code.') +
             this.say({ html: 'The code I got is <input id="rs-code" type="text" autocomplete="one-time-code" class="form-input" placeholder="123456">', need: true,
                        msg: 'Check your email for the code.' },
-                     { html: 'and my new PIN is <input id="rs-pin" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="4&ndash;12 digits">', need: true,
-                       msg: 'Pick 4 to 12 digits.' }), [
+                     { html: 'and my new PIN is <input id="rs-pin" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="4&ndash;6 digits">', need: true,
+                       msg: 'Pick 4 to 6 digits.' }), [
             { label: 'Send code', run: async (o) => {
                 const res = await apiClient.post('board/api/private/reset/request/', {});
                 return res.status === 'success' ? 'Code sent. Check your email.' : (res.error || 'Could not send a code');
