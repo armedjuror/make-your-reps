@@ -24,18 +24,14 @@ const Timeline = {
         this._bindEvents();
     },
 
-    async navigateDate(direction) {
-        if (this.loading) return;
-        const d = new Date(this.currentDate + 'T12:00:00');
-        d.setDate(d.getDate() + direction);
-        const newDate = getDate(d);
-
-        if (newDate > this._maxDate()) return;
-
-        this.currentDate = newDate;
+    async goTo(date) {
+        if (this.loading || date > this._maxDate()) return;
+        this.currentDate = date;
         this.events = [];
         this.hasMore = true;
-        await this.loadEvents();
+        const loading = this.loadEvents();
+        this.render();   // says it is loading
+        await loading;
     },
 
     async loadEvents(before = null) {

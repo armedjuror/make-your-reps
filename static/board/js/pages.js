@@ -26,7 +26,10 @@ const HabitsPage = {
 
     async fetch() {
         const res = await apiClient.get('board/api/habits/', { silent: true });
-        if (res.status === 'success') { this.habits = res.data; this.heat = {}; }
+        if (res.status === 'success') {
+            this.habits = res.data; this.heat = {};
+            if (typeof Greeting !== 'undefined') Greeting.schedule();   // its nudges name a habit
+        }
         return res;
     },
 
