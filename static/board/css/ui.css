@@ -342,7 +342,7 @@ h1.h .be { color: var(--u-head); }
 .cells button.out { visibility: hidden; } .cells button.now { outline: 2px solid var(--u-rival); outline-offset: 1px; }
 .det { display: flex; flex-direction: column; gap: 18px; }
 .det h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; color: var(--ink-black); } .det p { margin: 8px 0 0; font-size: 17px; line-height: 1.45; color: var(--u-text2); }
-.det .shut { display: none; align-self: flex-end; margin: -12px 0 -32px; }
+.det .shut { align-self: flex-end; margin: -12px 0 -14px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 0; } .facts dt { font-size: 15px; font-weight: 400; color: var(--u-muted); } .facts dd { margin: 0; }
 .ui .habit-month-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; } .ui .habit-range { margin: 0; }
 .ui .habit-heat { height: auto; min-height: 0; padding-top: 4px; } .ui .hh-cell { background: var(--u-track); color: var(--u-muted); } .ui .hh-cell.done { background: var(--ink-brown); color: var(--on-accent); }
@@ -658,3 +658,27 @@ a.btn-p:hover { color: var(--u-pri-fg); } a.btn-s:hover { color: var(--u-soft-fg
 @media (max-width: 699px) { .dc-all { padding-left: 0; } .dc-lane { left: 60px; } .dc-hit { font-size: 14px; } }
 /* narrow laptops: the search box gives way so the pins and add stay on its row */
 @media (min-width: 700px) and (max-width: 1099px) { .top > .search-section { flex: 1 1 0; min-width: 150px; } }
+.habit-cols > .wide { display: flex; flex-direction: column; gap: 28px; }
+/* ‹ month › on one line */
+.ui .habit-month-bar .calendar-nav { flex: none; margin: 0; gap: 4px; }
+.ui .habit-month-bar { flex-wrap: wrap; } .ui .habit-month-bar .habit-range { flex-basis: 100%; }
+.ui .habit-month-bar { column-gap: 2px; } .ui .habit-month-bar .calendar-nav .btn-i { width: 32px; min-width: 32px; padding: 0; }
+.ui .habit-month-bar .journal-month-btn { gap: 4px; white-space: nowrap; font-size: 16px !important; }
+/* the sidebar's collapse button sits at the bottom; shorter screens tighten the list so it stays in view */
+.rail .rail-toggle { align-self: flex-start; width: 44px; }
+html[data-rail="slim"] .rail .rail-toggle { align-self: center; }
+@media (max-height: 800px) { .rail { padding-top: 12px; padding-bottom: 10px; gap: 8px; } .rail a.nav, .rail button.nav { height: 38px; } .rail .rail-toggle { height: 38px; } }
+/* sub-task window over a habit's tick or day, and the half-filled mark for "some done" */
+.steps-pop { position: fixed; z-index: 1300; width: min(280px, calc(100vw - 16px)); max-height: 70vh; overflow-y: auto; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 4px; background: var(--u-solid); color: var(--ink-black); border: var(--u-card-bd, 1px solid var(--u-line)); border-radius: var(--u-r-card); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.steps-pop .sp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; } .steps-pop small { color: var(--u-muted); white-space: nowrap; }
+.steps-pop label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; } .steps-pop input { width: 20px; height: 20px; flex: none; accent-color: var(--ink-brown); }
+.steps-pop p { margin: 0; } .steps-pop .btn-s { margin-top: 6px; }
+.cells button.part { background: linear-gradient(to top, var(--ink-brown) 50%, var(--u-track) 50%); }
+.ht .tick .ring.part { background: linear-gradient(to top, var(--ink-brown) 50%, transparent 50%); }
+/* Week / Month / Year first, then the ‹ › that picks which one */
+.ui .habit-month-bar .habit-range { margin: 0 0 6px; }
+.ui .habit-month-bar .hh-nav { display: flex; align-items: center; gap: 2px; min-height: 44px; } .ui .habit-month-bar .hh-nav .btn-i { width: 32px; min-width: 32px; padding: 0; } .ui .hh-nav b { font-size: 16px; font-weight: 600; white-space: nowrap; color: var(--ink-black); }
+/* the month arrows carry an inline display, so hiding them in week and year view needs !important */
+.ui .habit-month-bar.range-other .calendar-nav { display: none !important; }
+/* some sub-tasks done: half-filled in the card's week, month and year squares */
+.habit-heat .hh-cell.part { background: linear-gradient(to top, var(--ink-brown) 50%, var(--grid-dots) 50%); }
