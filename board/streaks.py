@@ -9,6 +9,8 @@ over scheduled days and respect frozen days and Light / Disrupted excusal.
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import F, Value
+from django.db.models.functions import Least
 from django.utils import timezone
 
 from board.days import get_detail, logical_today, resolve_day
@@ -18,9 +20,16 @@ from board.models import (
 from squads.scoping import visible_items
 
 COUNTS = {'met', 'reset', 'legacy'}   # outcomes that add to the streak
-MAX_FREEZES = 2
+MAX_FREEZES = 5
 FREEZE_EVERY = 7                      # +1 freeze per this many consecutive counted days
+FREEZE_BONUS_EVERY = 30               # and one more at every 30
 HISTORY_DAYS = 800
+
+
+def grant_freeze(user_id, n=1):
+    """Add ``n`` streak freezes, up to the cap."""
+    return UserDetail.objects.filter(user_id=user_id, freezes__lt=MAX_FREEZES) \
+        .update(freezes=Least(F('freezes') + n, Value(MAX_FREEZES)))
 
 
 # ── Day close ──────────────────────────────────────────────
@@ -100,9 +109,9 @@ def close_day(user_id, target_date, now=None):
     )
     if outcome in COUNTS:
         run = _consecutive_counted(user_id, target_date)
-        if run and run % FREEZE_EVERY == 0 and detail.freezes < MAX_FREEZES:
-            detail.freezes += 1
-            detail.save(update_fields=['freezes'])
+        earned = sum(1 for every in (FREEZE_EVERY, FREEZE_BONUS_EVERY) if run and run % every == 0)
+        if earned:
+            grant_freeze(user_id, earned)
     _settle_metric_habits(user_id, target_date)
     return summary
 

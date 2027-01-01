@@ -8,9 +8,9 @@
     {% block head_extra %}{% endblock %}
     <script>
         (function () {
-            var ok = ['gym', 'ink', 'terminal','tech','aurora','coach','garden','orbit','quest'], t = null;
+            var ok = ['forge', 'ink', 'terminal','tech','aurora','coach','garden','orbit','quest'], t = null;
             try { t = localStorage.getItem('mr_theme'); } catch (e) {}
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' };
+            var map = { gym: 'forge', dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' };
             t = map[t] || t;
             document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
         })();
@@ -81,6 +81,7 @@
         {% block extra_style %}{% endblock %}
     </style>
     {% include 'board/partials/site_nav_css.html' %}
+    <script src="{% static 'board/js/theme-logo.js' %}?v={{ ASSET_VERSION }}"></script>
 </head>
 <body>
 {% include 'board/partials/site_header.html' %}

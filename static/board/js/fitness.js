@@ -78,7 +78,7 @@ const Fitness = {
         const today = this.data.activity && this.data.activity.day;
         UI.count('fitness', d.program && d.program.week ? `Week ${d.program.week}` : '');
         this.root().innerHTML = `<div class="page">${this.headHtml(today)}${this.weekHtml()}
-            <div class="cols"><div class="wide fit-more">${this.workoutHtml()}${this.recentHtml()}${this.calendarShell()}</div>
+            <div class="cols"><div class="wide fit-more">${this.workoutHtml()}${this.calendarShell()}${this.recentHtml()}</div>
                 <div class="side fit-more">${this.ringsHtml()}${this.levelHtml()}${this.checklistsHtml()}${this.bodyHtml()}${this.dietHtml()}</div></div></div>`;
     },
 

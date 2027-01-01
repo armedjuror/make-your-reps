@@ -36,7 +36,7 @@ const BrowserNotify = {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
         const { pane, subTab, open, ...notifOptions } = options;
         try {
-            const n = new Notification(title, { body, icon: '/static/images/logo.png', ...notifOptions });
+            const n = new Notification(title, { body, icon: window.ThemeLogo ? window.ThemeLogo.url() : '/static/images/logo.png', ...notifOptions });
             n.onclick = () => {
                 window.focus();
                 n.close();

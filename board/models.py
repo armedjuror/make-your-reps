@@ -7,7 +7,7 @@ from django.db import models
 
 
 class Theme(models.TextChoices):
-    GYM = 'gym'
+    FORGE = 'forge'
     INK = 'ink'
     TERMINAL = 'terminal'
     TECH = 'tech'
@@ -18,6 +18,7 @@ class Theme(models.TextChoices):
     QUEST = 'quest'
     # Legacy names, kept so existing rows stay valid. The UI maps 'dark' to 'ink',
     # 'light', 'paper' and 'plain' to 'aurora', and the retired 'sensei' to 'garden'.
+    GYM = 'gym'  # Forge's old name; older clients still send it
     SENSEI = 'sensei'
     PAPER = 'paper'
     PLAIN = 'plain'
@@ -69,7 +70,7 @@ class UserDetail(models.Model):
     default_theme = models.CharField(
         max_length=16,
         choices=Theme.choices,
-        default=Theme.GYM
+        default=Theme.FORGE
     )
     # Search
     default_search_engine = models.CharField(
@@ -82,6 +83,15 @@ class UserDetail(models.Model):
     pomodoro_break = models.IntegerField(default=5)
     pomodoro_long_break = models.IntegerField(default=15)
     pomodoro_cycles = models.IntegerField(default=4)
+    # Streak animations: the last closed day and the last streak rise the user was shown
+    streak_seen_through = models.DateField(null=True, blank=True, default=None)
+    streak_up_seen = models.DateField(null=True, blank=True, default=None)
+    # Highest level that has already paid its streak freeze, so undoing and redoing can't farm them
+    freeze_level = models.IntegerField(default=1)
+    # Forgotten privacy PIN: the emailed code, hashed
+    pin_reset_hash = models.CharField(max_length=128, blank=True, default='')
+    pin_reset_expires = models.DateTimeField(null=True, blank=True)
+    pin_reset_tries = models.IntegerField(default=0)
     # Font
     font_family = models.CharField(max_length=64, default='Figtree')
     # Sound

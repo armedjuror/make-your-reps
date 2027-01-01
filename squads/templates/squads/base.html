@@ -6,7 +6,7 @@
     <title>{% block title %}Make Your Reps{% endblock %}</title>
     <script>
         (function () {
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' }, ok = ['gym', 'ink', 'terminal', 'tech', 'aurora', 'coach', 'garden', 'orbit', 'quest'], t = null;
+            var map = { gym: 'forge', dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' }, ok = ['forge', 'ink', 'terminal', 'tech', 'aurora', 'coach', 'garden', 'orbit', 'quest'], t = null;
             try { t = localStorage.getItem('mr_theme'); } catch (e) {}
             t = map[t] || t;
             document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
@@ -20,10 +20,11 @@
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Montserrat:wght@400;500;600;700&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'squads/squads.css' %}?v={{ ASSET_VERSION }}">
+    <script src="{% static 'board/js/theme-logo.js' %}?v={{ ASSET_VERSION }}"></script>
 </head>
 <body class="sq-page">
     <header class="sq-page-head">
-        <a href="{% if logged_in %}/board/{% else %}/{% endif %}" class="sq-brand"><img src="{% static 'images/logo.png' %}" alt=""> Make Your Reps</a>
+        <a href="{% if logged_in %}/board/{% else %}/{% endif %}" class="sq-brand"><img data-logo src="{% static 'images/logo.png' %}" alt=""> Make Your Reps</a>
         {% block head_actions %}{% endblock %}
     </header>
     <main class="sq-page-main {% block main_class %}{% endblock %}">{% block content %}{% endblock %}</main>

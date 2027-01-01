@@ -14,7 +14,8 @@ const UI = {
         progress: 'M8 4h8v6a4 4 0 0 1-8 0zM12 14v4M8 20h8', bookmark: 'M7 4h10v16l-5-4-5 4z',
         settings: 'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2',
         plan: 'M5 6h14M5 12h14M5 18h9', you: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c0-4 3.2-7 7.5-7s7.5 3 7.5 7',
-        plus: 'M12 5v14M5 12h14', change: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+        plus: 'M12 5v14M5 12h14', water: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z', meal: 'M7 3v6a2 2 0 0 0 4 0V3M9 11v10M17 21V3c-2.500 1.500-3.500 5-3.500 9H17',
+        sleep: 'M20 14.500A8 8 0 1 1 9.500 4a6.500 6.500 0 0 0 10.500 10.500z', change: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
         fire: 'M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z', ice: 'M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9',
         star: 'M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z', left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6',
         timer: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l3 2M10 2h4', skip: 'M5 5l9 7-9 7zM19 5v14', calendar: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
@@ -38,7 +39,6 @@ const UI = {
 
     init() {
         this.renderRail();
-        Theme.syncIcon();
         document.addEventListener('click', (e) => this.onClick(e));
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeSheet(); });
         document.addEventListener('gamification', () => setTimeout(() => this.refreshCounts(), 400));
@@ -56,7 +56,7 @@ const UI = {
         if (!rail) return;
         const link = ([pane, label, icon]) => `<a class="nav" href="${pane === 'home' ? '#home' : '#' + pane}" data-go="${pane}" title="${label}"${pane === 'squads' ? ' data-squads-entry' : ''}>
             ${this.icon(icon)}<span class="lb">${label}</span><span class="ct" data-count="${pane}"></span></a>`;
-        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">${this.logo()}<span class="rail-name">Make your <b>reps</b></span></a>
+        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">${this.logo()}<span class="rail-name">Make Your <b>Reps</b></span></a>
                 <button type="button" class="rail-toggle" data-ui="rail"></button></div>
             ${this.NAV.map(g => `<div class="rail-group">${g.map(link).join('')}</div>`).join('')}`;
         this.syncRail();
@@ -241,9 +241,9 @@ const UI = {
     renderStats(g) {
         const el = document.getElementById('stats');
         if (!el || !g) return;
-        el.innerHTML = `<span class="fire" title="Day streak">${this.icon('fire')}<span class="sr">Day streak </span>${this.n(g.current_streak)}</span>
-            <span class="ice wd" title="Streak freezes">${this.icon('ice')}<span class="sr">Streak freezes </span>${this.n(g.freezes)}</span>
-            <span class="star wd" title="Points, ${this.attr(g.level_name || '')}">${this.icon('star')}<span class="sr">Points </span>${this.n(g.total_points)}</span>`;
+        el.innerHTML = `<a class="fire" href="#achievements" data-go="achievements" title="Day streak. Open Progress">${this.icon('fire')}<span class="sr">Day streak </span>${this.n(g.current_streak)}</a>
+            <button type="button" class="ice wd" data-freeze title="Streak freezes. How to earn them">${this.icon('ice')}<span class="sr">Streak freezes </span>${this.n(g.freezes)}</button>
+            <a class="star wd" href="#achievements" data-go="achievements" title="Points, ${this.attr(g.level_name || '')}">${this.icon('star')}<span class="sr">Points </span>${this.n(g.total_points)}</a>`;
     },
 
     // ── Plan and You (phone and tablet) ──────────────────────

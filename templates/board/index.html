@@ -66,9 +66,9 @@
 
     <script>
         (function () {
-            var ok = ['gym', 'ink', 'terminal','tech','aurora','coach','garden','orbit','quest'], t = null;
+            var ok = ['forge', 'ink', 'terminal','tech','aurora','coach','garden','orbit','quest'], t = null;
             try { t = localStorage.getItem('mr_theme'); } catch (e) {}
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' };
+            var map = { gym: 'forge', dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' };
             t = map[t] || t;
             document.documentElement.setAttribute('data-theme', ok.indexOf(t) < 0 ? 'ink' : t);
         })();
@@ -79,7 +79,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=Domine:wght@400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Barlow+Condensed:wght@500;600;700&family=Nunito:wght@400;600;700&family=Space+Mono:wght@400;700&family=DotGothic16&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,800;1,400;1,600&family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&family=Domine:wght@400..700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Barlow+Condensed:wght@500;600;700&family=Nunito:wght@400;600;700&family=Space+Mono:wght@400;700&family=DotGothic16&family=Fredoka:wght@400;500;600;700&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}">
     <link rel="stylesheet" href="{% static 'board/css/bootstrap-social.css' %}">
     <style>
@@ -655,6 +655,7 @@
         }
     </style>
     {% include 'board/partials/site_nav_css.html' %}
+    <script src="{% static 'board/js/theme-logo.js' %}?v={{ ASSET_VERSION }}"></script>
 </head>
 <body data-font="Jetbrains Mono" data-clock="12h">
 
@@ -845,7 +846,7 @@
         </div>
         <div class="theme-strip" role="group" aria-label="Available themes">
             <p class="theme-strip-hint">Tap a theme to try it on this page</p>
-            <button type="button" class="theme-chip" data-theme-pick="gym"><i style="--c:#b4f22a"></i>Gym</button>
+            <button type="button" class="theme-chip" data-theme-pick="forge"><i style="--c:#b4f22a"></i>Forge</button>
             <button type="button" class="theme-chip" data-theme-pick="ink"><i style="--c:#c9a063"></i>Ink</button>
             <button type="button" class="theme-chip" data-theme-pick="terminal"><i style="--c:#3ddc84"></i>Terminal</button>
             <button type="button" class="theme-chip" data-theme-pick="tech"><i style="--c:#38bdf8"></i>Tech</button>
@@ -993,7 +994,7 @@
     var ACCENT = '152,117,63';
     function accent(o) { return 'rgba(' + ACCENT + ',' + o + ')'; }
     var LANDING_FONTS = { ink: 'Montserrat', terminal: 'JetBrains Mono', tech: 'Space Grotesk', aurora: 'Plus Jakarta Sans',
-        gym: 'Figtree', coach: 'Barlow Condensed', garden: 'Nunito', orbit: 'Space Mono', quest: 'DotGothic16' };
+        forge: 'Figtree', coach: 'Barlow Condensed', garden: 'Nunito', orbit: 'Space Mono', quest: 'Fredoka' };
     var landingChart = null;
     function syncAccent() {
         var cs = getComputedStyle(document.documentElement);

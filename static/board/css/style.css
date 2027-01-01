@@ -8,7 +8,7 @@
      terminal  dark, phosphor green, CRT scanlines, square corners
      tech      dark navy, sky blue, blueprint grid, glowing edges
      aurora    light, white, violet/blue gradient glow, soft glass
-     gym       near-black navy, lime, heavy wide caps
+     forge     near-black navy, lime, heavy wide caps
      coach     black and hazard yellow, heavy condensed caps
      garden    light, sage and clay, round and soft
      orbit     deep space, nebula violet, telemetry
@@ -173,8 +173,8 @@
     --glow: 0 8px 30px rgba(109, 94, 240, 0.18);
 }
 
-/* GYM — near-black navy, one lime line, heavy wide caps. Race your own past days. */
-[data-theme="gym"] {
+/* FORGE — near-black navy, one lime line, heavy wide caps. Race your own past days. */
+[data-theme="forge"] {
     --paper-bg: #12131c;
     --paper-bg-end: #12131c;
     --paper-bg-center: #1c1e2b;

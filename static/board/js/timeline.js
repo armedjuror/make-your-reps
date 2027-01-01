@@ -6,6 +6,7 @@
 const Timeline = {
     events: [],
     loading: false,
+    loaded: false,      // the first day has arrived (or failed)
     hasMore: true,
     currentDate: null,
     generatedDates: new Set(),
@@ -50,6 +51,7 @@ const Timeline = {
 
         const res = await apiClient.get(url);
         this.loading = false;
+        this.loaded = true;
 
         if (res.status === 'success') {
             // Auto-generate if no real events exist yet for this date
@@ -222,6 +224,7 @@ const Timeline = {
         if (e.action_response) return false;
         if (e.event_type === 'routine') return e.status === 'pending' || e.status === 'missed';
         const id = String(e.id);
+        if (e.event_type === 'meeting') return true;   // until joined or ticked
         if (e.event_type === 'fitness') return !!(e.completable && e.action);
         if (/^metric-\d+-/.test(id)) return !!e.action;
         return ['habit', 'todo', 'journal'].includes(e.event_type) && !!e.action;

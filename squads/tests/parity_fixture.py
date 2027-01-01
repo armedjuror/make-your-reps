@@ -125,7 +125,7 @@ def snapshot(client, ids):
 
 
 # Keys this branch adds to responses. Parity is checked on everything else.
-ADDED_KEYS = {'squad', 'board', 'completion_mode', 'assignee', 'completed_by',   # tasks, habits
+ADDED_KEYS = {'trophies', 'freeze_rules', 'squad', 'board', 'completion_mode', 'assignee', 'completed_by',   # tasks, habits
               'source', 'logged_at', 'late', 'note',                                     # habit logs
               'routine_links', 'habit_name', 'month',                               # habit links, month view
               'parts',                                                              # score breakdown
