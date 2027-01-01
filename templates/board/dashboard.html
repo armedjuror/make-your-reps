@@ -6,19 +6,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard · Make Your Reps</title>
     <!-- The browser/PWA edges take the theme's background (set below and by Theme.apply) -->
-    <meta name="theme-color" content="#040404">
+    <meta name="theme-color" content="#12131c">
     <script>
         // Apply the saved theme before first paint to avoid a flash.
         (function () {
-            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora' }, ok = ['ink', 'terminal', 'tech', 'aurora', 'sensei', 'coach', 'garden', 'orbit', 'quest'], t = null;
+            var map = { dark: 'ink', light: 'aurora', paper: 'aurora', plain: 'aurora', sensei: 'garden' }, ok = ['gym', 'ink', 'terminal', 'tech', 'aurora', 'coach', 'garden', 'orbit', 'quest'], t = null;
             try { t = localStorage.getItem('mr_theme'); } catch (e) {}
             t = map[t] || t;
-            if (ok.indexOf(t) < 0) t = '{{ user_detail.default_theme|default:"ink" }}';
+            if (ok.indexOf(t) < 0) t = '{{ user_detail.default_theme|default:"gym" }}';
             t = map[t] || t;
-            t = ok.indexOf(t) < 0 ? 'ink' : t;
+            t = ok.indexOf(t) < 0 ? 'gym' : t;
             document.documentElement.setAttribute('data-theme', t);
+            // The sidebar stays how it was left: expanded unless the user made it slim
+            var rail = null;
+            try { rail = localStorage.getItem('mr_rail'); } catch (e) {}
+            document.documentElement.setAttribute('data-rail', rail === 'slim' ? 'slim' : 'open');
             // Each theme's --paper-bg-end (style.css), before the CSS is in
-            var edge = { ink: '#040404', terminal: '#050806', tech: '#040712', aurora: '#f4f3ff', sensei: '#ece5d6',
+            var edge = { gym: '#12131c', ink: '#040404', terminal: '#050806', tech: '#040712', aurora: '#f4f3ff',
                          coach: '#050505', garden: '#e2edd6', orbit: '#04030a', quest: '#bfe8ff' };
             var m = document.querySelector('meta[name="theme-color"]');
             if (m) m.setAttribute('content', edge[t]);
@@ -28,7 +32,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:wght@400;500;600;700&family=Nunito:wght@400;500;600;700&family=Space+Mono:wght@400;700&family=DotGothic16&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=Montserrat:ital,wght@0,100..900;1,100..900&family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=Barlow+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,800&family=Nunito:wght@400;500;600;700;900&family=Space+Mono:wght@400;700&family=DotGothic16&family=Archivo:wdth,wght@125,900&family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'board/css/style.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/dashboard.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'squads/squads.css' %}?v={{ ASSET_VERSION }}">
@@ -37,6 +41,7 @@
     <link rel="stylesheet" href="{% static 'board/css/resilient.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/fitness.css' %}?v={{ ASSET_VERSION }}">
     <link rel="stylesheet" href="{% static 'board/css/focus-player.css' %}?v={{ ASSET_VERSION }}">
+    <link rel="stylesheet" href="{% static 'board/css/ui.css' %}?v={{ ASSET_VERSION }}">
     <!-- three.js for the exercise viewer: pinned, loaded only when a player or exercise screen asks -->
     <script type="importmap">{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
     <!-- PWA -->
@@ -47,7 +52,7 @@
     <meta name="apple-mobile-web-app-title" content="Make Your Reps">
     <link rel="apple-touch-icon" href="{% static 'images/logo.png' %}">
 </head>
-<body data-font="Jetbrains Mono" data-clock="12h">
+<body class="ui" data-font="Figtree" data-clock="12h">
 
     <!-- Loader -->
     <div id="loader" class="loader-overlay hidden">
@@ -60,716 +65,111 @@
         </div>
     </div>
 
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- TAB BAR                              -->
-    <!-- ═══════════════════════════════════════════ -->
-    <nav class="tab-bar" id="tab-bar">
-        <!-- Desktop nav items -->
-        <div class="tab-nav-group" id="tab-nav-group">
-            <a class="tab-item active" data-pane="home">
-                <i class="fas fa-home"></i>
-                <span>Today</span>
-            </a>
-            <a class="tab-item" data-pane="trackers">
-                <i class="fas fa-chart-line"></i>
-                <span>Habits</span>
-            </a>
-            <a class="tab-item" data-pane="journals">
-                <i class="fas fa-book"></i>
-                <span>Journal</span>
-            </a>
-            <a class="tab-item" data-pane="fitness">
-                <i class="fas fa-dumbbell"></i>
-                <span>Fitness</span>
-            </a>
-            <a class="tab-item" data-pane="todos">
-                <i class="fas fa-tasks"></i>
-                <span>Todos</span>
-            </a>
-            <div class="dropdown">
-                <a class="tab-item dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="fas fa-layer-group"></i>
-                    <span>More</span>
-                </a>
-                <ul class="dropdown-menu">
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('achievements')"><i class="fas fa-trophy me-2"></i>Progress</a></li>
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('reading-list')"><i class="fas fa-bookmark me-2"></i>Reading List</a></li>
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('settings')"><i class="fas fa-cog me-2"></i>Settings</a></li>
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); switchPane('help')"><i class="fas fa-question-circle me-2"></i>Help</a></li>
-                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); Theme.openAppearance()"><i class="fas fa-palette me-2"></i>Appearance</a></li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li><a class="dropdown-item text-danger" href="{% url 'logout' %}"><i class="fas fa-sign-out-alt me-2"></i>Logout</a></li>
-                </ul>
-            </div>
-        </div>
-        <!-- Score + Datetime (desktop right side) -->
-        <div class="tab-meta-group">
-            <div class="home-meta">
-                <div class="tab-item productivity-score" id="productivity-score" data-pane="achievements" role="button" tabindex="0" aria-label="Productivity score, open Progress" aria-describedby="score-pop">
-                    <div class="score-ring">
-                        <svg viewBox="0 0 80 80">
-                            <circle class="score-bg" cx="40" cy="40" r="34" />
-                            <circle class="score-fill" cx="40" cy="40" r="34" id="score-circle" />
-                        </svg>
-                        <div class="score-value" id="score-value">-</div>
-                    </div>
-                    <div class="score-pop" id="score-pop" role="tooltip"></div>
+    <!-- The sidebar (ui.js fills it). Expanded unless the user chose the slim one -->
+    <nav class="rail" id="rail" aria-label="Main"></nav>
+
+    <main class="main" id="main">
+        <!-- Search, stats and the kind of day -->
+        <div class="top">
+            <div class="day-nav ph" id="day-nav-top"></div>
+            <div class="search-section">
+                <div class="search-bar">
+                    <input type="text" class="search-input" id="search-input" placeholder="Search the web" aria-label="Search the web" title="Ctrl/⌘ + K" autocomplete="off">
+                    <button type="button" class="search-engine-select" id="search-engine-btn" aria-label="Choose a search engine" title="Choose a search engine"><i class="fab fa-google" id="search-engine-icon"></i></button>
+                    <div class="search-engine-dropdown" id="search-engine-dropdown"></div>
                 </div>
             </div>
-            <button class="header-menu-btn" id="header-menu-btn" aria-label="Menu"><i class="fas fa-bars"></i></button>
-        </div>
-        <!-- Mobile: hamburger -->
-{#        <button class="hamburger-btn" id="hamburger-btn">#}
-{#            <i class="fas fa-bars"></i>#}
-{#        </button>#}
-    </nav>
-
-    <!-- Mobile slide-out menu -->
-    <div class="mobile-menu-overlay" id="mobile-menu-overlay"></div>
-    <div class="mobile-menu" id="mobile-menu">
-        <div class="mobile-menu-header">
-            <button class="mobile-menu-close" id="mobile-menu-close-btn"><i class="fas fa-times"></i></button>
-        </div>
-        <a class="mobile-menu-item active" data-pane="home">
-            <i class="fas fa-home"></i> Today
-        </a>
-        <a class="mobile-menu-item" data-pane="trackers">
-            <i class="fas fa-chart-line"></i> Habits
-        </a>
-        <a class="mobile-menu-item" data-pane="journals">
-            <i class="fas fa-book"></i> Journal
-        </a>
-        <a class="mobile-menu-item" data-pane="fitness">
-            <i class="fas fa-dumbbell"></i> Fitness
-        </a>
-        <a class="mobile-menu-item" data-pane="todos">
-            <i class="fas fa-tasks"></i> Todos
-        </a>
-        <a class="mobile-menu-item" data-pane="achievements">
-            <i class="fas fa-trophy"></i> Progress
-        </a>
-        <a class="mobile-menu-item" data-pane="reading-list">
-            <i class="fas fa-bookmark"></i> Reading List
-        </a>
-        <a class="mobile-menu-item" data-pane="squads">
-            <i class="fas fa-people-group"></i> Squads
-        </a>
-        <a class="mobile-menu-item" data-pane="settings">
-            <i class="fas fa-cog"></i> Settings
-        </a>
-        <a class="mobile-menu-item" data-pane="help">
-            <i class="fas fa-question-circle"></i> Help
-        </a>
-        <a class="mobile-menu-item" id="mobile-theme-btn">
-            <i class="fas fa-palette"></i> Appearance
-        </a>
-        <a class="mobile-menu-item text-danger" href="{% url 'logout' %}">
-            <i class="fas fa-sign-out-alt"></i> Logout
-        </a>
-    </div>
-
-    <!-- Header Controls -->
-    <div class="header-controls">
-{#        <button class="btn btn-paper btn-primary" onclick="toggleTheme()">#}
-{#            <i class="{% if user_detail.default_theme == 'light' %}fas fa-moon{% else %}fas fa-sun{% endif %}" id="themeIcon"></i>#}
-{#        </button>#}
-{#        <button class="btn btn-paper btn-primary" onclick="showSettings()">#}
-{#            <i class="fas fa-cog"></i>#}
-{#        </button>#}
-        <!-- Date, Time & Productivity Score -->
-
-    </div>
-
-    <!-- Squads: right dock on desktop; on small screens one strip with two pages, Squads | Bookmarks -->
-    <aside class="squad-dock" aria-label="Squads">
-        <div class="dock-list" id="squad-dock-list">
-            <span class="dock-edge-dot top"></span>
-            <div class="dock-scroll" id="squad-dock-scroll"></div>
-            <span class="dock-edge-dot bottom"></span>
-        </div>
-        <div class="dock-add">
-            <button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads" data-squads-entry><i class="fas fa-grip"></i></button>
-            <button class="squad-tile add" onclick="Squads.openCreate()" title="New squad" aria-label="New squad"><i class="fas fa-plus"></i></button>
-        </div>
-    </aside>
-    <div class="dock-pager" id="dock-pager" aria-label="Squads and bookmarks">
-        <div class="dock-pager-labels">
-            <button data-page="0" class="on">Squads<span class="label-dot" hidden></span></button>
-            <button data-page="1">Bookmarks</button>
-        </div>
-        <div class="dock-pages" id="dock-pages">
-            <div class="dock-page" id="dock-page-squads"></div>
-            <div class="dock-page reading-list-grid bookmark-strip-grid" id="dock-page-bookmarks"></div>
-        </div>
-    </div>
-    <div class="sq-slideover-backdrop" id="sq-slideover-backdrop"></div>
-    <aside class="sq-slideover" id="sq-slideover" aria-label="Squad"></aside>
-
-    <!-- Bookmarks: left column on desktop, strip on small screens; available on every tab -->
-    <aside class="bookmark-strip" aria-label="Bookmarks">
-        <div class="reading-list-grid bookmark-strip-grid"></div>
-    </aside>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: HOME (Default)                        -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-home">
-        <div class="container-fluid">
-            <div class="default-pane-content">
-
-                <!-- Focus / notice toast -->
-                <div id="pomodoro-toast" class="pomo-toast">
-                    <div class="pomo-toast-inner">
-                        <i class="fas fa-bell pomo-toast-icon"></i>
-                        <div>
-                            <div class="pomo-toast-title"></div>
-                            <div class="pomo-toast-body"></div>
-                        </div>
-                    </div>
+            <div class="top-right">
+                <div class="only-home">
+                    <a class="stats" id="stats" href="#achievements" data-go="achievements" title="Open Progress"></a>
+                    <div class="seg" id="day-bar" role="group" aria-label="What kind of day is it?"></div>
+                    <button type="button" class="btn-i" data-ui="change" title="Change today" aria-label="Change today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
                 </div>
+                <button type="button" class="btn-i add-btn" data-ui="add" title="Add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            </div>
+        </div>
+        <nav class="pins" id="pins" aria-label="Pinned links"></nav>
 
-                <div class="today today-pane">
-
-                    <div class="today-main">
-                        <!-- Greeting + focus strip -->
-                        <div class="today-head">
-                            <div class="greeting-main">
-                                <h1 id="greeting-text" aria-live="polite" data-name="{{ request.user.first_name }}"></h1>
-                                <div class="today-date" id="home-datetime"></div>
-                            </div>
-                        <div class="pomodoro-section">
-                            <div class="pomodoro-main">
-                                <div class="pomodoro-controls">
-                                    <div class="pomodoro-display">
-                                    <span class="pomodoro-mode" id="pomodoro-mode">Focus</span>
-                                    <span class="pomodoro-time" id="pomodoro-time" role="timer">25:00</span>
-                                </div>
-                                <button type="button" class="btn btn-paper btn-primary btn-sm" id="focus-card-start" data-fp="focus-card" data-fp-global title="Start focus" aria-label="Start focus">
-                                    <i class="fas fa-play"></i>
-                                </button>
-                                <button type="button" class="btn btn-paper btn-sm" id="focus-card-pause" data-fp="mini-pause" data-fp-global title="Pause or resume" aria-label="Pause or resume focus" hidden>
-                                    <i class="fas fa-pause"></i>
-                                </button>
-                            </div>
-                                </div>
-                            <div class="pomodoro-cycles" id="pomodoro-cycles"></div>
-                            <div class="pomodoro-focus-today"><span id="pomodoro-focused-today"></span></div>
-                            <!-- Gamification Status Bar -->
-                            <div class="gami-status-bar" id="gami-status-bar">
-                                <div class="gami-stat" title="Daily streak">
-                                    <i class="fas fa-fire gami-icon-streak"></i>
-                                    <span id="gami-streak">0</span>
-                                    <small>streak</small>
-                                </div>
-                                <div class="gami-sep">·</div>
-                                <div class="gami-stat" title="Level">
-                                    <i class="fas fa-bolt gami-icon-level"></i>
-                                    <span id="gami-level-name">Newcomer</span>
-                                </div>
-                                <div class="gami-sep">·</div>
-                                <div class="gami-stat" title="Total points">
-                                    <i class="fas fa-star gami-icon-pts"></i>
-                                    <span id="gami-points">0</span>
-                                    <small>pts</small>
-                                </div>
-                                <div class="gami-xp-bar-wrap" title="XP to next level">
-                                    <div class="gami-xp-bar">
-                                        <div class="gami-xp-fill" id="gami-xp-fill" style="width:0%"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        </div>
-
-                        <!-- Search Bar -->
-                        <div class="search-section">
-                            <div class="search-bar">
-                                <input type="text" class="search-input" id="search-input"
-                                       placeholder="Search the web, or press Ctrl+K"
-                                       autocomplete="off">
-                                <div class="search-engine-dropdown" id="search-engine-dropdown"></div>
-                                <div class="search-engine-select" id="search-engine-btn">
-                                    <i class="fab fa-google" id="search-engine-icon"></i>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Squads: at-risk alerts and nudge rows -->
-                        <div class="sq-pulse" id="sq-pulse"></div>
-
-                        <!-- Timeline: the hero of Today -->
-                        <div class="timeline-section">
-                            <div class="timeline-bar">
-                                <div class="timeline-nav">
-                                    <button class="timeline-nav-btn" id="timeline-prev-btn" aria-label="Previous day">
-                                        <i class="fas fa-chevron-left"></i>
-                                    </button>
-                                    <span class="timeline-date-label" id="timeline-date-label">Today</span>
-                                    <button class="timeline-nav-btn" id="timeline-next-btn" aria-label="Next day" disabled>
-                                        <i class="fas fa-chevron-right"></i>
-                                    </button>
-                                </div>
-                                <div class="timeline-chips" id="timeline-filters" role="group" aria-label="Day type"></div>
-                                <select class="timeline-group-select" id="timeline-group-filter" aria-label="Filter by task group" hidden></select>
-                            </div>
-                            <div class="timeline-container" id="timeline-container">
-                                <div class="timeline-list" id="timeline-list">
-                                    <div class="timeline-loading"></div>
-                                </div>
-                                <div class="timeline-gradient-top"></div>
-                                <div class="timeline-gradient-bottom"></div>
-                            </div>
-                        </div>
-
-                    </div>
+        <!-- Notices: focus, invites -->
+        <div id="pomodoro-toast" class="pomo-toast" role="status">
+            <div class="pomo-toast-inner">
+                <i class="fas fa-bell pomo-toast-icon"></i>
+                <div>
+                    <div class="pomo-toast-title"></div>
+                    <div class="pomo-toast-body"></div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: TRACKERS                              -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-trackers" style="display:none;">
-        <div class="container-fluid">
-            <div class="row">
-                <!-- Left: Todos + Habits (67%) -->
-                <div class="col-lg-8">
-                    <!-- Todo Manager -->
-{#                    <div class="section">#}
-{#                        <h3 class="section-title">{{ board_tasks_title }}</h3>#}
-{#                        <div class="mb-3">#}
-{#                            <div class="input-group">#}
-{#                                <input type="text" class="form-control" id="todoInput" placeholder="Add a new task...">#}
-{#                                <button class="btn btn-paper btn-primary ms-2" onclick="addTodo()">Add</button>#}
-{#                            </div>#}
-{#                            <div class="d-flex align-items-center gap-2 mt-1">#}
-{#                                <input type="datetime-local" class="form-control form-control-sm" id="todoDeadlineInput" style="max-width:230px;">#}
-{#                                <small class="text-brown">deadline (optional)</small>#}
-{#                            </div>#}
-{#                        </div>#}
-{#                        <div id="todoList"></div>#}
-{#                    </div>#}
+        <!-- Pages. Each script draws its own into the root -->
+        <div class="pane" id="pane-home"><div id="day-note"></div><div class="page" id="today-root"></div></div>
+        <div class="pane" id="pane-habits" style="display:none;"><div class="page" id="habits-root"></div></div>
+        <div class="pane" id="pane-todos" style="display:none;"><div class="page" id="todos-root"></div></div>
+        <div class="pane" id="pane-routine" style="display:none;"><div class="page" id="routine-root"></div></div>
+        <div class="pane" id="pane-trackers" style="display:none;"><div class="page" id="trackers-root"></div></div>
+        <div class="pane" id="pane-journals" style="display:none;"><div class="page" id="journal-root"></div></div>
+        <div class="pane" id="pane-fitness" style="display:none;"><div id="fitness-root"></div></div>
+        <div class="pane" id="pane-prep" style="display:none;"><div class="page" id="prep-root"></div></div>
+        <div class="pane" id="pane-achievements" style="display:none;"><div class="page" id="progress-root"></div></div>
+        <div class="pane" id="pane-reading-list" style="display:none;"><div class="page" id="bookmarks-root"></div></div>
+        <div class="pane" id="pane-plan" style="display:none;"><div class="page" id="plan-root"></div></div>
+        <div class="pane" id="pane-you" style="display:none;"><div class="page" id="you-root"></div></div>
 
-                    <!-- Habit Tracker -->
-                    <div class="section">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <h3 class="section-title mb-1" id="section-title-habits">Habits</h3>
-                                <div class="habit-month-bar">
-                                    <div class="dropdown">
-                                        <button type="button" class="journal-month-btn habit-month-btn" id="habit-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month">
-                                            <span id="habit-month-title"></span>
-                                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
-                                        </button>
-                                        <div class="dropdown-menu month-picker" aria-labelledby="habit-month-btn">
-                                            <div class="mp-head">
-                                                <button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year"><i class="fas fa-chevron-left"></i></button>
-                                                <span class="mp-year" id="habit-mp-year" aria-live="polite"></span>
-                                                <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year"><i class="fas fa-chevron-right"></i></button>
-                                            </div>
-                                            <div class="mp-grid" id="habit-mp-grid"></div>
-                                        </div>
-                                    </div>
-                                    <div class="calendar-nav">
-                                        <button type="button" class="btn btn-paper btn-sm" id="habit-prev-month" aria-label="Previous month"><i class="fas fa-chevron-left"></i></button>
-                                        <button type="button" class="btn btn-paper btn-sm" id="habit-this-month" hidden>This month</button>
-                                        <button type="button" class="btn btn-paper btn-sm" id="habit-next-month" aria-label="Next month"><i class="fas fa-chevron-right"></i></button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 text-end">
-                                <button class="btn btn-paper btn-primary btn-sm" id="new-habit-btn">New Habit <i class="fa fa-add"></i></button>
-                            </div>
-                        </div>
-                        <div class="habit-tracker" id="habitTracker">
-                            <div class="mt-4">
-                            </div>
-                        </div>
-                    </div>
+        <div class="pane" id="pane-squads" style="display:none;"><div class="page">
+            <div id="squads-head"></div>
+            <div id="squads-notices"></div>
+            <div class="cols">
+                <div class="wide sq-home-main">
+                    <ul class="sq-list sq-home-list" id="squads-grid"></ul>
+                    <section>
+                        <div class="later-head"><h2 class="t">Challenges <span class="sq-count" id="challenges-count"></span></h2>
+                            <span class="row-gap"><a class="btn-s" href="/discover/" target="_blank" rel="noopener">Discover</a><button type="button" class="btn-s" onclick="Squads.openChallenge()">New challenge</button></span></div>
+                        <ul class="sq-list sq-home-list" id="challenges-grid"></ul>
+                    </section>
                 </div>
-
-                <!-- Right: Routine + Sleep (33%) -->
-                <div class="col-lg-4">
-                    <!-- Routine Manager -->
-                    <div class="section">
-                        <h3 class="section-title" id="section-title-routines">Routines</h3>
-                        <div class="routine-tabs">
-                            <button class="routine-tab active" id="workday_routine_button">Workday</button>
-                            <button class="routine-tab" id="holiday_routine_button">Holiday</button>
-                        </div>
-                        <div id="routine-list">
-                            <div class="mt-4">
-                            </div>
-                        </div>
-                        <button class="btn btn-paper btn-sm btn-primary mt-3" id="edit-routine-btn">Edit Routine</button>
+                <section class="side">
+                    <h2 class="t">Friends <span class="sq-count" id="friends-count"></span></h2>
+                    <div class="sq-friend-add">
+                        <input type="email" class="form-control" id="friend-request-email" placeholder="Add by email" aria-label="Friend's email">
+                        <button type="button" class="btn-s" id="send-friend-request-btn">Send</button>
                     </div>
-                </div>
+                    <div id="friend-request-msg"></div>
+                    <div id="friend-received-wrap" hidden>
+                        <div class="sq-label mt-2">Requests</div>
+                        <ul class="sq-list" id="friend-received-list"></ul>
+                    </div>
+                    <ul class="sq-list" id="friends-list"></ul>
+                    <details id="friend-sent-wrap" class="sq-sent" hidden>
+                        <summary>Pending sent <span class="sq-count" id="friend-sent-count"></span></summary>
+                        <ul class="sq-list" id="friend-sent-list"></ul>
+                    </details>
+                </section>
             </div>
-            <!-- Trackers: a multi-row grid under habits and routines -->
-            <div class="row mt-2">
-                <div class="col-12">
-                    <div class="section">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h3 class="section-title mb-0" id="section-title-trackers">Trackers</h3>
-                            <button class="btn btn-paper btn-primary btn-sm" id="new-tracker-btn">New Tracker <i class="fa fa-add"></i></button>
-                        </div>
-                        <div class="tracker-grid" id="trackerGrid"></div>
-                        <!-- Kept (hidden) so a cached older dashboard.js, which binds this id, does not crash -->
-                        <button type="button" id="add-sleep-btn" hidden aria-hidden="true" tabindex="-1"></button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+        </div></div>
+        <div class="pane" id="pane-squad" style="display:none;"><div class="sq-pane" id="squad-page"></div></div>
 
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: FITNESS                               -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-fitness" style="display:none;">
-        <div class="container-fluid">
-            <div id="fitness-root"><div class="tracker-empty">Loading your plan&hellip;</div></div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: JOURNALS                              -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-journals" style="display:none;">
-        <div class="container-fluid">
-            <!-- Journal Editor -->
-            <div class="journal-pane-content">
-                <!-- Calendar -->
-                <div class="journal-calendar-section">
-                    <div class="calendar-header">
-                        <div class="dropdown journal-month-picker">
-                            <button type="button" class="journal-month-btn" id="journal-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month">
-                                <span class="section-title mb-0" id="journal-month-title">July 2025</span>
-                                <i class="fas fa-chevron-down" aria-hidden="true"></i>
-                            </button>
-                            <div class="dropdown-menu month-picker" aria-labelledby="journal-month-btn">
-                                <div class="mp-head">
-                                    <button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year"><i class="fas fa-chevron-left"></i></button>
-                                    <span class="mp-year" id="journal-mp-year" aria-live="polite"></span>
-                                    <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year"><i class="fas fa-chevron-right"></i></button>
-                                </div>
-                                <div class="mp-grid" id="journal-mp-grid"></div>
-                            </div>
-                        </div>
-                        <div class="calendar-nav">
-                            <button class="btn btn-paper btn-sm" id="journal-prev-month"><i class="fas fa-chevron-left"></i></button>
-                            <button class="btn btn-paper btn-sm" id="journal-today">Today</button>
-                            <button class="btn btn-paper btn-sm" id="journal-next-month"><i class="fas fa-chevron-right"></i></button>
-                        </div>
-                    </div>
-                    <div class="calendar-grid" id="journal-calendar-grid"></div>
-                    <div class="calendar-legend">
-                        <div class="legend-item">
-                            <div class="legend-color has-journal"></div>
-                            <span>Has Entry</span>
-                        </div>
-                        <div class="legend-item">
-                            <div class="legend-color today"></div>
-                            <span>Today</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="journal-editor-section">
-                    <div class="d-flex align-items-center justify-content-between mb-1">
-                        <h3 class="section-title mb-0" id="journal-editor-title">Today's Journal</h3>
-                        <span id="journal-save-status" class="journal-save-status"></span>
-                    </div>
-                    <textarea class="form-control journal-area" placeholder="How was your day today?
-What did you learn? What are you grateful for?
-
-Write freely here, like you're writing in your personal journal..." id="journal-editor" rows="20"></textarea>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: READING LIST                          -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-reading-list" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout">
-                <div class="d-flex align-items-center justify-content-between mb-4">
-                    <h4 class="section-title mb-0">Reading List</h4>
-                    <button class="btn btn-paper btn-sm btn-primary" onclick="ReadingList.showAddModal()">
-                        <i class="fas fa-plus me-1"></i> Add Bookmark
-                    </button>
-                </div>
-                <div id="rl-all-list">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: SQUADS (replaces Friends)             -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-squads" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout sq-pane sq-home">
-                <div id="squads-notices"></div>
-                <div class="sq-home-grid">
-                    <div class="sq-home-main">
-                        <section class="sq-sec">
-                            <header class="sq-sec-head">
-                                <h3>Squads <span class="sq-count" id="squads-count"></span></h3>
-                                <span class="sq-sec-aside">habits you keep together</span>
-                                <button class="sq-add-btn" onclick="Squads.openCreate()"><i class="fas fa-plus"></i> New squad</button>
-                            </header>
-                            <ul class="sq-list sq-home-list" id="squads-grid"></ul>
-                        </section>
-                        <section class="sq-sec">
-                            <header class="sq-sec-head">
-                                <h3>Challenges <span class="sq-count" id="challenges-count"></span></h3>
-                                <span class="sq-sec-aside"></span>
-                                <a class="sq-add-btn text-decoration-none" href="/discover/" target="_blank" rel="noopener"><i class="fas fa-compass"></i> Discover</a>
-                                <button class="sq-add-btn" onclick="Squads.openChallenge()"><i class="fas fa-plus"></i> New challenge</button>
-                            </header>
-                            <ul class="sq-list sq-home-list" id="challenges-grid"></ul>
-                        </section>
-                    </div>
-                    <aside class="sq-home-side">
-                        <section class="sq-sec">
-                            <header class="sq-sec-head">
-                                <h3>Friends <span class="sq-count" id="friends-count"></span></h3>
-                            </header>
-                            <div class="sq-friend-add">
-                                <input type="email" class="form-control" id="friend-request-email" placeholder="Add by email">
-                                <button class="btn btn-paper btn-sm btn-primary" id="send-friend-request-btn" title="Send request"><i class="fas fa-paper-plane"></i></button>
-                            </div>
-                            <div id="friend-request-msg"></div>
-                            <div id="friend-received-wrap" hidden>
-                                <div class="sq-label mt-2">Requests</div>
-                                <ul class="sq-list" id="friend-received-list"></ul>
-                            </div>
-                            <ul class="sq-list" id="friends-list"></ul>
-                            <details id="friend-sent-wrap" class="sq-sent" hidden>
-                                <summary>Pending sent <span class="sq-count" id="friend-sent-count"></span></summary>
-                                <ul class="sq-list" id="friend-sent-list"></ul>
-                            </details>
-                        </section>
-                    </aside>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: SQUAD (one squad)                     -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-squad" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout sq-pane" id="squad-page"></div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: ACHIEVEMENTS                          -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-achievements" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout">
-                <!-- Level + Streak summary -->
-                <div class="gami-summary mb-4">
-                    <div class="gami-summary-item">
-                        <div class="gami-card">
-                            <button type="button" class="sp-share-btn sp-share-corner" data-share="level" title="Share my level" aria-label="Share my level"><i class="fas fa-share-nodes"></i></button>
-                            <div class="gami-card-icon"><i class="fas fa-bolt"></i></div>
-                            <div class="gami-card-body">
-                                <div class="gami-card-value" id="ach-level-name">Newcomer</div>
-                                <div class="gami-card-label">Level <span id="ach-level-num">1</span></div>
-                                <div class="gami-xp-bar mt-2">
-                                    <div class="gami-xp-fill" id="ach-xp-fill" style="width:0%"></div>
-                                </div>
-                                <small id="ach-xp-label" class="text-brown">0 / 500 XP</small>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="gami-summary-item">
-                        <div class="gami-card">
-                            <button type="button" class="sp-share-btn sp-share-corner" data-share="streak" title="Share my streak" aria-label="Share my streak"><i class="fas fa-share-nodes"></i></button>
-                            <div class="gami-card-icon gami-icon-streak"><i class="fas fa-fire"></i></div>
-                            <div class="gami-card-body">
-                                <div class="gami-card-value" id="ach-streak">0</div>
-                                <div class="gami-card-label">Day Streak</div>
-                                <div class="gami-card-sub">Best: <span id="ach-longest-streak">0</span> days</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="gami-summary-item">
-                        <div class="gami-card">
-                            <div class="gami-card-icon gami-icon-pts"><i class="fas fa-star"></i></div>
-                            <div class="gami-card-body">
-                                <div class="gami-card-value" id="ach-points">0</div>
-                                <div class="gami-card-label">Total Points</div>
-                                <div class="gami-card-sub"><span id="ach-unlocked">0</span> / <span id="ach-total">29</span> badges</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Today's score: what made it -->
-                <div class="mb-4">
-                    <h5 class="ach-category-title">Today's Score <span class="ach-score-today" id="ach-score-today"></span></h5>
-                    <div class="score-breakdown score-breakdown-card" id="ach-score-breakdown"></div>
-                </div>
-
-                <!-- Productivity Score — Last 30 Days -->
-                <div class="mb-4">
-                    <h5 class="ach-category-title">Productivity Score — Last 30 Days</h5>
-                    <div class="ach-hint"><i class="fas fa-hand-pointer"></i>Tap a bar (score 7 or more) to share that day</div>
-                    <div class="ach-score-chart-wrap">
-                        <canvas id="productivityScoreChart"></canvas>
-                    </div>
-                </div>
-
-                <!-- Hallmarked Habits -->
-                <div class="mb-4">
-                    <h5 class="ach-category-title">Hallmarked Habits</h5>
-                    <div id="hallmarked-habits-list" class="hallmark-chips">
-                    </div>
-                </div>
-
-                <!-- Badge grid by category -->
-                <div id="achievements-grid">
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: TODOS                                 -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-todos" style="display:none;">
-        <div class="container-fluid">
-            <div class="todos-pane-layout">
-                <!-- Sidebar: Groups -->
-                <div class="todos-sidebar">
-                    <div class="todos-sidebar-header">
-                        <h3 class="section-title-sm mb-0">Groups</h3>
-                        <button class="btn btn-paper btn-sm" id="todos-manage-groups-btn" title="Manage Groups">
-                            <i class="fas fa-sliders"></i>
-                        </button>
-                    </div>
-                    <div class="todos-group-list" id="todos-group-list">
-                        <div class="todos-group-item active" data-group="all">
-                            <span class="group-name">All</span>
-                            <span class="group-count" id="group-count-all">0</span>
-                        </div>
-                        <!-- Dynamic groups loaded here -->
-                    </div>
-                </div>
-
-                <!-- Main: Task list -->
-                <div class="todos-main">
-                    <div class="todos-main-header">
-                        <h3 class="section-title" id="todos-current-group-title">All Tasks</h3>
-                        <div class="todos-filters">
-                            <button class="btn btn-paper btn-sm todo-filter active" data-filter="pending">Pending</button>
-                            <button class="btn btn-paper btn-sm todo-filter" data-filter="done">Done</button>
-                            <button class="btn btn-paper btn-sm todo-filter" data-filter="all">All</button>
-                            <span class="todos-filter-sep"></span>
-                            <button class="btn btn-paper btn-sm todo-deadline-filter" data-deadline-filter="today">Today</button>
-                            <button class="btn btn-paper btn-sm todo-deadline-filter" data-deadline-filter="this-week">This week</button>
-                            <input type="date" id="todos-date-filter" class="todos-date-filter-input" title="Filter till date">
-                        </div>
-                        <div class="todos-add-bar">
-                        <button class="btn btn-paper btn-sm btn-primary" id="todos-add-task-btn">
-                            <i class="fas fa-plus me-1"></i> Add Task
-                        </button>
-                    </div>
-                    </div>
-                    <div class="todos-backlog" id="todos-backlog" hidden>
-                        <i class="fas fa-box-archive"></i>
-                        <span id="todos-backlog-text"></span>
-                        <button class="btn btn-paper btn-sm" id="todos-backlog-btn" type="button">Review backlog</button>
-                    </div>
-                    <div class="todos-list" id="todos-pane-list">
-                        <div class="mt-4 text-center">
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: SETTINGS                              -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-settings" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout">
-                <h4 class="section-title mb-4">Settings</h4>
-                <ul class="nav nav-tabs settings-tabs mb-4" id="settingsPaneTabs">
-                    <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#sp-general">General</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-appearance">Appearance</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-pomodoro">Focus</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-notifications">Notifications</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-integrations" id="tab-integrations">Integrations</a></li>
-                    <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-data">Data</a></li>
+        <div class="pane" id="pane-settings" style="display:none;"><div class="page">
+            <a class="back" href="#you" data-go="you">&lsaquo;&nbsp; You</a>
+            <h1 class="h">Settings</h1>
+            <div class="set">
+                <ul class="nav nav-tabs settings-tabs" id="settingsPaneTabs">
+                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#sp-appearance">Themes</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-general">Account</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-pomodoro">Focus</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-notifications">Alerts</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-integrations" id="tab-integrations">Connections</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-privacy">Privacy</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-data">Data</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#sp-help">Help</a></li>
                 </ul>
                 <div class="tab-content">
-                    <!-- General -->
-                    <div class="tab-pane fade show active" id="sp-general">
-                        <div class="settings-card mb-4">
-                            <h6 class="settings-card-title"><i class="fas fa-user me-2"></i>User</h6>
-                            <div class="mb-3">
-                                <label class="form-label">Email</label>
-                                <div id="settingsEmail" class="text-brown"></div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Name</label>
-                                <div class="d-flex gap-2">
-                                    <input type="text" class="form-control" id="settingsFirstName" placeholder="First name">
-                                    <input type="text" class="form-control" id="settingsLastName" placeholder="Last name">
-                                    <button class="btn btn-paper btn-sm btn-primary" id="settings-name-save-btn" onclick="Settings.saveName()">Save</button>
-                                </div>
-                            </div>
-                            <div id="rs-user-pin"></div>
-                        </div>
-                        <div class="settings-card">
-                            <h6 class="settings-card-title"><i class="fas fa-sliders me-2"></i>Preferences</h6>
-                            
-                            
-                            
-                            <div class="mb-3">
-                                <label class="form-label">Default Search Engine</label>
-                                <select class="form-control" id="searchEngineSelect"></select>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">Sleep Time</label>
-                                <input type="time" class="form-control" id="sleepTimeInput">
-                                <small class="form-text text-brown">Used for journal reminder & sleep notification</small>
-                            </div>
-                            <div id="rs-settings"></div>
-                        </div>
-                    </div>
-                    <!-- Appearance -->
-                    <div class="tab-pane fade" id="sp-appearance">
-                        <div class="settings-card">
-                            <h6 class="settings-card-title"><i class="fas fa-palette me-2"></i>Appearance</h6>
-                            <div class="mb-3" id="theme-picker">
-                                <label class="form-label">Theme</label>
-                                <div class="theme-swatches" role="group" aria-label="Theme">
-                                    <button type="button" class="theme-swatch" data-theme-value="ink" aria-pressed="false"><span class="sw sw-ink"><i></i><i></i><i></i></span>Ink</button>
-                                                                        <button type="button" class="theme-swatch" data-theme-value="terminal" aria-pressed="false"><span class="sw sw-terminal"><i></i><i></i><i></i></span>Terminal</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="tech" aria-pressed="false"><span class="sw sw-tech"><i></i><i></i><i></i></span>Tech</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="aurora" aria-pressed="false"><span class="sw sw-aurora"><i></i><i></i><i></i></span>Aurora</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="sensei" aria-pressed="false"><span class="sw sw-sensei"><i></i><i></i><i></i></span>Sensei</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="coach" aria-pressed="false"><span class="sw sw-coach"><i></i><i></i><i></i></span>Coach</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="garden" aria-pressed="false"><span class="sw sw-garden"><i></i><i></i><i></i></span>Garden</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="orbit" aria-pressed="false"><span class="sw sw-orbit"><i></i><i></i><i></i></span>Orbit</button>
-                                    <button type="button" class="theme-swatch" data-theme-value="quest" aria-pressed="false"><span class="sw sw-quest"><i></i><i></i><i></i></span>Quest</button>
-                                </div>
-                            </div>
+                    <div class="tab-pane fade show active" id="sp-appearance">
+                        <div>
+                            <div class="mb-4" id="theme-picker"><div class="theme-swatches" role="group" aria-label="Theme"></div></div>
                             <div class="mb-3">
                                 <label class="form-label">Font</label>
                                 <select class="form-control" id="fontSelect">
+                                    <option value="Figtree">Figtree</option>
                                     <option value="Montserrat">Montserrat</option>
                                     <option value="Lato">Lato</option>
                                     <option value="JetBrains Mono">JetBrains Mono</option>
@@ -791,7 +191,37 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             </div>
                         </div>
                     </div>
-                    <!-- Focus mode defaults -->
+                    <div class="tab-pane fade" id="sp-general">
+                        <div class="settings-card mb-4">
+                            <h6 class="settings-card-title"><i class="fas fa-user me-2"></i>User</h6>
+                            <div class="mb-3">
+                                <label class="form-label">Email</label>
+                                <div id="settingsEmail" class="text-brown"></div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Name</label>
+                                <div class="d-flex gap-2">
+                                    <input type="text" class="form-control" id="settingsFirstName" placeholder="First name">
+                                    <input type="text" class="form-control" id="settingsLastName" placeholder="Last name">
+                                    <button class="btn btn-paper btn-sm btn-primary" id="settings-name-save-btn">Save</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-card">
+                            <h6 class="settings-card-title"><i class="fas fa-sliders me-2"></i>Preferences</h6>
+                            <div class="mb-3">
+                                <label class="form-label">Default Search Engine</label>
+                                <select class="form-control" id="searchEngineSelect"></select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Sleep Time</label>
+                                <input type="time" class="form-control" id="sleepTimeInput">
+                                <small class="form-text text-brown">Used for journal reminder & sleep notification</small>
+                            </div>
+                            <div id="rs-settings"></div>
+                        </div>
+                        <div class="mt-4"><a class="btn btn-paper" href="{% url 'logout' %}">Log out</a></div>
+                    </div>
                     <div class="tab-pane fade" id="sp-pomodoro">
                         <div class="settings-card mb-4">
                             <h6 class="settings-card-title"><i class="fas fa-clock me-2"></i>Focus mode defaults</h6>
@@ -821,7 +251,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             </div>
                         </div>
                     </div>
-                    <!-- Notifications -->
                     <div class="tab-pane fade" id="sp-notifications">
                         <div class="settings-card mb-3" id="sq-notify-settings">
                             <h6 class="settings-card-title"><i class="fas fa-people-group me-2"></i>Squad notifications</h6>
@@ -846,7 +275,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                                 </div>
                             </div>
                             <div class="d-flex align-items-center gap-3">
-                                <button class="btn btn-paper btn-sm" id="notif-permission-btn" onclick="BrowserNotify.requestPermission().then(()=>BrowserNotify.updatePermissionUI())">
+                                <button class="btn btn-paper btn-sm" id="notif-permission-btn">
                                     Enable Browser Notifications
                                 </button>
                                 <small id="notif-permission-status" class="text-brown"></small>
@@ -863,7 +292,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             <small id="test-notif-status" class="text-brown mt-2 d-block"></small>
                         </div>
                     </div>
-                    <!-- Integrations -->
                     <div class="tab-pane fade" id="sp-integrations">
                         <details class="settings-card settings-fold">
                             <summary class="settings-card-title"><i class="fab fa-google me-2"></i>Google Calendar<span class="fold-status" id="fold-gcal" aria-live="polite"></span></summary>
@@ -893,7 +321,13 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             <div id="ai-changes"></div>
                         </details>
                     </div>
-                    <!-- Data -->
+                    <div class="tab-pane fade" id="sp-privacy">
+                        <div class="settings-card">
+                            <h6 class="settings-card-title">Private items</h6>
+                            <p class="mut">Habits, trackers and journals you mark private stay hidden until you enter your PIN. Type /private in the search bar to show or hide them.</p>
+                            <div id="rs-user-pin"></div>
+                        </div>
+                    </div>
                     <div class="tab-pane fade" id="sp-data">
                         <div class="settings-card mb-3">
                             <h6 class="settings-card-title"><i class="fas fa-file-export me-2"></i>Squad history</h6>
@@ -909,68 +343,13 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             </button>
                         </div>
                     </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ═══════════════════════════════════════════ -->
-    <!-- PANE: HELP                                  -->
-    <!-- ═══════════════════════════════════════════ -->
-    <div class="pane" id="pane-help" style="display:none;">
-        <div class="container-fluid">
-            <div class="misc-pane-layout">
-                <h4 class="section-title mb-4">Help</h4>
-
-                <!-- Features -->
-                <section class="help-section mb-5">
-                    <h5 class="ach-category-title">Features</h5>
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-home"></i></div>
-                                <h6>Home</h6>
-                                <p>Your daily hub. Track habits, follow routines, log sleep, and browse quick-access bookmarks — all in one place.</p>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-tasks"></i></div>
-                                <h6>Todos</h6>
-                                <p>Manage tasks with groups, deadlines, and filters. Mark tasks done to earn XP and boost your productivity score.</p>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-chart-line"></i></div>
-                                <h6>Trackers</h6>
-                                <p>Visualize habit progress with streaks and history charts. Stay consistent and build lasting habits over time.</p>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-book"></i></div>
-                                <h6>Journals</h6>
-                                <p>Write daily journal entries with a distraction-free editor. Navigate your history with the monthly calendar.</p>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-trophy"></i></div>
-                                <h6>Achievements</h6>
-                                <p>Earn XP, level up, and unlock badges as you complete habits and tasks. Track streaks and productivity history.</p>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="help-feature-card">
-                                <div class="help-feature-icon"><i class="fas fa-stopwatch"></i></div>
-                                <h6>Focus mode</h6>
-                                <p>Start a focus session from Today or from any task. Minimise it to the bottom bar and it keeps running, in sync on all your devices. Set the defaults in Settings → Focus.</p>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
+                    <div class="tab-pane fade" id="sp-help">
+                        <div id="pane-help">
+                            <section class="help-section mb-5">
+                                <h5 class="ach-category-title">Getting around</h5>
+                                <p class="mut">Seven things to know about Today, pointed at on the real page.</p>
+                                <button type="button" class="btn-s" data-ui="tour">Take the tour again</button>
+                            </section>
                 <!-- Shortcuts -->
                 <section class="help-section mb-5">
                     <h5 class="ach-category-title">Keyboard Shortcuts</h5>
@@ -979,6 +358,7 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                         <div class="shortcut-item"><kbd>Enter</kbd> <span>Search in the default engine (opens new tab)</span></div>
                         <div class="shortcut-item"><kbd>Ctrl/⌘ + ;</kbd> <span>Quick-add a todo</span></div>
                         <div class="shortcut-item"><kbd>Ctrl/⌘ + H</kbd> <span>Quick-add a habit</span></div>
+                        <div class="shortcut-item"><kbd>Ctrl + Shift + L</kbd> <span>Show or hide private items</span></div>
                         <div class="shortcut-item"><kbd>Ctrl/⌘ + J</kbd> <span>Open today's journal</span></div>
                     </div>
                 </section>
@@ -1003,15 +383,27 @@ Write freely here, like you're writing in your personal journal..." id="journal-
                             <label class="form-label">Message</label>
                             <textarea class="form-control" id="feedbackMessage" rows="4" placeholder="Describe your feedback in detail..."></textarea>
                         </div>
-                        <button class="btn btn-paper btn-primary" onclick="Help.submitFeedback()">
+                        <button class="btn btn-paper btn-primary" id="help-send-feedback-btn">
                             <i class="fas fa-paper-plane me-1"></i> Send Feedback
                         </button>
                         <div id="feedback-msg" class="mt-2"></div>
                     </div>
                 </section>
+                        </div>
+                    </div>
+                </div>
             </div>
-        </div>
-    </div>
+        </div></div>
+    </main>
+
+    <!-- Bottom bar: phone and tablet -->
+    <nav class="tabs" aria-label="Main">
+        <a href="#home" data-go="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Today</a>
+        <a href="#plan" data-go="plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Plan</a>
+        <button type="button" data-ui="add" aria-label="Add" title="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <a href="#squads" data-go="squads" data-squads-entry><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 9 11zM3 20c0-3.5 2.6-6 6-6s6 2.5 6 6M16 11a2.7 2.7 0 1 0 0-5.4M17.5 14.4c2 .7 3.5 2.6 3.5 5.6"/></svg>Squads</a>
+        <a href="#you" data-go="you"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 21c0-4 3.2-7 7.5-7s7.5 3 7.5 7"/></svg>You</a>
+    </nav>
 
     <!-- ═══════════════════════════════════════════ -->
     <!-- MODALS                                      -->
@@ -1518,86 +910,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
         </div>
     </div>
 
-    <!-- Onboarding Modal -->
-    <div class="modal fade" id="onboardingModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content onboarding-modal">
-                <div class="modal-body p-0">
-                    <!-- Slides -->
-                    <div class="ob-slides">
-
-                        <div class="ob-slide active" data-slide="0">
-                            <div class="ob-hero">
-                                <img src="{% static 'images/logo.png' %}" alt="Make Your Reps" class="ob-logo">
-                                <h2 class="ob-title">Welcome to Make Your Reps</h2>
-                                <p class="ob-subtitle">Your personal productivity companion. Let's take a quick look at what you can do.</p>
-                            </div>
-                        </div>
-
-                        <div class="ob-slide" data-slide="1">
-                            <div class="ob-feature">
-                                <div class="ob-icon"><i class="fas fa-fire"></i></div>
-                                <h3>Build Habits</h3>
-                                <p>Track daily habits with streaks, reminders, and accountability partners. Small reps every day add up to who you become.</p>
-                                <div class="ob-hint">Go to <strong>Trackers</strong> to see your 3 sample habits ready to go.</div>
-                            </div>
-                        </div>
-
-                        <div class="ob-slide" data-slide="2">
-                            <div class="ob-feature">
-                                <div class="ob-icon"><i class="fas fa-check-square"></i></div>
-                                <h3>Manage Tasks</h3>
-                                <p>Keep your to-do list organised by groups with deadlines. Use <kbd>Ctrl/⌘ + T</kbd> to add a task from anywhere.</p>
-                                <div class="ob-hint">Your <strong>Todos</strong> tab already has a few tasks to get you started.</div>
-                            </div>
-                        </div>
-
-                        <div class="ob-slide" data-slide="3">
-                            <div class="ob-feature">
-                                <div class="ob-icon"><i class="fas fa-book-open"></i></div>
-                                <h3>Journal Daily</h3>
-                                <p>Write a short journal entry every day. Use <kbd>Ctrl/⌘ + J</kbd> to jump straight to the journal editor.</p>
-                                <div class="ob-hint">Today's journal already has a welcome note — open it and make it yours.</div>
-                            </div>
-                        </div>
-
-                        <div class="ob-slide" data-slide="4">
-                            <div class="ob-feature">
-                                <div class="ob-icon"><i class="fas fa-clock"></i></div>
-                                <h3>Focus mode</h3>
-                                <p>Focus in rounds with short breaks. Every completed round earns you points and adds to your focus time.</p>
-                                <div class="ob-hint">Start it from Today. Minimise it and the timer stays in the bottom bar, on every device.</div>
-                            </div>
-                        </div>
-
-                        <div class="ob-slide" data-slide="5">
-                            <div class="ob-feature">
-                                <div class="ob-icon"><i class="fas fa-trophy"></i></div>
-                                <h3>Earn Achievements</h3>
-                                <p>Every action earns points. Level up, maintain daily streaks, and unlock 29 achievements as you build better habits.</p>
-                                <div class="ob-hint">Check your progress anytime under <strong>Progress</strong>.</div>
-                            </div>
-                        </div>
-
-                    </div>
-
-                    <!-- Navigation -->
-                    <div class="ob-nav">
-                        <div class="ob-dots" id="ob-dots"></div>
-                        <div class="ob-actions">
-                            <button class="btn btn-paper btn-sm" id="ob-prev" style="display:none" onclick="Onboarding.prev()">
-                                <i class="fas fa-arrow-left"></i>
-                            </button>
-                            <button class="btn btn-paper btn-primary" id="ob-next" onclick="Onboarding.next()">
-                                Next <i class="fas fa-arrow-right ms-1"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- PWA Install Banner (mobile only) -->
     <div id="pwa-banner" class="pwa-banner" style="display:none;" role="banner">
         <img src="{% static 'images/logo.png' %}" class="pwa-banner-icon" alt="">
@@ -1614,29 +926,6 @@ Write freely here, like you're writing in your personal journal..." id="journal-
         <i class="fas fa-arrow-down"></i>
     </div>
 
-    <!-- Mobile bottom nav bar -->
-    <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
-        <a class="mobile-bottom-nav-item active" data-pane="home">
-            <i class="fas fa-home"></i>
-            <span>Today</span>
-        </a>
-        <a class="mobile-bottom-nav-item" data-pane="trackers">
-            <i class="fas fa-chart-line"></i>
-            <span>Habits</span>
-        </a>
-        <a class="mobile-bottom-nav-item" data-pane="journals">
-            <i class="fas fa-book"></i>
-            <span>Journal</span>
-        </a>
-        <a class="mobile-bottom-nav-item" data-pane="fitness">
-            <i class="fas fa-dumbbell"></i>
-            <span>Fitness</span>
-        </a>
-        <a class="mobile-bottom-nav-item" data-pane="todos">
-            <i class="fas fa-tasks"></i>
-            <span>Todos</span>
-        </a>
-    </nav>
 
     <!-- Copyright / minimised focus bar -->
     <div class="copyright" id="footer-bar">
@@ -1676,6 +965,9 @@ Write freely here, like you're writing in your personal journal..." id="journal-
     <script src="{% static 'board/js/habit_heat.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/habits.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/todos.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/ui.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/today.js' %}?v={{ ASSET_VERSION }}"></script>
+    <script src="{% static 'board/js/pages.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/dashboard.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/resilient.js' %}?v={{ ASSET_VERSION }}"></script>
     <script src="{% static 'board/js/trackers.js' %}?v={{ ASSET_VERSION }}"></script>

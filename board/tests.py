@@ -9,6 +9,7 @@ from django.utils import timezone
 from board import metrics as mx
 from board.days import resolve_day
 from board.models import (
+    TimelineEvent,
     BlockLog, DailyData, DayPlan, DaySummary, Habit, HabitLog, Metric, MetricEntry, RoutineEntry, Tier,
     UserDetail,
 )
@@ -212,7 +213,9 @@ class DayApiTests(Base):
         self.assertEqual((item['tier'], item['status']), ('essential', 'missed'))
         self.assertEqual(item['action'], {'block': ['done', 'skipped']})
         self.assertTrue(item['ends_at'])  # blocks run until the next one starts
-        self.assertTrue(any(x['id'] == 'day-checkin-2026-11-05' for x in r['data']))
+        self.assertFalse(any(x['id'] == 'day-checkin-2026-11-05' for x in r['data']))    # asked as a reminder
+        sent = self.client.get('/board/api/reminders/?date=2026-11-05').json()['data']
+        self.assertTrue(any(x['id'] == 'day-checkin-2026-11-05' for x in sent))
 
     def test_changing_day_template_changes_the_timeline_blocks(self):
         w = self.entry('Office', 9, rtype='workday')
@@ -224,15 +227,18 @@ class DayApiTests(Base):
         self.assertIn(f'routine-{h.id}', ids())
         self.assertNotIn(f'routine-{w.id}', ids())
 
+    def reminders(self):
+        return self.client.get('/board/api/reminders/?date=2026-11-05').json()['data']
+
     def test_sleep_card_is_the_sleep_tracker_reminder_half_an_hour_after_day_start(self):
-        data = self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
+        data = self.reminders()
         self.assertFalse(any(x['id'].startswith('sleep-tracker-') for x in data))
         card = next(x for x in data if x['event_type'] == 'sleep_tracker')
         self.assertTrue(card['id'].startswith('metric-'))
         self.assertEqual(timezone.localtime(datetime.fromisoformat(card['timestamp'])).strftime('%H:%M'), '04:30')
         self.assertIsNone(card['action_response'])
         self.client.put('/board/api/daily_data/2026-11-05/', {'sleep_hours': 7}, content_type='application/json')
-        data = self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
+        data = self.reminders()
         self.assertTrue(next(x for x in data if x['event_type'] == 'sleep_tracker')['action_response'])
 
     def test_off_day_with_reason_sets_mode_banner_and_journal(self):
@@ -268,8 +274,8 @@ class DayApiTests(Base):
         self.assertTrue(done())
         put('')                              # cleared again: the habit is undone
         self.assertFalse(done())
-        card = next(x for x in self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
-                    if x['id'].startswith('journal-reminder-'))
+        card = next(x for x in self.client.get('/board/api/reminders/?date=2026-11-05').json()['data']
+                    if str(x['id']).startswith('journal-reminder-'))
         self.assertEqual(timezone.localtime(datetime.fromisoformat(card['timestamp'])).strftime('%H:%M'), '21:45')
 
     def test_setup_questions_create_habits_trackers_and_a_starter_routine(self):
@@ -298,8 +304,8 @@ class DayApiTests(Base):
         self.assertIn('no-store', self.client.get('/sw.js')['Cache-Control'])
 
     def test_journal_card_shows_done_once_written(self):
-        card = lambda: next(x for x in self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
-                            if x['id'].startswith('journal-reminder-'))
+        card = lambda: next(x for x in self.client.get('/board/api/reminders/?date=2026-11-05').json()['data']
+                            if str(x['id']).startswith('journal-reminder-'))
         self.assertIsNone(card()['action_response'])
         self.client.put('/board/api/daily_data/2026-11-05/', {'journal': 'Good day'}, content_type='application/json')
         self.assertTrue(card()['action_response'])
@@ -450,18 +456,44 @@ class DayApiTests(Base):
         self.client.delete('/board/api/day_plans/travel/?from=2026-11-06&to=2026-11-07')
         self.assertEqual(list(DayPlan.objects.values_list('source', flat=True)), ['manual'])
 
-    def test_slip_brings_reset_card_and_completing_it_downgrades_to_light(self):
-        self.assertEqual(self.client.post('/board/api/lapses/', {'note': 'stress'}, content_type='application/json').status_code, 200)
+    def test_slip_adds_no_card_to_the_timeline(self):
+        self.client.post('/board/api/lapses/', {'note': 'stress'}, content_type='application/json')
         items = self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
-        reset = next(x for x in items if x['id'] == 'reset-2026-11-05')
-        self.assertEqual(len(reset['reset']['steps']), 4)
-        r = self.client.put('/board/api/day_plans/2026-11-05/reset/', {}, content_type='application/json')
-        self.assertEqual(r.json()['data']['mode'], 'light')
-        self.assertTrue(r.json()['data']['reset_done'])
-        self.assertEqual(self.client.put('/board/api/day_plans/2026-11-05/reset/', {}, content_type='application/json').status_code, 200)
-        reset = next(x for x in self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']
-                     if x['id'] == 'reset-2026-11-05')
-        self.assertIsNone(reset['action'])
+        self.assertFalse(any(str(x['id']).startswith('reset-') for x in items))
+
+    def test_timeline_is_time_ordered_and_lists_only_plans_and_people(self):
+        from django.utils.dateparse import parse_datetime
+        self.entry('Office', 9, rtype='workday')
+        self.entry('Wake', 6, rtype='workday')
+        res = self.client.get('/board/api/timeline/?date=2026-11-05').json()
+        stamps = [parse_datetime(x['timestamp']) for x in res['data']]
+        self.assertEqual(stamps, sorted(stamps))
+        self.assertTrue(all(x['event_type'] in ('routine', 'habit', 'todo', 'meeting') for x in res['data']), res['data'])
+        self.assertIn('quick', res)
+
+    def test_a_notebook_can_be_made_for_a_tracker_and_deleted_without_losing_notes(self):
+        from board.models import Journal, JournalEntry
+        j = 'application/json'
+        m = self.client.post('/board/api/metrics/', {'name': 'Study', 'kind': 'additive', 'unit': 'min'}, content_type=j).json()['data']
+        self.client.post(f"/board/api/metrics/{m['id']}/log/", {'value': 20, 'note': 'limits'}, content_type=j)
+        self.assertEqual(Journal.objects.filter(metric_id=m['id']).count(), 0)
+        book = self.client.post('/board/api/journal_books/', {'name': 'Study notes', 'metric': m['id']}, content_type=j).json()['data']
+        self.assertEqual(JournalEntry.objects.get(text='limits').journal_id, book['id'])
+        self.assertEqual(self.client.delete(f"/board/api/journal_books/{book['id']}/").status_code, 200)
+        self.assertTrue(JournalEntry.objects.get(text='limits').journal.is_default)
+
+    def test_done_habit_card_can_be_undone(self):
+        h = Habit.objects.create(user=self.user, habit='Read', detail='d', identity='i')
+        card = TimelineEvent.objects.create(user=self.user, event_type='habit', event='Read', timestamp=timezone.now(),
+                                            reference={'model': 'Habit', 'id': h.id}, action={'mark_done': [True, False]})
+        url = f'/board/api/timeline/{card.id}/respond/'
+        self.client.put(url, {'action_response': {'mark_done': True}}, content_type='application/json')
+        self.assertTrue(HabitLog.objects.get(habit=h).is_done)
+        self.assertEqual(self.client.delete(url).status_code, 200)
+        self.assertFalse(HabitLog.objects.get(habit=h).is_done)
+        card.refresh_from_db()
+        self.assertIsNone(card.action_response)
+        self.assertEqual(self.client.delete(url).status_code, 400)
 
     def test_reset_with_nothing_to_reset_is_refused(self):
         self.assertEqual(self.client.put('/board/api/day_plans/2026-11-05/reset/', {}, content_type='application/json').status_code, 409)
@@ -746,15 +778,15 @@ class MetricTests(Base):
         defaults.update(kw)
         return Metric.objects.create(**defaults)
 
-    def test_tracker_reminder_card_on_timeline_until_logged(self):
+    def test_tracker_reminder_is_sent_not_listed_until_logged(self):
         m = self.client.post('/board/api/metrics/', {'name': 'Water', 'kind': 'additive', 'unit': 'l',
                                                       'remind_at': '10:30'}, content_type='application/json').json()['data']
         self.assertEqual(m['remind_at'], '10:30')
-        r = self.client.get('/board/api/timeline/?date=2026-11-05').json()
+        r = self.client.get('/board/api/reminders/?date=2026-11-05').json()
         card = next(x for x in r['data'] if x['id'] == f"metric-{m['id']}-2026-11-05")
         self.assertEqual(card['action'], {'metric': ['log']})
         self.client.post(f"/board/api/metrics/{m['id']}/log/", {'value': 1}, content_type='application/json')
-        r = self.client.get('/board/api/timeline/?date=2026-11-05').json()
+        r = self.client.get('/board/api/reminders/?date=2026-11-05').json()
         card = next(x for x in r['data'] if x['id'] == f"metric-{m['id']}-2026-11-05")
         self.assertIsNone(card['action'])
 
@@ -783,10 +815,14 @@ class MetricTests(Base):
         self.assertEqual(r.status_code, 201, r.content)
         e = MetricEntry.objects.get()
         self.assertEqual((e.value, e.data), (Decimal('1'), {'trigger': 'stress', 'urge': 4}))
-        j = m.journal
-        self.assertTrue(j.is_private)
-        self.assertEqual(j.entries.get().text, 'long call')
+        note = e.journalentry
+        self.assertTrue(note.journal.is_default)          # no notebook appears by itself
+        self.assertEqual(note.text, 'long call')
         self.assertEqual(r.json()['data']['today'], 1.0)
+        seen = lambda: [x['text'] for x in self.client.get('/board/api/journal_entries/?date=2026-11-05').json()['data']]
+        self.assertEqual(seen(), ['long call'])
+        self.client.post('/board/api/private/lock/')
+        self.assertEqual(seen(), [])                      # a private tracker's note stays hidden
 
     def test_field_validation_rejects_bad_scale(self):
         m = self.make(kind='counter', fields=[{'key': 'urge', 'label': 'Urge', 'type': 'scale', 'max': 10}])
@@ -819,14 +855,6 @@ class MetricTests(Base):
         DayPlan.objects.create(user=self.user, date=d2, template='workday', mode='light')
         close_day(self.user.id, d2, now=NOW)
         self.assertTrue(HabitLog.objects.get(habit=h, date=d2).is_done)      # 4 <= 5 on a light day
-
-    def test_breach_brings_the_reset_card(self):
-        m = self.make(name='Coffee', kind='counter', direction='at_most', target=1, quick_steps=[1], unit='')
-        j = 'application/json'
-        self.client.post(f'/board/api/metrics/{m.id}/log/', {}, content_type=j)
-        self.assertFalse(any(x['id'].startswith('reset') for x in self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']))
-        self.client.post(f'/board/api/metrics/{m.id}/log/', {}, content_type=j)
-        self.assertTrue(any(x['id'].startswith('reset') for x in self.client.get('/board/api/timeline/?date=2026-11-05').json()['data']))
 
     def test_insights_group_triggers_and_time_of_day(self):
         m = self.make(kind='counter', quick_steps=[1],
@@ -1053,3 +1081,79 @@ class RoutineScoreTests(Base):
         self.assertEqual(b(), (0, 2))                      # over the limit: point taken
         MetricEntry.objects.create(metric=walk, date=TODAY, at=NOW, value=3)
         self.assertEqual(b(), (1, 2))                      # target reached: walk earns its share
+
+
+class RaceTests(Base):
+    """Reps through the day against a past day (board/race.py)."""
+
+    def rep(self, habit, hh, day=TODAY, **kw):
+        log = HabitLog.objects.create(habit=habit, date=day, is_done=True, **kw)
+        HabitLog.objects.filter(pk=log.pk).update(logged_at=at(hh, day=day), updated_at=at(hh, day=day))
+        return log
+
+    def block(self, entry, hh, day=TODAY):
+        BlockLog.objects.filter(pk=self.log(entry, 'done', day).pk).update(logged_at=at(hh, day=day))
+
+    def race(self, **params):
+        res = self.client.get('/board/api/race/', params)
+        self.assertEqual(res.status_code, 200, res.content)
+        return res.json()['data']
+
+    def test_points_are_minutes_of_the_day(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 6)
+        self.block(self.entry('Build', 7), 8)
+        data = self.race()
+        self.assertEqual(data['points'], [360, 480])
+        self.assertIsNone(data['last'])
+        self.assertIsNone(data['best'])
+
+    def test_a_block_that_ticks_a_habit_is_one_rep(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 6)
+        self.block(self.entry('Morning walk', 6, habit=h), 6)
+        self.assertEqual(self.race()['points'], [360])
+
+    def test_last_is_the_same_weekday_then_the_latest_day(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 9, TODAY - timedelta(days=2))
+        self.assertEqual(self.race()['last']['date'], (TODAY - timedelta(days=2)).isoformat())
+        self.rep(h, 7, TODAY - timedelta(days=7))
+        self.assertEqual(self.race()['last'], {'date': (TODAY - timedelta(days=7)).isoformat(), 'points': [420]})
+
+    def test_best_is_the_fullest_day(self):
+        a, b = (self.habit(user=self.user, habit=n, detail='', identity='') for n in 'ab')
+        self.rep(a, 9, TODAY - timedelta(days=3))
+        self.rep(b, 10, TODAY - timedelta(days=3))
+        self.rep(a, 9, TODAY - timedelta(days=1))
+        self.assertEqual(self.race()['best'], {'date': (TODAY - timedelta(days=3)).isoformat(), 'points': [540, 600]})
+
+    def test_private_and_other_people_stay_out(self):
+        self.rep(self.habit(user=self.user, habit='Secret', detail='', identity='', is_private=True), 6)
+        self.rep(self.habit(user=self.other, habit='Theirs', detail='', identity=''), 6)
+        self.assertEqual(self.race()['points'], [])
+
+    def test_bad_input_and_foreign_squad(self):
+        self.assertEqual(self.client.get('/board/api/race/', {'date': 'soon'}).status_code, 400)
+        self.assertIsNone(self.race(squad=999)['squad'])
+
+
+class ReminderPushTests(TestCase):
+    def test_due_reminder_is_pushed_once_to_people_with_push_on(self):
+        from unittest import mock
+        from board.tasks import send_reminders
+        from squads.models import NotificationLog, PushSubscription
+        user = User.objects.create_user('push-me', 'p@example.com', 'x')
+        UserDetail.objects.update_or_create(user=user, defaults={'is_onboarded': True})
+        at = timezone.make_aware(datetime(2026, 11, 5, 10, 32))
+        Metric.objects.create(user=user, name='Water', unit='l', kind='additive', remind_at=time(10, 30))
+        with mock.patch('squads.flags.enabled', return_value=True), mock.patch('squads.notify.send_webpush', return_value=True) as push, \
+                mock.patch('squads.notify.in_quiet_hours', return_value=(False, None)):
+            self.assertEqual(send_reminders(now=at), 0)              # nobody has push on
+            PushSubscription.objects.create(user=user, endpoint='https://push.example/1', keys={})
+            send_reminders(now=at)
+            send_reminders(now=at)
+        self.assertEqual(push.call_count, 1)
+        log = NotificationLog.objects.get(user=user)
+        self.assertEqual((log.kind, log.title, log.channels), ('reminder', 'Tracker reminder', ['push']))
+        self.assertIn('log=trackers', log.url)

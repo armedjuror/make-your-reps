@@ -35,7 +35,13 @@ KINDS = {
     'added':               (9, ['push', 'email'], True, False, True),
     'calendar':            (9, [], True, False, False),
     'upgrade':             (9, ['inapp', 'email'], True, False, False),
+    # Your own day (board.tasks.send_reminders): never email, and dropped in quiet hours
+    'reminder':            (7, ['push'], True, True, False),
+    'bedtime':             (9, ['push'], True, True, False),   # at the sleep time you chose
 }
+# Own-day reminders have their own allowance, so water never uses up the squad alerts
+OWN_KINDS = ('reminder', 'bedtime')
+REMINDERS_PER_DAY = 12
 CAP_RESERVE = {0: 3, 1: 2, 2: 1, 3: 0}   # priority -> slots kept free for higher priorities
 
 
@@ -65,13 +71,18 @@ def in_quiet_hours(prefs, now=None):
     return True, datetime.combine(end_day, end, tzinfo=local.tzinfo)
 
 
-def pushes_sent_today(user_id, prefs, now=None):
+def _sent_since_midnight(user_id, prefs, kinds, now=None):
     from squads.models import NotificationLog
     local = (now or timezone.now()).astimezone(_tz(prefs.timezone))
     day_start = datetime.combine(local.date(), datetime.min.time(), tzinfo=local.tzinfo)
-    capped = [k for k, v in KINDS.items() if v[0] < 9 and 'push' in v[1]]
     return NotificationLog.objects.filter(user_id=user_id, status='sent', sent_at__gte=day_start,
-                                          kind__in=capped).count()
+                                          kind__in=kinds).count()
+
+
+def pushes_sent_today(user_id, prefs, now=None):
+    """Squad and challenge pushes, which share the user's daily cap."""
+    capped = [k for k, v in KINDS.items() if v[0] < 9 and 'push' in v[1] and k not in OWN_KINDS]
+    return _sent_since_midnight(user_id, prefs, capped, now)
 
 
 def notify(user_or_id, kind, title, body='', url='', board=None, now=None):
@@ -101,6 +112,11 @@ def notify(user_or_id, kind, title, body='', url='', board=None, now=None):
             log.save()
             return log
 
+    if kind == 'reminder' and _sent_since_midnight(user_id, prefs, ['reminder'], now) >= REMINDERS_PER_DAY:
+        log.status, log.reason = 'dropped', 'daily_cap'
+        log.save()
+        return log
+
     quiet, quiet_end = in_quiet_hours(prefs, now)
     if quiet and priority < 9:
         if stale:
@@ -123,8 +139,8 @@ def _deliver(log, time_sensitive=None):
     sent = []
     subs = list(PushSubscription.objects.filter(user_id=log.user_id))
     if 'push' in log.channels and subs:
-        payload = json.dumps({'title': log.title, 'body': log.body, 'url': log.url or '/board/',
-                              'tag': f'{log.kind}-{log.board_id or 0}'})
+        tag = f'{log.kind}-{log.board_id or 0}' if log.kind not in OWN_KINDS else log.url
+        payload = json.dumps({'title': log.title, 'body': log.body, 'url': log.url or '/board/', 'tag': tag})
         if any(send_webpush(s, payload) for s in subs):
             sent.append('push')
     want_email = 'email' in log.channels or ('push' in log.channels and time_sensitive and 'push' not in sent)

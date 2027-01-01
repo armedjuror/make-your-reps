@@ -7,7 +7,7 @@
 
 /* Native controls (select popups, time pickers, checkboxes) follow the theme */
 :is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) { color-scheme: dark; }
-:is([data-theme="aurora"], [data-theme="sensei"], [data-theme="garden"], [data-theme="quest"]) { color-scheme: light; }
+:is([data-theme="aurora"], [data-theme="garden"], [data-theme="quest"]) { color-scheme: light; }
 select.form-control option { background: var(--surface-raised, var(--paper-bg)); color: var(--ink-black); }
 
 /* ── Day chips (sit in the timeline bar, styled as .timeline-chip) ── */

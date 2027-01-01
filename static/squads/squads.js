@@ -45,9 +45,6 @@ const Squads = {
 
     // ── boot ──
     async init() {
-        this.bindDock();
-        this.bindPager();
-        document.getElementById('sq-slideover-backdrop')?.addEventListener('click', () => this.closeSlideover());
         document.addEventListener('click', (e) => {
             const opt = e.target.closest('[data-icon-for]');
             if (opt) this.setIcon(opt.dataset.iconFor, opt.dataset.icon, true);
@@ -66,10 +63,10 @@ const Squads = {
             document.querySelectorAll('[data-squads-entry]').forEach(el => el.setAttribute('hidden', ''));
             return;
         }
-        this.renderDock();
-        this.renderPager();
         this.renderPulse();
-        if (document.getElementById('pane-squads')?.style.display === 'block') this.renderPage();
+        Today.loadSquad();
+        UI.count('squads', this.boards.some(b => b.at_risk && b.pending_me) ? 'at risk' : '', true);
+        if (currentPane === 'squads') this.renderPage();
     },
 
     route(hash) {
@@ -79,166 +76,29 @@ const Squads = {
         this.open(id, parts[2] || 'today');
     },
 
-    // ── right dock (desktop) ──
-    tileHtml(b, compact) {
-        const isChallenge = b.type === 'challenge';
-        const badge = isChallenge ? `${b.day || 0}/${b.days || ''}` : (b.streak ? `🔥${b.streak}` : '');
-        const dot = b.at_risk && b.pending_me ? '<span class="tile-dot" title="At risk and you are pending"></span>' : '';
-        const title = `${b.name}${isChallenge ? ` · day ${b.day}/${b.days}` : b.streak ? ` · ${b.streak}-day streak` : ''}`;
-        const click = isChallenge ? `window.location.href='/c/${b.slug}/'` : `Squads.openSlideover(${b.id})`;
-        return `<button class="squad-tile ${isChallenge ? 'challenge' : ''}" data-alert="${b.at_risk && b.pending_me ? 1 : 0}"
-                    onclick="${click}" title="${this.esc(title)}">${this.esc(b.emoji || '✨')}${dot}${badge && !compact ? `<span class="tile-badge">${this.esc(badge)}</span>` : ''}</button>`;
+    /** The Squads link: straight to the squad you had open last, or to the list when there is none. */
+    enter() {
+        let last = null;
+        try { last = Number(localStorage.getItem('mr_squad')); } catch (e) { /* storage unavailable */ }
+        const mine = this.boards.filter(b => b.type === 'squad' && b.status === 'active');
+        const b = mine.find(x => x.id === last) || mine[0];
+        if (!b) return false;
+        this.open(b.id);
+        return true;
     },
+    days(n) { return `${n} day${n === 1 ? '' : 's'}`; },
 
-    renderDock() {
-        const el = document.getElementById('squad-dock-scroll');
-        if (!el) return;
-        el.innerHTML = this.boards.map(b => this.tileHtml(b)).join('');
-        this.updateDockFades();
-    },
-
-    bindDock() {
-        document.getElementById('squad-dock-scroll')?.addEventListener('scroll', () => this.updateDockFades(), { passive: true });
-        window.addEventListener('resize', () => this.updateDockFades());
-    },
-
-    /** Fades only on the side where tiles are hidden; a red dot there if a hidden squad is alerting. */
-    updateDockFades() {
-        const list = document.getElementById('squad-dock-list');
-        const sc = document.getElementById('squad-dock-scroll');
-        if (!list || !sc) return;
-        const top = sc.scrollTop > 2;
-        const bottom = sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2;
-        list.classList.toggle('fade-top', top);
-        list.classList.toggle('fade-bottom', bottom);
-        let hiddenTop = false, hiddenBottom = false;
-        const box = sc.getBoundingClientRect();
-        sc.querySelectorAll('.squad-tile[data-alert="1"]').forEach(t => {
-            const r = t.getBoundingClientRect();
-            if (r.bottom <= box.top + 8) hiddenTop = true;
-            if (r.top >= box.bottom - 8) hiddenBottom = true;
-        });
-        list.querySelector('.dock-edge-dot.top')?.classList.toggle('on', hiddenTop);
-        list.querySelector('.dock-edge-dot.bottom')?.classList.toggle('on', hiddenBottom);
-    },
-
-    // ── mobile pager: Squads | Bookmarks ──
-    // The pages stack vertically (swipe up/down, or tap a label); each page is one
-    // row of tiles that scrolls sideways, faded at the edges that have more.
-
-    renderPager() {
-        const el = document.getElementById('dock-page-squads');
-        if (!el) return;
-        el.innerHTML = this.boards.map(b => this.tileHtml(b, false)).join('')
-            + `<button class="squad-tile add" onclick="switchPane('squads')" title="All squads" aria-label="All squads" data-squads-entry><i class="fas fa-grip"></i></button>`
-            + `<button class="squad-tile add" onclick="Squads.openCreate()" title="New squad" aria-label="New squad"><i class="fas fa-plus"></i></button>`;
-        this.syncFades(el);
-        const alerting = this.boards.some(b => b.at_risk && b.pending_me);
-        const pages = document.getElementById('dock-pages');
-        if (!this._pagerPlaced && pages) {
-            this._pagerPlaced = true;
-            let last = 0;
-            try { last = parseInt(localStorage.getItem('mr_dock_page') || '0', 10); } catch (e) {}
-            this.goPage(alerting ? 0 : last, true);
-            try {
-                if (!localStorage.getItem('mr_dock_peeked')) {
-                    pages.classList.add('peek');
-                    localStorage.setItem('mr_dock_peeked', '1');
-                }
-            } catch (e) {}
-        }
-        this._alerting = alerting;
-        this.syncPagerLabels();
-    },
-
-    bindPager() {
-        const pages = document.getElementById('dock-pages');
-        if (!pages) return;
-        document.querySelectorAll('.dock-pager-labels button').forEach(b =>
-            b.addEventListener('click', () => this.goPage(parseInt(b.dataset.page, 10))));
-        pages.addEventListener('scroll', () => {
-            clearTimeout(this._pagerT);
-            this._pagerT = setTimeout(() => {
-                try { localStorage.setItem('mr_dock_page', String(this.pageNow())); } catch (e) {}
-                this.syncPagerLabels();
-            }, 80);
-        }, { passive: true });
-        pages.querySelectorAll('.dock-page').forEach(page => {
-            page.addEventListener('scroll', () => this.syncFades(page), { passive: true });
-            // Bookmarks are rendered by the reading list; refresh the fades when they change
-            new MutationObserver(() => this.syncFades(page)).observe(page, { childList: true });
-        });
-        window.addEventListener('resize', () => pages.querySelectorAll('.dock-page').forEach(p => this.syncFades(p)));
-    },
-
-    /** Fade the left/right edge only while there is more to scroll to on that side. */
-    syncFades(page) {
-        requestAnimationFrame(() => {
-            const max = page.scrollWidth - page.clientWidth;
-            page.classList.toggle('fade-l', page.scrollLeft > 2);
-            page.classList.toggle('fade-r', max - page.scrollLeft > 2);
-        });
-    },
-
-    pageNow() {
-        const pages = document.getElementById('dock-pages');
-        return pages ? Math.round(pages.scrollTop / Math.max(1, pages.clientHeight)) : 0;
-    },
-
-    goPage(n, instant) {
-        const pages = document.getElementById('dock-pages');
-        if (!pages) return;
-        pages.scrollTo({ top: n * pages.clientHeight, behavior: instant ? 'auto' : 'smooth' });
-        setTimeout(() => this.syncPagerLabels(), instant ? 0 : 350);
-    },
-
-    syncPagerLabels() {
-        const page = this.pageNow();
-        document.querySelectorAll('.dock-pager-labels button').forEach(b => {
-            const on = parseInt(b.dataset.page, 10) === page;
-            b.classList.toggle('on', on);
-            b.setAttribute('aria-pressed', on);
-        });
-        const dot = document.querySelector('.dock-pager-labels button[data-page="0"] .label-dot');
-        if (dot) dot.hidden = !(this._alerting && page === 1);
-    },
-
-    // ── slide-over (dock click) ──
-    async openSlideover(id) {
-        const panel = document.getElementById('sq-slideover');
-        const b = this.boards.find(x => x.id === id) || { name: '', emoji: '' };
-        panel.innerHTML = `<button class="sq-close" onclick="Squads.closeSlideover()" aria-label="Close"><i class="fas fa-times"></i></button>
-            <h3>${this.esc(b.emoji)} ${this.esc(b.name)}</h3><div class="sq-empty">Loading…</div>`;
-        panel.classList.add('open');
-        document.getElementById('sq-slideover-backdrop').classList.add('open');
-        const res = await this.get(`boards/${id}/today/`);
-        if (!this.ok(res)) { panel.querySelector('.sq-empty').textContent = res.error || 'Could not load'; return; }
-        const t = res.data;
-        panel.innerHTML = `<button class="sq-close" onclick="Squads.closeSlideover()" aria-label="Close"><i class="fas fa-times"></i></button>
-            <h3>${this.esc(b.emoji)} ${this.esc(b.name)}</h3>
-            <p class="small text-brown mb-2">${t.started ? `${t.in}/${t.counted} in today · needs ${t.threshold}%` : this.esc(t.invite_prompt)}</p>
-            ${this.membersToday(id, t)}
-            ${t.goal ? this.goalHtml(t.goal) : ''}
-            ${t.next_focus ? `<div class="mt-3 small"><i class="fas fa-stopwatch me-1"></i>Next focus: <strong>${this.esc(this.when(t.next_focus.start_at))}</strong>
-                · ${t.next_focus.blocks} × ${t.next_focus.block_minutes} min <a href="${t.next_focus.room_url}">Room →</a></div>` : ''}
-            <div class="mt-4"><button class="btn btn-paper btn-primary w-100" onclick="Squads.closeSlideover(); Squads.open(${id})">Open squad →</button></div>`;
-    },
-
-    closeSlideover() {
-        document.getElementById('sq-slideover')?.classList.remove('open');
-        document.getElementById('sq-slideover-backdrop')?.classList.remove('open');
-    },
-
+    /** Who's in: a bar each for how much of their day is done, and what the squad still waits for. */
     membersToday(boardId, t) {
-        const label = { in: 'in', out: 'pending', away: 'away', off: 'off day', first_day: 'first day', none: '—' };
-        return `<ul class="sq-list">${t.members.map(m => `
-            <li class="sq-member-row">
-                <span class="sq-ring ${m.state}">${this.esc(m.initials)}</span>
-                <span class="grow">${this.esc(m.name)}${m.pending && m.pending.length ? `<br><small>hasn't done ${this.esc(m.pending.join(', '))}</small>` : ''}</span>
-                <span class="state ${m.state}">${label[m.state] || ''}</span>
-                ${m.state === 'out' && t.can_nudge && !m.nudged && m.user_id !== AppConfig.userDetail?.user ? `<button class="btn btn-paper btn-sm" onclick="Squads.nudge(${boardId}, ${m.user_id}, this)">Nudge</button>` : ''}
-                ${m.nudged ? '<small>nudged</small>' : ''}
-            </li>`).join('')}</ul>`;
+        const label = { in: 'Check-in is in', out: 'Nothing yet', away: 'Away', off: 'Off day', first_day: 'First day', none: '' };
+        const me = AppConfig.userDetail?.user, val = (m) => m.of ? m.done / m.of : m.state === 'in' ? 1 : 0;
+        const todo = (m) => m.pending && m.pending.length ? `${this.esc(m.pending.join(', '))} to go` : '';
+        const say = (m) => m.state === 'away' || m.state === 'off' || m.state === 'first_day' ? label[m.state]
+            : !val(m) ? label[m.state] || '' : [m.done ? `${m.done} done` : '', m.state === 'in' ? 'check-in is in' : todo(m)].filter(Boolean).join(', ');
+        return `<div class="crew">${[...t.members].sort((a, b) => val(b) - val(a)).map(m => `<div class="crew-row ${m.user_id === me ? 'me' : ''} ${val(m) ? '' : 'none'}">
+                <span class="av" aria-hidden="true">${this.esc(m.initials)}</span><b>${m.user_id === me ? 'You' : this.esc(m.name)}</b>
+                <span class="bar"><i style="width:${Math.round(100 * val(m))}%"></i></span><span class="say">${say(m)}${m.nudged ? ', nudged' : ''}</span>
+                ${m.state === 'out' && t.can_nudge && !m.nudged && m.user_id !== me ? `<button class="btn-s" onclick="Squads.nudge(${boardId}, ${m.user_id}, this)">Nudge</button>` : ''}</div>`).join('')}</div>`;
     },
 
     async nudge(boardId, userId, btn) {
@@ -347,7 +207,9 @@ const Squads = {
         if (!el) return;
         const squads = this.boards.filter(b => b.type === 'squad' && b.started);
         const atRisk = squads.filter(b => b.at_risk && b.pending_me);
-        const canNudge = squads.filter(b => b.my_state === 'in' && b.counted_today > b.in_today);
+        // The first squad has its own place on Today, with its nudge
+        const shown = this.boards.find(x => x.type === 'squad' && x.status === 'active' && x.members > 1);
+        const canNudge = squads.filter(b => b !== shown && b.my_state === 'in' && b.counted_today > b.in_today);
         let html = atRisk.map(b => `
             <div class="sq-pulse-card anomaly-card">
                 <div class="head"><span>${this.esc(b.emoji)}</span><span class="grow">${this.esc(b.name)} streak at risk</span>
@@ -377,7 +239,7 @@ const Squads = {
                     <span class="grow">${this.esc(m.name)} hasn't done <em>${this.esc(what)}</em> · ${res.data.in}/${res.data.counted} in
                         <small class="text-brown">${this.esc(b.emoji)} ${this.esc(b.name)}</small></span>
                     <button class="btn btn-paper btn-sm" onclick="Squads.nudge(${b.id}, ${m.user_id}, this)">Nudge</button>
-                    <button class="btn btn-paper btn-sm" onclick="Squads.openSlideover(${b.id})">Check</button>
+                    <button class="btn btn-paper btn-sm" onclick="Squads.open(${b.id})">Open</button>
                 </div>`;
             });
         });
@@ -391,6 +253,9 @@ const Squads = {
         const grid = document.getElementById('squads-grid');
         if (!grid) return;
         const squads = this.boards.filter(b => b.type === 'squad');
+        const alive = squads.reduce((a, b) => Math.max(a, b.streak || 0), 0);
+        document.getElementById('squads-head').innerHTML = UI.head({ act: squads.length ? 'Your squads' : 'Do it', be: squads.length ? (alive ? `${this.days(alive)} alive` : 'Start a streak') : 'With a friend', flip: true, back: '',
+            lede: 'If enough of you check in, the day survives', tools: '<button type="button" class="btn-p" onclick="Squads.openCreate()">New squad</button>' });
         const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.textContent = n || ''; };
         setCount('squads-count', squads.length);
         grid.innerHTML = squads.map(b => {
@@ -540,6 +405,7 @@ const Squads = {
         const res = await this.get(`boards/${id}/`);
         if (!this.ok(res)) { page.innerHTML = `<div class="sq-empty">${this.esc(res.error || 'Squad not found')}</div>`; return; }
         this.current = res.data;
+        try { localStorage.setItem('mr_squad', String(id)); } catch (e) { /* storage unavailable */ }
         this.renderSquad(joining);
     },
 
@@ -548,28 +414,20 @@ const Squads = {
     renderSquad(joining) {
         const b = this.current;
         const page = document.getElementById('squad-page');
-        const rings = b.member_list.map(m => {
-            return `<span class="sq-ring" data-ring="${m.user_id}" title="${this.esc(m.name)}">${this.esc(m.initials)}</span>`;
-        }).join('');
         page.innerHTML = `
             ${b.needs_ack ? `<div class="sq-notice"><span class="grow">${this.esc(b.added_by || 'Someone')} added you to <strong>${this.esc(b.name)}</strong></span>
                 <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.ack(${b.id}, true)">Stay</button>
                 <button class="btn btn-paper btn-sm" onclick="Squads.ack(${b.id}, false)">Leave</button></div>` : ''}
             ${b.status !== 'active' ? `<div class="sq-notice"><span class="grow">This squad is ${b.status === 'archived' ? 'archived' : 'read-only on the current plan'}: you can look, not log.</span></div>` : ''}
-            <div class="sq-header">
-                <span class="emoji">${this.esc(b.emoji || '✨')}</span>
-                <div><h2>${this.esc(b.name)}</h2>
-                    <div class="stats"><span>🔥 <strong>${b.streak}</strong> day streak</span><span>best <strong>${b.best_streak}</strong></span>
-                        <span><strong>${b.members}</strong> member${b.members === 1 ? '' : 's'}</span><span id="sq-team-score"></span></div></div>
-                <span class="spacer"></span>
-                <button class="btn btn-paper btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Invite</button>
-            </div>
-            <div class="sq-rings" id="sq-rings">${rings}</div>
+            ${UI.head({ act: this.esc(b.name), be: b.streak ? `${this.days(b.streak)} alive` : 'Day one', flip: true, back: '', lede: `<span id="sq-lede">${b.members} member${b.members === 1 ? '' : 's'}${b.best_streak ? `. Best streak ${this.days(b.best_streak)}` : ''}</span><span id="sq-team-score"></span>`,
+                tools: `<button type="button" class="btn-i" onclick="Squads.share()" title="Invite" aria-label="Invite">${UI.icon('partner')}</button><button type="button" class="btn-i" onclick="Squads.openCreate()" title="New squad" aria-label="New squad">${UI.icon('plus')}</button>` })}
+            <div class="sq-switch" role="group" aria-label="Your squads">${this.boards.filter(x => x.type === 'squad').map(x => `<button type="button" class="btn-s" aria-pressed="${x.id === b.id}" onclick="Squads.open(${x.id})">${this.esc(x.name)}</button>`).join('')}
+                <button type="button" class="btn-t mut" data-ui="all-squads">All squads and friends</button></div>
             <div class="sq-tabs">${this.TABS.map(t => `<button class="${t === this.tab ? 'on' : ''}" onclick="Squads.switchTab('${t}')">${this.TAB_LABELS[t]}</button>`).join('')}</div>
             <div id="sq-tab-body"></div>`;
         this.loadTab(joining);
         this.get(`boards/${b.id}/leaderboard/`).then(r => {
-            if (this.ok(r)) { const s = document.getElementById('sq-team-score'); if (s) s.innerHTML = `team <strong>${r.data.team_score}</strong> this week`; }
+            if (this.ok(r)) { const s = document.getElementById('sq-team-score'); if (s) s.textContent = `. ${r.data.team_score} points this week`; }
         });
     },
 
@@ -625,17 +483,21 @@ const Squads = {
         const sugg = tpl && this.ok(tpl) ? tpl.data : null;
         const suggestBox = (items, label) => items.length ? `<div class="sq-suggest"><span class="sq-label">${label}</span>${items.join('')}</div>` : '';
         const t = today.data;
-        if (this.ok(today)) t.members.forEach(m => document.querySelector(`[data-ring="${m.user_id}"]`)?.classList.add(m.state));
-        let html = '';
+        if (this.ok(today) && t.started) {
+            const out = t.members.filter(m => m.state === 'out').map(m => this.esc(m.user_id === AppConfig.userDetail?.user ? 'you' : m.name.split(' ')[0]));
+            const el = document.getElementById('sq-lede');
+            if (el) el.innerHTML = `${t.in} of ${t.counted} are in. ${out.length === 0 ? 'Nobody is missing' : out.length === 1 ? `Only ${out[0]} ${out[0] === 'you' ? 'are' : 'is'} missing` : `The day survives at ${t.threshold}%`}`;
+        }
+        let top = '', left = '', html = '';
 
         if (this.ok(today) && !t.started) {
-            html += `<div class="sq-invite-bar"><span class="wave">👋</span>
+            top += `<div class="sq-invite-bar"><span class="wave">👋</span>
                 <span class="grow"><strong>${this.esc(t.invite_prompt)}</strong><small>Streak, leaderboard and heatmap start once there are 2 of you.</small></span>
                 <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.share()"><i class="fa-brands fa-whatsapp me-1"></i>Invite</button></div>`;
         }
 
         if (this.ok(overlaps) && overlaps.data.length) {
-            html += this.section('overlaps', 'Already tracking this?', null, '', `<ul class="sq-list">${overlaps.data.map(o => `<li>
+            top += this.section('overlaps', 'Already tracking this?', null, '', `<ul class="sq-list">${overlaps.data.map(o => `<li>
                 <span class="grow">${this.esc(o.squad_name)} <small>↔ yours: ${this.esc(o.personal_name)}</small></span>
                 <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'link')" title="One log counts for both">Link</button>
                 <button class="btn btn-paper btn-sm" onclick="Squads.resolve('${o.type}', ${o.squad_item}, ${o.personal_item}, 'adopt')" title="Your item takes the squad's setup">Adopt</button>
@@ -643,8 +505,7 @@ const Squads = {
         }
 
         if (this.ok(today)) {
-            html += this.section('members', 'Who\'s in', null,
-                t.started ? `<strong>${t.in}/${t.counted}</strong> in · needs ${t.threshold}%` : '', this.membersToday(b.id, t));
+            left += `${this.membersToday(b.id, t)}${t.started ? `<p class="mut" style="margin:20px 0 0">The day survives when ${t.threshold}% of you check in</p>` : ''}`;
         }
 
         const habitRows = b.habits.map(h => {
@@ -673,7 +534,7 @@ const Squads = {
         const noHabits = this.isAdmin()
             ? '<li class="sq-none">No habits yet. Add the ones you\'ll do together: each member gets them on their own board.</li>'
             : '<li class="sq-none">No habits yet. An admin adds them.</li>';
-        html += this.section('habits', 'Habits', b.habits.length || null, 'log in your Today · counts everywhere',
+        html += this.section('habits', 'Habits', b.habits.length || null, '',
             `<ul class="sq-list">${habitRows || noHabits}</ul>${suggestBox(habitSugg, 'Ideas')}`,
             this.isAdmin() ? `<div class="sq-inline-form sq-sentence">We all
                 <input class="form-control form-control-sm" id="sq-new-habit" placeholder="solve 2 problems" onkeydown="if(event.key==='Enter')Squads.addHabit()">
@@ -713,7 +574,7 @@ const Squads = {
                     <button class="btn btn-paper btn-sm btn-primary" onclick="Squads.addTracker()">Add</button></div>` : '');
         }
 
-        this.body().innerHTML = `<div class="sq-today">${html}</div>`;
+        this.body().innerHTML = `${top ? `<div class="sq-today" style="margin-bottom:24px">${top}</div>` : ''}<div class="cols"><section class="wide" aria-label="Who is in">${left}</section><div class="side sq-today">${html}</div></div>`;
         if (joining) window.scrollTo({ top: 0 });
     },
 
@@ -1336,3 +1197,5 @@ const Squads = {
         this.syncPushUI();
     },
 };
+
+UI.on({ 'all-squads': () => switchPane('squads') });

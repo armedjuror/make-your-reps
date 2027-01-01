@@ -23,6 +23,7 @@ ui = [
     path('', v.ui_status, name='prep-ui-status'),
     path('profile/', v.ui_profile, name='prep-ui-profile'),
     path('heatmap/', v.ui_heatmap, name='prep-ui-heatmap'),
+    path('today/', v.ui_today, name='prep-ui-today'),
 ]
 
 # Site root

@@ -7,17 +7,18 @@ from django.db import models
 
 
 class Theme(models.TextChoices):
+    GYM = 'gym'
     INK = 'ink'
     TERMINAL = 'terminal'
     TECH = 'tech'
     AURORA = 'aurora'
-    SENSEI = 'sensei'
     COACH = 'coach'
     GARDEN = 'garden'
     ORBIT = 'orbit'
     QUEST = 'quest'
-    # Legacy names, kept so existing rows stay valid. The UI maps
-    # 'dark' to 'ink' and 'light', 'paper' and 'plain' to 'aurora'.
+    # Legacy names, kept so existing rows stay valid. The UI maps 'dark' to 'ink',
+    # 'light', 'paper' and 'plain' to 'aurora', and the retired 'sensei' to 'garden'.
+    SENSEI = 'sensei'
     PAPER = 'paper'
     PLAIN = 'plain'
     DARK = 'dark'
@@ -68,7 +69,7 @@ class UserDetail(models.Model):
     default_theme = models.CharField(
         max_length=16,
         choices=Theme.choices,
-        default=Theme.DARK
+        default=Theme.GYM
     )
     # Search
     default_search_engine = models.CharField(
@@ -82,7 +83,7 @@ class UserDetail(models.Model):
     pomodoro_long_break = models.IntegerField(default=15)
     pomodoro_cycles = models.IntegerField(default=4)
     # Font
-    font_family = models.CharField(max_length=64, default='Montserrat')
+    font_family = models.CharField(max_length=64, default='Figtree')
     # Sound
     sound_pomodoro = models.BooleanField(default=True)
     sound_notifications = models.BooleanField(default=True)

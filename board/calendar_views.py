@@ -402,6 +402,8 @@ def _upsert_calendar_events_for_day(cal, target_date):
         }
         if conf_link:
             reference['conference_link'] = conf_link
+        if event.get('end', {}).get('dateTime'):
+            reference['ends_at'] = event['end']['dateTime']
 
         # action: {'join': url} triggers the existing Join button in timeline.js
         action = {'join': conf_link} if conf_link else None

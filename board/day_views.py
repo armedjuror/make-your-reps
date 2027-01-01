@@ -565,6 +565,12 @@ class MetricDetailView(APIView):
             return fail('Metric not found', http.HTTP_404_NOT_FOUND)
         if metric.is_system:
             return fail(f'{metric.name} is built in and cannot be deleted')
+        # Its notes stay, in a notebook of their own (private if the tracker was)
+        loose = JournalEntry.objects.filter(journal__is_default=True, metric_entry__metric=metric)
+        if loose.exists() and not Journal.objects.filter(metric=metric).exists():
+            book = Journal.objects.create(user_id=user_id, name=f'{metric.name} notes'[:64],
+                                          is_private=metric.is_private)
+            loose.update(journal=book)
         metric.delete()
         return ok(message='Metric deleted')
 
@@ -890,8 +896,20 @@ class JournalsView(APIView):
         name = str(request.data.get('name', '')).strip()
         if not name:
             return fail('name is required')
-        j = Journal.objects.create(user_id=user_id, name=name[:64],
-                                   is_private=bool(request.data.get('is_private', False)))
+        metric = None
+        if request.data.get('metric'):
+            metric = _own_metric(request, user_id, request.data['metric'])
+            if not metric:
+                return fail('Tracker not found', http.HTTP_404_NOT_FOUND)
+            mx.ensure_default_journal(user_id)
+            if Journal.objects.filter(metric=metric).exists():
+                return fail(f'{metric.name} already has a notebook')
+        j = Journal.objects.create(user_id=user_id, name=name[:64], metric=metric,
+                                   is_private=bool(request.data.get('is_private', False))
+                                   or bool(metric and metric.is_private))
+        if metric:      # what you already noted with this tracker moves in
+            JournalEntry.objects.filter(journal__user_id=user_id, journal__is_default=True,
+                                        metric_entry__metric=metric).update(journal=j)
         return Response({'status': 'success', 'data': journal_json(j)}, status=http.HTTP_201_CREATED)
 
 
@@ -913,8 +931,10 @@ class JournalDetailView(APIView):
         j = _visible_journals(request, user_id).filter(pk=pk).first()
         if not j:
             return fail('Journal not found', http.HTTP_404_NOT_FOUND)
-        if j.is_default or j.metric_id:
-            return fail('The default and metric journals cannot be deleted')
+        if j.is_default:
+            return fail('The daily journal cannot be deleted')
+        # Notes logged with a tracker are part of its history: they go back to the daily journal
+        j.entries.filter(metric_entry__isnull=False).update(journal=mx.ensure_default_journal(user_id))
         j.delete()
         return ok(message='Journal deleted')
 
@@ -926,7 +946,8 @@ class JournalEntriesView(APIView):
         if not j:
             return fail('Journal not found', http.HTTP_404_NOT_FOUND)
         limit = max(1, min(int(request.GET.get('limit', 100) or 100), 500))
-        qs = j.entries.select_related('metric_entry')[:limit]
+        _, hidden = hidden_ids(request, user_id)
+        qs = j.entries.exclude(metric_entry__metric_id__in=hidden).select_related('metric_entry')[:limit]
         return ok([entry_json(e) for e in qs])
 
     @auth
@@ -944,25 +965,33 @@ class JournalEntriesView(APIView):
 
 class JournalEntriesByDateView(APIView):
     """
-    Entries from tracker journals (notes logged with a tracker) for a date or a
-    range, for the Journal pane. The default journal is the pane's own editor,
-    so it is left out here.
+    Notes outside the daily editor: those logged with trackers and those in your
+    notebooks, for a date or a range (``?metric=`` gives one tracker's, newest first).
     """
 
     @auth
     def get(self, request, user_id):
-        start = parse_date(request.GET.get('date') or request.GET.get('from') or '')
-        end = parse_date(request.GET.get('date') or request.GET.get('to') or '') or start
-        if not start or end < start or (end - start).days > 62:
-            return fail('date, or from/to of at most 62 days, is required')
-        qs = (JournalEntry.objects.filter(journal__in=_visible_journals(request, user_id).filter(is_default=False),
-                                          date__gte=start, date__lte=end)
-              .select_related('journal', 'journal__metric', 'metric_entry').order_by('date', 'at'))
+        _, hidden = hidden_ids(request, user_id)
+        qs = (mx.tracker_notes(_visible_journals(request, user_id), hidden)
+              .exclude(journal__is_default=True, metric_entry__isnull=True)     # the editor's own text
+              .select_related('journal', 'metric_entry', 'metric_entry__metric'))
+        if request.GET.get('metric'):
+            try:
+                qs = qs.filter(metric_entry__metric_id=int(request.GET['metric'])).order_by('-at', '-id')[:200]
+            except ValueError:
+                return fail('Invalid metric')
+        else:
+            start = parse_date(request.GET.get('date') or request.GET.get('from') or '')
+            end = parse_date(request.GET.get('date') or request.GET.get('to') or '') or start
+            if not start or end < start or (end - start).days > 62:
+                return fail('date, or from/to of at most 62 days, is required')
+            qs = qs.filter(date__gte=start, date__lte=end).order_by('date', 'at')
         out = []
         for e in qs:
             item = entry_json(e)
-            item['journal_name'] = e.journal.name
-            item['unit'] = e.journal.metric.unit if e.journal.metric_id else ''
+            metric = e.metric_entry.metric if e.metric_entry_id else None
+            item['journal_name'] = metric.name if metric else e.journal.name
+            item['unit'] = metric.unit if metric else ''
             out.append(item)
         return ok(out)
 
@@ -983,8 +1012,10 @@ class JournalMonthCountsView(APIView):
             return fail('year is required')
         days = set(DailyData.objects.filter(user_id=user_id, date__year=year)
                    .exclude(journal__isnull=True).exclude(journal='').values_list('date', flat=True))
-        days |= set(JournalEntry.objects.filter(journal__in=_visible_journals(request, user_id).filter(is_default=False),
-                                                date__year=year).values_list('date', flat=True))
+        _, hidden = hidden_ids(request, user_id)
+        days |= set(mx.tracker_notes(_visible_journals(request, user_id), hidden)
+                    .exclude(journal__is_default=True, metric_entry__isnull=True)
+                    .filter(date__year=year).values_list('date', flat=True))
         counts = {m: 0 for m in range(1, 13)}
         for d in days:
             counts[d.month] += 1

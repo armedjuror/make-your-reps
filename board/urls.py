@@ -2,10 +2,11 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 
 from board.views import (
+    RemindersView,
     dashboard, journals,
     TaskViewSet, TaskGroupViewSet, DailyDataViewSet, UserDetailView, HabitViewSet,
     RoutineEntryViewSet, ReadingListItemViewSet, TimelineEventViewSet,
-    SearchEngineViewSet, ProductivityScoreView, ProductivityScoreHistoryView,
+    SearchEngineViewSet, ProductivityScoreView, ProductivityScoreHistoryView, RaceView,
     DashboardConfigView, FriendViewSet, FriendRequestViewSet, AccountabilityPartnerViewSet,
     GamificationView, OnboardingCompleteView, FeedbackView,
 )
@@ -43,6 +44,7 @@ urlpatterns = [
     path('api/dashboard_config/', DashboardConfigView.as_view(), name='dashboard-config'),
     path('api/productivity_score/', ProductivityScoreView.as_view(), name='productivity-score'),
     path('api/productivity_score_history/', ProductivityScoreHistoryView.as_view(), name='productivity-score-history'),
+    path('api/race/', RaceView.as_view(), name='race'),
     path('api/gamification/', GamificationView.as_view(), name='gamification'),
     path('api/onboarding_complete/', OnboardingCompleteView.as_view(), name='onboarding-complete'),
     path('api/onboarding/setup/', OnboardingSetupView.as_view(), name='onboarding-setup'),
@@ -64,6 +66,7 @@ urlpatterns = [
     path('api/day_plans/<str:date>/reset/', ResetView.as_view(), name='day-plan-reset'),
     path('api/lapses/', SlipView.as_view(), name='lapses'),
     # Metrics, checklists, journals
+    path('api/reminders/', RemindersView.as_view(), name='reminders'),
     path('api/metrics/', MetricsView.as_view(), name='metrics'),
     path('api/metrics/<int:pk>/', MetricDetailView.as_view(), name='metric'),
     path('api/metrics/<int:pk>/log/', MetricLogView.as_view(), name='metric-log'),

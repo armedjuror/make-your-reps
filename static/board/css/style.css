@@ -8,7 +8,7 @@
      terminal  dark, phosphor green, CRT scanlines, square corners
      tech      dark navy, sky blue, blueprint grid, glowing edges
      aurora    light, white, violet/blue gradient glow, soft glass
-     sensei    light, washi paper, vermilion seal, spacious serif
+     gym       near-black navy, lime, heavy wide caps
      coach     black and hazard yellow, heavy condensed caps
      garden    light, sage and clay, round and soft
      orbit     deep space, nebula violet, telemetry
@@ -173,40 +173,38 @@
     --glow: 0 8px 30px rgba(109, 94, 240, 0.18);
 }
 
-/* SENSEI — washi paper, sumi ink, one vermilion seal. Quiet and spacious. */
-[data-theme="sensei"] {
-    --paper-bg: #f4efe6;
-    --paper-bg-end: #ece5d6;
-    --paper-bg-center: #f8f4ec;
-    --page-bg:
-        radial-gradient(circle at 88% 14%, transparent 0 150px, rgba(28, 27, 25, 0.06) 151px 153px, transparent 154px),
-        radial-gradient(ellipse at 50% 0%, var(--paper-bg-center) 0%, var(--paper-bg-end) 100%);
-    --grid-image: repeating-linear-gradient(90deg, rgba(60, 50, 30, 0.025) 0 1px, transparent 1px 7px);
+/* GYM — near-black navy, one lime line, heavy wide caps. Race your own past days. */
+[data-theme="gym"] {
+    --paper-bg: #12131c;
+    --paper-bg-end: #12131c;
+    --paper-bg-center: #1c1e2b;
+    --page-bg: #12131c;
+    --grid-image: none;
     --grid-size: auto;
-    --grid-opacity: 1;
-    --grid-dots: transparent;
-    --ink-brown: #c8321f;
-    --accent-rgb: 200, 50, 31;
-    --ink-black: #1c1b19;
-    --ink-gray: #756f63;
-    --ink-brown-light: #d49a8c;
-    --ink-red: #b3261e;
-    --ink-green: #55704f;
-    --margin-line: #d9d1bf;
-    --hole-color: #cfc6b0;
-    --coffee-stain: #cfc6b0;
-    --yellow-tint: #efe7d6;
-    --surface-raised: #fbf8f1;
-    --shell-bg: rgba(251, 248, 241, 0.92);
-    --shell-bg-soft: rgba(251, 248, 241, 0.7);
-    --overlay-bg: rgba(244, 239, 230, 0.9);
-    --gold: #a8812c;
-    --gold-rgb: 168, 129, 44;
-    --on-accent: #fbf8f1;
-    --radius-sm: 1px;
-    --radius-md: 2px;
-    --radius-lg: 3px;
-    --radius-pill: 2px;
+    --grid-opacity: 0;
+    --grid-dots: #34374a;
+    --ink-brown: #b4f22a;
+    --accent-rgb: 180, 242, 42;
+    --ink-black: #ffffff;
+    --ink-gray: #a8acc0;
+    --ink-brown-light: #8186a0;
+    --ink-red: #ff8f7a;
+    --ink-green: #b4f22a;
+    --margin-line: #34374a;
+    --hole-color: #34374a;
+    --coffee-stain: #34374a;
+    --yellow-tint: #262938;
+    --surface-raised: #1c1e2b;
+    --shell-bg: #1c1e2b;
+    --shell-bg-soft: #1c1e2b;
+    --overlay-bg: rgba(0, 0, 0, 0.6);
+    --gold: #b4f22a;
+    --gold-rgb: 180, 242, 42;
+    --on-accent: #12131c;
+    --radius-sm: 12px;
+    --radius-md: 14px;
+    --radius-lg: 24px;
+    --radius-pill: 999px;
     --glow: none;
 }
 

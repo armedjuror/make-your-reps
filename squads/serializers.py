@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from board.models import Habit, HabitStatus, Metric, Task
 from squads import items
-from squads.evaluator import day_snapshot, streak_start_day, week_start
+from squads.evaluator import _scheduled as scheduled_on, day_snapshot, streak_start_day, week_start
 from squads.ledger import goal_progress, points_by_user
 from squads.models import (
     GONE_STATUSES, BoardType, ChallengeParticipant, FocusSession, FocusStatus, ItemOptOut, MembershipStatus,
@@ -176,11 +176,17 @@ def today_panel(board, user_id):
     members = []
     from squads.models import Nudge
     nudged = set(Nudge.objects.filter(board=board, from_user_id=user_id, day=today).values_list('to_user_id', flat=True))
-    pending_items = {}
+    habits = [h for h in Habit.objects.filter(board=board, status=HabitStatus.ACTIVE.value).prefetch_related('assignees')
+              if scheduled_on(h, today)]
+    opted_out = set(ItemOptOut.objects.filter(habit__in=habits).values_list('habit_id', 'user_id'))
+    done = _squad_habits_done(habits, today)
     for m in board.active_memberships().select_related('user'):
         state = snap['states'].get(m.user_id, ('none',))[0]
         d = member_dict(board, m, state)
         d['nudged'] = m.user_id in nudged
+        theirs = [h for h in habits if (h.id, m.user_id) not in opted_out
+                  and (not h.assignees.all() or m.user_id in {u.id for u in h.assignees.all()})]
+        d['done'], d['of'] = sum((h.id, m.user_id) in done for h in theirs), len(theirs)
         if state == 'out':
             from squads.evaluator import core_habits_for
             missing = [h.habit for h in core_habits_for(board, m.user_id, today)
@@ -196,6 +202,13 @@ def today_panel(board, user_id):
         'goal': goal_dict(goal, today) if goal else None, 'next_focus': next_focus(board),
         'invite_prompt': None if started else 'Invite 1 friend to start your streak.',
     }
+
+
+def _squad_habits_done(habits, day):
+    """{(squad habit id, user id)} whose linked personal copy is done on ``day``."""
+    from board.models import HabitLog
+    return set(HabitLog.objects.filter(habit__linked_squad_habit__in=habits, date=day, is_done=True)
+               .values_list('habit__linked_squad_habit_id', 'habit__user_id'))
 
 
 def _done_today(h, user_id, day):

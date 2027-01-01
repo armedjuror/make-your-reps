@@ -129,6 +129,7 @@ const FocusPlayer = {
             <div class="fp-pre-actions"><button type="button" class="btn btn-paper btn-primary btn-lg" data-fp="go-focus"><i class="fas fa-play me-2"></i>Start</button></div>
         </div>`;
         if (typeof resizeInputs === 'function') resizeInputs(this.el);
+        this.el.dataset.mode = 'start';
         this.show();
         this._preStart = true;
     },
@@ -234,6 +235,7 @@ const FocusPlayer = {
         (payload.sets || []).forEach(s => { this.logs[this.key(s.exercise, s.set_index, s.side)] = s; if (s.load) this.loads[s.exercise] = s.load; });
         this._sig = mode === 'focus' ? this.sig(payload.session) : '';
         this.mount();
+        this.el.dataset.mode = mode;   // a focus session is laid out around its clock (ui.css)
         this.el.querySelector('[data-fp="minimise"]').hidden = mode !== 'focus';
         if (minimised) {
             this.el.hidden = true;

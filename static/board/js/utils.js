@@ -206,11 +206,15 @@ const apiClient = new ApiClient(HOST, 'refresh/');
 
 
 // Modal functions
-function showSuccess(message, title="Woohoo!") {
-    document.getElementById('successModalLabel').textContent = title;
-    document.getElementById('successMessage').textContent = message;
-    const successModal = new bootstrap.Modal(document.getElementById('successModal'));
-    successModal.show();
+/** Good news passes by; it never asks for a click. */
+function showSuccess(message, title = '') {
+    const t = document.getElementById('pomodoro-toast');
+    if (!t) return;
+    t.querySelector('.pomo-toast-title').textContent = title || message;
+    t.querySelector('.pomo-toast-body').textContent = title ? message : '';
+    t.classList.add('show');
+    clearTimeout(showSuccess._t);
+    showSuccess._t = setTimeout(() => t.classList.remove('show'), 4000);
 }
 
 function showError(message, title="Oops, Something went wrong!") {
@@ -242,90 +246,4 @@ function esc(str) {
 
 function getDate(date){
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function createHabitElement(habitEl){
-    const habitRow = document.createElement('div');
-    habitRow.className = 'habit-row';
-
-    // Create habit name div
-    const habitName = document.createElement('div');
-    habitName.className = 'habit-name';
-    habitName.innerHTML = `I will<h5>${habitEl.habit}</h5><h6>${habitEl.detail}</h6>so that I can become<h6>${habitEl.identity}</h6>`;
-    if (habitEl.status === 'paused') {
-        // Paused (e.g. by an AI change you approved): off the timeline and streaks until resumed
-        habitRow.classList.add('habit-paused');
-        const tag = document.createElement('div');
-        tag.className = 'habit-paused-tag';
-        tag.innerHTML = '<i class="fas fa-pause"></i> Paused ';
-        const resume = document.createElement('button');
-        resume.type = 'button';
-        resume.className = 'btn btn-link btn-sm p-0';
-        resume.textContent = 'Resume';
-        resume.addEventListener('click', async () => {
-            const res = await apiClient.patch(`board/api/habits/${habitEl.id}/`, { status: 'active' });
-            if (res.status === 'success') { habitRow.classList.remove('habit-paused'); tag.remove(); }
-            else showError(res.error || 'Could not resume');
-        });
-        tag.appendChild(resume);
-        habitName.appendChild(tag);
-    }
-
-    // Heatmap (filled by HabitHeat.loadAll): fixed size whatever the range
-    const habitDays = document.createElement('div');
-    habitDays.className = 'habit-heat';
-    habitDays.dataset.habit = habitEl.id;
-    habitDays.dataset.name = habitEl.habit;
-    habitDays.dataset.kind = habitEl.kind || '';
-    habitDays.dataset.created = habitEl.created_at || '';
-
-    // Create habit remark div
-    const habitRemark = document.createElement('div');
-    habitRemark.className = 'habit-remark';
-    habitRemark.setAttribute('data-habit', habitEl.id);
-    habitRemark.textContent = habitEl.remark;
-
-    // Create the button
-    const button = document.createElement('button');
-    button.className = 'btn btn-paper btn-primary btn-sm';
-    button.innerHTML = '<i class="fa fa-cog"></i>';
-    button.onclick = () => showHabitSettings(`${habitEl.id}`, `${habitEl.habit}`, `${habitEl.detail}`, `${habitEl.identity}`, habitEl.notify_at || null);
-
-    // Checklist button when the habit has steps
-    let stepsBtn = null;
-    if (habitEl.step_count > 0) {
-        stepsBtn = document.createElement('button');
-        stepsBtn.type = 'button';
-        stepsBtn.className = 'btn btn-paper btn-sm';
-        stepsBtn.title = 'Checklist';
-        stepsBtn.dataset.tr = 'habit-steps';
-        stepsBtn.dataset.habit = habitEl.id;
-        stepsBtn.dataset.name = habitEl.habit;
-        stepsBtn.innerHTML = '<i class="fas fa-list-check"></i>';
-    }
-
-    // Append all elements to habit row
-    habitRow.appendChild(habitName);
-    habitRow.appendChild(habitDays);
-    habitRow.appendChild(habitRemark);
-    // Settings and checklist sit together in one cell so the grid keeps its four columns
-    const actions = document.createElement('div');
-    actions.className = 'habit-actions';
-    // Prep habits are logged by Software Prep Companion, never by hand
-    if (habitEl.kind !== 'prep') {
-        const logBtn = document.createElement('button');
-        logBtn.type = 'button';
-        logBtn.className = 'btn btn-paper btn-primary btn-sm hh-log';
-        logBtn.title = 'Log today';
-        logBtn.setAttribute('aria-label', `Log ${habitEl.habit} today`);
-        logBtn.innerHTML = '<i class="fas fa-check"></i>';
-        logBtn.onclick = () => HabitHeat.logToday(habitEl.id);
-        actions.appendChild(logBtn);
-    }
-    actions.appendChild(button);
-    if (stepsBtn) actions.appendChild(stepsBtn);
-    habitRow.appendChild(actions);
-
-    // Append habit row to container
-    return habitRow
 }

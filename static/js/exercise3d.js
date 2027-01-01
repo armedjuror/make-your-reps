@@ -37,7 +37,7 @@ const Exercise3D = (() => {
         terminal: { skin: '#9fb8a6', shorts: '#13261a', shoe: '#0b140e', accent: '#4ade80', accentLight: '#9eeab9', band: '#4ade80', mat: '#10201a', background: null },
         tech:     { skin: '#aebdd0', shorts: '#16233f', shoe: '#0b1226', accent: '#38bdf8', accentLight: '#9cdcfb', band: '#38bdf8', mat: '#14203a', background: null },
         aurora:   { skin: '#e3cbb5', shorts: '#3b3570', shoe: '#23204a', accent: '#6d5ef0', accentLight: '#b3aaf7', band: '#6d5ef0', mat: '#d9d6f5', background: null },
-        sensei:   { skin: '#e4d3bf', shorts: '#2b2926', shoe: '#1c1b19', accent: '#c8321f', accentLight: '#e2958a', band: '#c8321f', mat: '#d8cfbd', background: null },
+        gym:      { skin: '#aebdd0', shorts: '#262938', shoe: '#0b0c14', accent: '#b4f22a', accentLight: '#dcff8f', band: '#b4f22a', mat: '#1c1e2b', background: null },
         coach:    { skin: '#c9b9a6', shorts: '#1f1f1f', shoe: '#0a0a0a', accent: '#facc15', accentLight: '#fbe38a', band: '#facc15', mat: '#262626', background: null },
         garden:   { skin: '#e2cdb3', shorts: '#3e5a3b', shoe: '#2a3826', accent: '#4f8a4e', accentLight: '#a5c8a0', band: '#4f8a4e', mat: '#cfdfc0', background: null },
         orbit:    { skin: '#c4bcd8', shorts: '#2a2350', shoe: '#140f2e', accent: '#b794ff', accentLight: '#dac8ff', band: '#b794ff', mat: '#1b1638', background: null },

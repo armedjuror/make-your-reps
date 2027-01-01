@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, time, timedelta
 
 from celery import shared_task
@@ -5,6 +6,7 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.conf import settings
 
 from board.models import (
@@ -13,6 +15,8 @@ from board.models import (
     AccountabilityPartner, AccountabilityPartnerStatus,
 )
 from squads.scoping import visible_items
+
+logger = logging.getLogger(__name__)
 
 
 @shared_task
@@ -414,3 +418,44 @@ def send_reengagement_emails():
         sent += 1
 
     return f"Re-engagement emails sent to {sent} inactive users."
+
+REMINDER_WINDOW_MIN = 5      # matches the beat schedule
+
+
+@shared_task
+def send_reminders(now=None):
+    """
+    Web push for what no longer sits on the timeline: water, meals, trackers,
+    sleep, the journal. Only for people who turned push on; private items are
+    never pushed. Safe to run twice: each item is sent once.
+    """
+    from board import reminders
+    from board.models import Habit, Metric
+    from board.days import logical_today
+    from squads import flags
+    from squads.models import NotificationLog, PushSubscription
+    from squads.notify import notify
+
+    if not flags.enabled('notifications'):
+        return 0
+    now = now or timezone.now()
+    since = now - timedelta(minutes=REMINDER_WINDOW_MIN)
+    sent = 0
+    for user_id in list(PushSubscription.objects.values_list('user_id', flat=True).distinct()):
+        try:
+            hidden_habits = set(Habit.objects.filter(user_id=user_id, is_private=True).values_list('id', flat=True))
+            hidden_metrics = set(Metric.objects.filter(user_id=user_id, is_private=True).values_list('id', flat=True))
+            today = logical_today(user_id, now=now)
+            for e in reminders.reminders_for(user_id, today, hidden_habits, hidden_metrics):
+                if e['action_response'] or not since < parse_datetime(e['timestamp']) <= now:
+                    continue
+                url = f"/board/?remind={e['id']}" + (f"&log={e['open']}" if e['open'] else '')
+                if NotificationLog.objects.filter(user_id=user_id, url=url,
+                                                  created_at__gte=now - timedelta(hours=20)).exists():
+                    continue
+                kind = 'bedtime' if str(e['id']).startswith(('sleep-notif-', 'fit-bedtime-')) else 'reminder'
+                notify(user_id, kind, e['title'], e['body'], url=url, now=now)
+                sent += 1
+        except Exception:
+            logger.exception('Reminders failed for user %s', user_id)
+    return sent

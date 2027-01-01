@@ -1387,7 +1387,7 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
         ctx = self.get_serializer_context()
         TimelineEventSerializer.preload(events, ctx, user_id)
         data = list(TimelineEventSerializer(events, many=True, context=ctx).data)
-        day_info = None
+        day_info = quick = None
 
         # Answered habit reminders for a masked private habit show as a bare 'Reminder'
         if masked_habit_ids:
@@ -1416,101 +1416,22 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
                 if not block['orphan']:
                     data.append(block_event(block, parsed_date))
 
-            today = logical_today(user_id, detail=detail)
-            if parsed_date == today:
-                if needs_checkin(resolved['plan']):
-                    data.append(checkin_event(resolved, parsed_date))
-                from board.day_views import freeze_event, reset_event, reset_state
-                state = reset_state(user_id, resolved)
-                if state:
-                    data.append(reset_event(user_id, parsed_date, state))
-                freeze = freeze_event(user_id, today)
-                if freeze:
-                    data.append(freeze)
 
-            # Tracker reminders: one card per tracker with a reminder time (Sleep has its own below)
+            # Fitness blocks: a meal or workout block carries its fitness logging
             from board.day_views import hidden_ids as _hidden_ids
-            from board import metrics as _mx
-            _, hidden_metrics = _hidden_ids(request, user_id)
-            _mx.ensure_sleep_metric(user_id)
-            reminded = list(visible_items(user_id, Metric, squads=False).exclude(id__in=hidden_metrics)
-                            .filter(Q(remind_at__isnull=False) | Q(system_key='sleep')))
-            day_entries = {}
-            for e in _mx.MetricEntry.objects.filter(metric__in=[m.id for m in reminded], date=parsed_date):
-                day_entries.setdefault(e.metric_id, []).append(e)
-            for m in reminded:
-                m_time = _mx.reminder_time(m, detail)
-                if m_time is None:
-                    continue
-                m_ts = timezone.make_aware(datetime.combine(parsed_date, m_time))
-                logged = _mx.value_of(m, day_entries.get(m.id, [])) > 0
-                data.append({
-                    'id': f'metric-{m.id}-{parsed_date}',
-                    'timestamp': m_ts.isoformat(),
-                    'event_type': TimelineEventType.SLEEP_TRACKER if m.system_key == 'sleep' else TimelineEventType.TEXT,
-                    'event': 'Good morning! How did you sleep last night?' if m.system_key == 'sleep' else f'Log {m.name}',
-                    'reference': {'model': 'Metric', 'id': m.id},
-                    'action': None if logged else {'metric': ['log']},
-                    'action_response': {'metric': 'logged'} if logged else None,
-                    'created_at': m_ts.isoformat(), 'updated_at': m_ts.isoformat(),
-                })
-
-            # Fitness items: workout, snack, meals, water, walk, weigh-in, bedtime (computed, never stored)
+            from board import reminders
             from fitness.timeline import fitness_events, merge_meals_into_routine
-            _hh, _hm = _hidden_ids(request, user_id)
-            data.extend(fitness_events(user_id, parsed_date, _hh, _hm))
-            data = merge_meals_into_routine(data)
-
-            # Journal card is done once the day has a journal entry
-            _dd = DailyData.objects.filter(user_id=user_id, date=parsed_date).first()
-            _journaled = bool(_dd and (_dd.journal or '').strip())
-
-            # Inject system reminders computed from user settings
-            user_detail = UserDetail.objects.filter(user_id=user_id).first()
-            if user_detail and user_detail.sleep_time:
-                from datetime import timedelta as td
-                sleep_dt = datetime.combine(parsed_date, user_detail.sleep_time)
-                journal_dt = sleep_dt - td(minutes=30)
-                journal_ts = timezone.make_aware(journal_dt)
-                sleep_ts = timezone.make_aware(sleep_dt)
-            else:
-                journal_ts = timezone.make_aware(datetime.combine(parsed_date, time(21, 0)))
-                sleep_ts = None
-
-            # The journaling habit's own reminder time wins over the default
-            _jh = user_detail.journal_habit if user_detail and user_detail.journal_habit_id else None
-            if _jh and _jh.notify_at:
-                journal_ts = timezone.make_aware(datetime.combine(parsed_date, _jh.notify_at))
-            _journaled = bool(_dd and _mx.personal_journal_text(_dd.journal))
-            data.append({
-                'id': f'journal-reminder-{parsed_date}',
-                'timestamp': journal_ts.isoformat(),
-                'event_type': TimelineEventType.JOURNAL,
-                'event': "Time to reflect! Write a few lines in your journal.",
-                'reference': None,
-                'action': {'open_journal': [True, False]},
-                'action_response': {'open_journal': True} if _journaled else None,
-                'created_at': journal_ts.isoformat(),
-                'updated_at': journal_ts.isoformat(),
-            })
-
-            if sleep_ts:
-                data.append({
-                    'id': f'sleep-notif-{parsed_date}',
-                    'timestamp': sleep_ts.isoformat(),
-                    'event_type': TimelineEventType.TEXT,
-                    'event': "It's time to sleep. Good night! 🌙",
-                    'reference': None,
-                    'action': None,
-                    'action_response': None,
-                    'created_at': sleep_ts.isoformat(),
-                    'updated_at': sleep_ts.isoformat(),
-                })
+            hidden_habits, hidden_metrics = _hidden_ids(request, user_id)
+            merged = merge_meals_into_routine(data + fitness_events(user_id, parsed_date, hidden_habits, hidden_metrics))
+            quick = reminders.quick_logs(user_id, parsed_date,
+                                         [e for e in merged if e.get('event_type') == 'fitness'], hidden_metrics)
+            data = reminders.by_time(e for e in merged if reminders.on_timeline(e))
 
         return Response({
             'status': 'success',
             'data': data,
             'day': day_info,
+            'quick': quick,
             'has_more': len(data) == limit,
         })
 
@@ -1569,6 +1490,25 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
             'data': self.get_serializer(event).data,
             'propagation': propagation_result
         })
+
+    @respond.mapping.delete
+    def unrespond(self, request, **kwargs):
+        """Undo a Done or Skip on a habit or todo: the card is open again and so is its source."""
+        user_id = request.session.get('user_id')
+        event = self.get_queryset().get(pk=int(kwargs['pk']), user_id=user_id)
+        response = event.action_response or {}
+        if event.event_type not in (TimelineEventType.HABIT, TimelineEventType.TODO) or 'mark_done' not in response:
+            return Response({'status': 'failed', 'error': 'There is nothing to undo here'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        result = {'propagated': False}
+        if response.get('mark_done'):
+            result = self._propagate_action(event, {'mark_done': False}, user_id)
+            if not result.get('propagated'):
+                return Response({'status': 'failed', 'error': result.get('reason') or 'Could not undo that'},
+                                status=status.HTTP_400_BAD_REQUEST)
+        event.action_response = None
+        event.save(update_fields=['action_response', 'updated_at'])
+        return Response({'status': 'success', 'data': self.get_serializer(event).data, 'propagation': result})
 
     def _propagate_action(self, event, action_response, user_id=None):
         """Propagate timeline action to the actual source model."""
@@ -1694,6 +1634,24 @@ class TimelineEventViewSet(AuthenticatedModelViewSet):
             'status': 'failed',
             'error': 'Timeline events cannot be deleted'
         }, status=status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+class RemindersView(APIView):
+    """GET ?date=YYYY-MM-DD: what to notify about on a day. None of it is listed on the timeline."""
+
+    def get(self, request):
+        from board import reminders
+        from board.day_views import hidden_ids
+        user_id = request.session.get('user_id')
+        if not user_id:
+            return Response({'status': 'failed', 'error': 'Not signed in'}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            day = datetime.strptime(request.GET.get('date', ''), '%Y-%m-%d').date()
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'date required'}, status=status.HTTP_400_BAD_REQUEST)
+        hidden_habits, hidden_metrics = hidden_ids(request, user_id)
+        return Response({'status': 'success',
+                         'data': reminders.reminders_for(user_id, day, hidden_habits, hidden_metrics)})
 
 
 class SearchEngineViewSet(NoDestroyViewSet):
@@ -2290,6 +2248,26 @@ class ProductivityScoreView(APIView):
         data = _compute_productivity_score(user_id, target_date, now=now,
                                            include_private=privacy.include_private(request))
         return Response({'status': 'success', 'data': data})
+
+
+class RaceView(APIView):
+    """Reps through the day for ?date= (default today), with the past days to race: see board/race.py."""
+
+    def get(self, request):
+        user_id = request.session.get('user_id')
+        if not user_id:
+            return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
+        from board.days import get_detail, logical_today
+        from board.race import race
+        detail = get_detail(user_id)
+        try:
+            day = (datetime.strptime(request.GET['date'], '%Y-%m-%d').date() if request.GET.get('date')
+                   else logical_today(user_id, detail=detail))
+            squad_id = int(request.GET['squad']) if request.GET.get('squad') else None
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'Invalid date or squad'}, status=400)
+        return Response({'status': 'success', 'data': race(
+            user_id, detail, day, private=privacy.include_private(request), squad_id=squad_id)})
 
 
 class ProductivityScoreHistoryView(APIView):

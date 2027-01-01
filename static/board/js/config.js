@@ -26,10 +26,10 @@ const AppConfig = {
 
     _applyUserDetail(d) {
         // Body attributes
-        Theme.apply(d.default_theme || 'ink');
+        Theme.apply(d.default_theme || 'gym');
         document.body.setAttribute('data-font', d.font_family || 'Montserrat');
         document.body.setAttribute('data-clock', d.clock_format || '12h');
-        document.body.style.fontFamily = `'${d.font_family || 'Montserrat'}', sans-serif`;
+        applyFont(d.font_family || Theme.fonts[Theme.current()]);
 
 
         // Settings — general
@@ -84,3 +84,10 @@ const AppConfig = {
         if (copy) copy.innerHTML = d.copyright_text || '';
     },
 };
+
+/** Body text font: the theme's own, or the one picked in Settings. */
+function applyFont(fontFamily) {
+    const fallback = /serif$/i.test(fontFamily) && !/sans/i.test(fontFamily) ? 'serif' : /mono/i.test(fontFamily) ? 'monospace' : 'sans-serif';
+    document.body.style.fontFamily = `'${fontFamily}', ${fallback}`;
+    document.body.setAttribute('data-font', fontFamily);
+}

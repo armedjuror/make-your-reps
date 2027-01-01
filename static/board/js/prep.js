@@ -1,6 +1,5 @@
 /**
- * prep.js — Software Prep Companion in Make Your Reps: the prep habit's quantity heatmap on the Habits
- * page, and Settings → Integrations → Software Prep Companion (connection, AI-parsed resume profile with
+ * prep.js — Software Prep Companion in Make Your Reps: Settings → Integrations → Software Prep Companion (connection, AI-parsed resume profile with
  * view / edit / export / delete). Identical in the web app and the Chrome extension (no inline handlers).
  */
 const Prep = {
@@ -11,51 +10,8 @@ const Prep = {
         const st = document.createElement('style');
         st.id = 'prep-css';
         st.textContent = `
-.prep-heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,10px);gap:2px;margin:8px 0 2px;overflow-x:auto;justify-content:start}
-.prep-heat i{width:10px;height:10px;border-radius:2px;background:var(--grid-dots,#454036);display:block}
-.prep-heat i.l1{background:rgba(var(--accent-rgb,186,130,56),.35)}.prep-heat i.l2{background:rgba(var(--accent-rgb,186,130,56),.6)}
-.prep-heat i.l3{background:rgba(var(--accent-rgb,186,130,56),.85)}.prep-heat i.l4{background:var(--gold,#d4af37)}
-.prep-managed .habit-heat{opacity:.95}
-.prep-heatbox{grid-column:1 / -1 !important;width:100%;min-width:0;box-sizing:border-box}
-.prep-note{font-size:12px;max-width:none;width:100%;white-space:normal;color:var(--ink-gray,#918c73)}
 .prep-profile{white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;max-height:280px;overflow:auto;background:var(--surface-raised,#2a2a2a);padding:8px;border-radius:6px}`;
         document.head.appendChild(st);
-    },
-
-    // ── Habits page ──────────────────────────────────────
-    async decorateHabits(habits, container) {
-        if (!container || !Array.isArray(habits)) return;
-        const prep = habits.map((h, i) => [h, container.children[i]]).filter(([h, row]) => h.kind === 'prep' && row);
-        if (!prep.length) return;
-        this.css();
-        for (const [, row] of prep) {
-            row.classList.add('prep-managed');
-            const box = document.createElement('div');
-            box.className = 'prep-heatbox';
-            box.innerHTML = `<div class="prep-note"><i class="fas fa-laptop-code me-1"></i>Logged by Software Prep Companion and your AI. Shaded squares show problems, revisions and applications per day.</div>`;
-            row.appendChild(box);
-        }
-    },
-
-    heat(data) {
-        const grid = document.createElement('div');
-        grid.className = 'prep-heat';
-        const totals = {};
-        for (const [d, v] of Object.entries(data.days || {})) totals[d] = Object.values(v).reduce((a, b) => a + b, 0);
-        const max = Math.max(1, ...Object.values(totals));
-        const start = new Date(data.from + 'T12:00:00');
-        start.setDate(start.getDate() - ((start.getDay() + 6) % 7));   // back to Monday
-        const end = new Date(data.to + 'T12:00:00');
-        for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-            const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-            const n = totals[key] || 0;
-            const i = document.createElement('i');
-            if (n) i.className = n >= max * 0.75 ? 'l4' : n >= max * 0.5 ? 'l3' : n >= max * 0.25 ? 'l2' : 'l1';
-            const parts = Object.entries((data.days || {})[key] || {}).map(([k, v]) => `${v} ${k.replace('_', ' ')}`);
-            i.title = `${key}${parts.length ? ': ' + parts.join(', ') : ''}`;
-            grid.appendChild(i);
-        }
-        return grid;
     },
 
     // ── Settings → Integrations ──────────────────────────

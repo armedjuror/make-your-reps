@@ -68,7 +68,6 @@ const Resilient = {
                 }
             });
         }
-        this._mountBar();
         this._cacheDayStart();
         this.loadPrivateStatus();
         this.loadMetrics();
@@ -86,61 +85,22 @@ const Resilient = {
         } catch (e) { /* not in the extension */ }
     },
 
-    _mountBar() {
-        if (document.getElementById('day-bar')) return;
-        const host = document.getElementById('timeline-filters');
-        const row = document.querySelector('.timeline-bar');
-        if (!host || !row) return;
-        // The day chips take the place of the old All/Habits/Todos/Routine filters
-        host.id = 'day-bar';
-        const note = document.createElement('div');
-        note.id = 'day-note';
-        row.insertAdjacentElement('afterend', note);
-        // Chips and the group filter share one strip: on phones it is a single row
-        // that scrolls sideways (faded at the edges with more), leaving room for the timeline
-        const strip = document.createElement('div');
-        strip.id = 'day-strip';
-        strip.innerHTML = '<div class="day-strip-row"></div>';
-        host.insertAdjacentElement('beforebegin', strip);
-        const inner = strip.firstChild;
-        inner.appendChild(host);
-        const group = document.getElementById('timeline-group-filter');
-        if (group) inner.appendChild(group);
-        const sync = () => requestAnimationFrame(() => {
-            const max = strip.scrollWidth - strip.clientWidth;
-            strip.classList.toggle('fade-l', strip.scrollLeft > 2);
-            strip.classList.toggle('fade-r', max - strip.scrollLeft > 2);
-        });
-        strip.addEventListener('scroll', sync, { passive: true });
-        window.addEventListener('resize', sync);
-        new MutationObserver(sync).observe(inner, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-        sync();
-    },
-
     // ── Day bar ──────────────────────────────────────────────
     setDay(day, date) {
         this.day = day || null;
-        this._mountBar();
         this.renderBar(date);
     },
 
-    renderBar(date) {
-        const bar = document.getElementById('day-bar');
-        const note = document.getElementById('day-note');
+    /** The Normal / Light / Disrupted switch, and the note under it. */
+    renderBar() {
+        const bar = document.getElementById('day-bar'), note = document.getElementById('day-note');
         if (!bar) return;
         const d = this.day;
-        if (!d) { bar.innerHTML = ''; if (note) note.innerHTML = ''; return; }
-        const today = this.isToday(d.date);
-        const editable = d.date >= this.logicalToday();
-        const tpl = d.template === 'holiday' ? 'Holiday' : 'Workday';
-        const mode = d.mode.charAt(0).toUpperCase() + d.mode.slice(1);
-        let html = `<button type="button" class="timeline-chip rs-chip ${d.mode !== 'normal' ? 'active' : ''}" data-rs="menu-day" ${editable ? '' : 'disabled'}>${tpl} &middot; ${mode}<i class="fas fa-chevron-down"></i></button>`;
-        if (today) {
-            html += '<button type="button" class="timeline-chip rs-chip" data-rs="menu-late"><i class="fas fa-person-running"></i> Running late</button>';
-            html += '<button type="button" class="timeline-chip rs-chip" data-rs="slip"><i class="fas fa-heart-crack"></i> I slipped</button>';
-        }
-        if (editable) html += '<button type="button" class="timeline-chip rs-chip" data-rs="travel"><i class="fas fa-mug-hot"></i> Off day&hellip;</button>';
-        bar.innerHTML = html;
+        bar.hidden = !d;
+        if (!d) { if (note) note.innerHTML = ''; return; }
+        const today = this.isToday(d.date), editable = d.date >= this.logicalToday();
+        bar.innerHTML = [['normal', 'Normal'], ['light', 'Light'], ['disrupted', 'Disrupted']].map(([v, l]) =>
+            `<button type="button" data-rs="${today ? 'checkin' : 'set-mode'}" data-val="${v}" aria-pressed="${d.mode === v}" ${editable ? '' : 'disabled'}>${l}</button>`).join('');
         let n = '';
         if (d.banner) n += `<div class="rs-banner">${this.esc(d.banner)}</div>`;
         if (d.warning === 'no_essential') n += '<div class="rs-warn">No essential blocks are set for this day, so the first anchor stands in. Mark an essential in your routine.</div>';
@@ -151,40 +111,11 @@ const Resilient = {
         if (note) note.innerHTML = n;
     },
 
-    _closeMenus() { document.querySelectorAll('.rs-menu').forEach(m => m.remove()); },
-
-    _menu(anchor, html) {
-        this._closeMenus();
-        const m = document.createElement('div');
-        m.className = 'rs-menu search-engine-dropdown show';
-        m.setAttribute('role', 'menu');
-        m.innerHTML = html;
-        document.body.appendChild(m);
-        const r = anchor.getBoundingClientRect();
-        const left = Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - m.offsetWidth - 8);
-        m.style.top = `${window.scrollY + r.bottom + 6}px`;
-        m.style.left = `${Math.max(8, left)}px`;
-    },
-
-    _opt(rs, val, label, cur, hint) {
-        return `<button type="button" role="menuitem" class="search-engine-option ${cur === val ? 'active' : ''}" data-rs="${rs}" data-val="${val}">${label}${hint ? `<small>${hint}</small>` : ''}</button>`;
-    },
-
-    _dayMenu(anchor) {
-        const d = this.day;
-        this._menu(anchor,
-            '<div class="rs-menu-head">Day type</div>' +
-            this._opt('set-template', 'workday', 'Workday', d.template) +
-            this._opt('set-template', 'holiday', 'Holiday', d.template) +
-            '<div class="rs-menu-head">Mode</div>' +
-            this._opt('set-mode', 'normal', 'Normal', d.mode, 'everything') +
-            this._opt('set-mode', 'light', 'Light', d.mode, 'essentials + anchors') +
-            this._opt('set-mode', 'disrupted', 'Disrupted', d.mode, 'essentials only'));
-    },
-
-    _lateMenu(anchor) {
-        this._menu(anchor, '<div class="rs-menu-head">Running late by</div>' +
-            [15, 30, 60].map(m => this._opt('late', String(m), `${m} minutes`)).join(''));
+    /** Push the rest of today back by minutes, or undo that with null. */
+    async late(minutes) {
+        const url = `board/api/day_plans/${(this.day && this.day.date) || this.logicalToday()}/late/`;
+        const res = minutes == null ? await this._call('delete', url) : await this._call('post', url, { minutes });
+        if (res.status === 'success') await this._refresh();
     },
 
     async setDayPlan(patch) {
@@ -200,7 +131,7 @@ const Resilient = {
     /** Items whose buttons this module draws; everything else keeps the timeline's own buttons. */
     owns(event) {
         const id = String(event.id);
-        return event.event_type === 'routine' || id.startsWith('day-checkin-') || id.startsWith('reset-') || /^metric-\d+-/.test(id);
+        return event.event_type === 'routine' || id.startsWith('day-checkin-') || /^metric-\d+-/.test(id);
     },
 
     /** Buttons for string-id items (blocks and cards). */
@@ -208,7 +139,6 @@ const Resilient = {
         const id = String(event.id);
         if (event.event_type === 'routine') return this._blockActions(event);
         if (id.startsWith('day-checkin-')) return this._checkinActions(event);
-        if (id.startsWith('reset-')) return this._resetActions(event);
         if (id.startsWith('metric-') && event.reference) {
             if (event.action_response) return '<div class="timeline-actions"><span class="badge-done"><i class="fas fa-check"></i> Logged</span></div>';
             return `<div class="timeline-actions"><button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="metric-open" data-metric="${this.esc(event.reference.id)}"><i class="fas fa-plus me-1"></i>Log</button></div>`;
@@ -254,18 +184,6 @@ const Resilient = {
         </div>`;
     },
 
-    _resetActions(event) {
-        if (event.action_response) return '<div class="timeline-actions"><span class="badge-done"><i class="fas fa-check"></i> Reset</span></div>';
-        const steps = (event.reset && event.reset.steps) || [];
-        const list = steps.length
-            ? `<div class="rs-steps">${steps.map(s => `<div class="form-check"><input class="form-check-input" type="checkbox" id="rs-rst-${this.esc(s.id)}" data-rs="reset-step" data-step="${this.esc(s.id)}" ${s.done ? 'checked' : ''}><label class="form-check-label" for="rs-rst-${this.esc(s.id)}">${this.esc(s.name)}</label></div>`).join('')}</div>`
-            : '';
-        return `${list}<div class="timeline-actions">
-            <button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="reset-done">I&rsquo;ve reset</button>
-            <button type="button" class="btn btn-paper btn-sm ms-1" data-rs="checkin" data-val="light">Make today light</button>
-        </div>`;
-    },
-
     /** Small inline decoration for a block title. */
     note(event) {
         if (event.event_type !== 'routine') return '';
@@ -279,31 +197,16 @@ const Resilient = {
     async _onClick(e) {
         const el = e.target.closest('[data-rs]');
         if (!el) {
-            if (!e.target.closest('.rs-menu')) this._closeMenus();
             return;
         }
         const act = el.dataset.rs;
         const today = this.logicalToday();
         const date = (this.day && this.day.date) || today;
-        if (act === 'reset-step') return this._stepToggle(el);
-        if (!['menu-day', 'menu-late'].includes(act)) this._closeMenus();
 
         switch (act) {
-            case 'menu-day': return this._dayMenu(el);
-            case 'menu-late': return this._lateMenu(el);
-            case 'set-template': return this.setDayPlan({ template: el.dataset.val });
             case 'set-mode': return this.setDayPlan({ mode: el.dataset.val });
             case 'checkin': return this.setDayPlan({ mode: el.dataset.val, source: 'checkin' });
-            case 'late': {
-                const res = await this._call('post', `board/api/day_plans/${date}/late/`, { minutes: Number(el.dataset.val) });
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
-            case 'late-undo': {
-                const res = await this._call('delete', `board/api/day_plans/${date}/late/`);
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
+            case 'late-undo': return this.late(null);
             case 'block': {
                 const res = await this._call('put', `board/api/day_plans/${date}/blocks/${el.dataset.entry}/`, { status: el.dataset.st });
                 if (res.status === 'success') {
@@ -317,11 +220,6 @@ const Resilient = {
                 if (res.status === 'success') await this._refresh();
                 return;
             }
-            case 'reset-done': {
-                const res = await this._call('put', `board/api/day_plans/${date}/reset/`, {});
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
             case 'slip': return this.slipDialog();
             case 'travel': return this.travelDialog();
             case 'metric-add': return this.logMetric(Number(el.dataset.metric), Number(el.dataset.val));
@@ -330,12 +228,6 @@ const Resilient = {
             case 'metric-entries': return this.entriesDialog(Number(el.dataset.metric), el.dataset.name);
             case 'lock': return this.toggleLock();
         }
-    },
-
-    async _stepToggle(el) {
-        await this._call('put', `board/api/habit_steps/${el.dataset.step}/log/`, {
-            done: el.checked, date: this.logicalToday(),
-        });
     },
 
     // ── Dialogs ──────────────────────────────────────────────
@@ -474,7 +366,7 @@ const Resilient = {
     },
 
     slipDialog() {
-        this.dialog('I slipped', this.lead('Use this when you give in to something you&rsquo;re cutting down on, like an extra coffee or a late night on your phone. It adds one to your private Slips tracker, doesn&rsquo;t break your streak, and brings up a short reset so the rest of the day still counts.') +
+        this.dialog('I slipped', this.lead('Use this when you give in to something you&rsquo;re cutting down on, like an extra coffee or a late night on your phone. It adds one to your private Slips tracker, and doesn&rsquo;t break your streak.') +
             this.say({ html: `What happened was <input type="text" class="form-input" id="rs-slip-note" maxlength="280" placeholder="optional, just for you">`,
                        msg: 'A word about what led to it helps you spot the pattern later. Only you can see it.' }), [
             { label: 'Cancel' },
@@ -605,7 +497,7 @@ const Resilient = {
         const ov = this.dialog(`Log ${m.name}`,
             this.lead(m.kind === 'counter' ? `Logging one more ${name}.` : `Let&rsquo;s log your ${name}.`) +
             this.say(first, ...fields, { html: `and a note: <input id="rs-m-note" type="text" maxlength="280" class="form-input" placeholder="optional">`,
-                                         msg: `Notes and answers go to your ${this.esc(m.name)} journal, in the Journal pane.` }), [
+                                         msg: `Notes and answers show under that day in the Journal.` }), [
             { label: 'Cancel' },
             { label: 'Log', primary: true, run: async (o) => {
                 const data = {};

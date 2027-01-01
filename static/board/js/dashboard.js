@@ -1,85 +1,76 @@
 /**
- * dashboard.js — Main orchestrator
- * Handles pane switching, keyboard shortcuts, initialization
+ * dashboard.js — Main orchestrator: pages, keyboard shortcuts, start-up.
+ * Identical in the web app and the extension (no inline handlers).
  */
 
 let currentPane = 'home';
-let panesLoaded = { home: false, todos: false, trackers: false, journals: false, achievements: false, 'reading-list': false, friends: false, settings: false, help: false };
+const panesLoaded = {};
 
-// ── Pane Switching ──
+/** What each page needs. `first` runs on the first visit, `again` on the later ones. */
+const PANES = {
+    home: { first: () => initHomePane(), again: () => Today.render() },
+    habits: { first: () => HabitsPage.load() },
+    todos: { first: () => initTodosPane(), again: () => TodosPane.loadTodos() },
+    routine: { first: () => RoutinePage.load() },
+    trackers: { first: () => Trackers.init(), again: () => Trackers.loadChart() },
+    journals: { first: () => initJournalsPane() },
+    fitness: { first: () => Fitness.init(), again: () => {} },
+    prep: { first: () => PrepPage.load() },
+    squads: { first: () => { MiscPane.initFriends(); Squads.loadPage(); }, again: () => { MiscPane.load(); Squads.loadPage(); } },
+    achievements: { first: () => ProgressPage.load() },
+    'reading-list': { first: () => ReadingList.loadAll() },
+    settings: { first: () => Settings.loadSearchEngines(), again: () => {} },
+    plan: { first: () => UI.renderPlan() },
+    you: { first: () => UI.renderYou() },
+};
+
 function switchPane(pane) {
-    if (pane === 'friends') pane = 'squads';   // Friends now lives on the Squads page
+    if (pane === 'friends') pane = 'squads';   // Friends lives on the Squads page
+    if (pane === 'help') return Settings.openTab('sp-help');
     if (pane === currentPane) return;
-
-    // Hide all panes
-    document.querySelectorAll('.pane').forEach(p => p.style.display = 'none');
-    // Show target pane
     const target = document.getElementById(`pane-${pane}`);
-    if (target) target.style.display = 'block';
-
-    // Update tab bar (desktop)
-    document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
-    const activeTab = document.querySelector(`.tab-item[data-pane="${pane}"]`);
-    if (activeTab) activeTab.classList.add('active');
-
-    // Update mobile menu
-    document.querySelectorAll('.mobile-menu-item[data-pane]').forEach(t => t.classList.remove('active'));
-    const activeMobileItem = document.querySelector(`.mobile-menu-item[data-pane="${pane}"]`);
-    if (activeMobileItem) activeMobileItem.classList.add('active');
-
-    // Update mobile bottom nav
-    document.querySelectorAll('.mobile-bottom-nav-item[data-pane]').forEach(t => t.classList.remove('active'));
-    const activeBottomItem = document.querySelector(`.mobile-bottom-nav-item[data-pane="${pane}"]`);
-    if (activeBottomItem) activeBottomItem.classList.add('active');
-
+    if (!target) return;
+    document.querySelectorAll('.pane').forEach(p => { p.style.display = 'none'; });
+    target.style.display = 'block';
     currentPane = pane;
+    UI.syncNav(pane);
+    window.scrollTo(0, 0);
     if (typeof Analytics !== 'undefined') Analytics.pane(pane);
 
     // Sync URL hash (the squad page keeps its own #squad/<id>/<tab> hash)
     if (pane !== 'squad') history.replaceState(null, '', pane === 'home' ? window.location.pathname : `#${pane}`);
-    if (pane === 'squads') document.querySelector('.tab-item[data-pane="squads"]')?.classList.add('active');
 
-    // Lazy load pane data on first visit
-    if (!panesLoaded[pane]) {
+    const p = PANES[pane];
+    if (p) {
+        if (!panesLoaded[pane] || !p.again) p.first(); else p.again();
         panesLoaded[pane] = true;
-        if (pane === 'home') initHomePane();
-        else if (pane === 'trackers') initTrackersPane();
-        else if (pane === 'fitness') Fitness.init();
-        else if (pane === 'journals') initJournalsPane();
-        else if (pane === 'todos') initTodosPane();
-        else if (pane === 'achievements') MiscPane.loadAchievements();
-        else if (pane === 'reading-list') ReadingList.loadAll();
-        else if (pane === 'squads') { MiscPane.initFriends(); Squads.loadPage(); }
-        else if (pane === 'settings') Settings.loadSearchEngines();
-    } else {
-        // Refresh data-driven panes on every visit
-        if (pane === 'achievements') { MiscPane.loadAchievements(); General.loadProductivityScore(); }
-        else if (pane === 'reading-list') ReadingList.loadAll();
-        else if (pane === 'squads') { MiscPane.load(); Squads.loadPage(); }
     }
+    if (typeof Tips !== 'undefined') Tips.show(pane);
 }
 
-// ── Mobile Menu ──
-function toggleMobileMenu() {
-    document.getElementById('mobile-menu').classList.toggle('open');
-    document.getElementById('mobile-menu-overlay').classList.toggle('open');
-}
+function showSettings() { switchPane('settings'); }
 
-function closeMobileMenu() {
-    document.getElementById('mobile-menu').classList.remove('open');
-    document.getElementById('mobile-menu-overlay').classList.remove('open');
-}
-
-// ── Font ──
-function applyFont(fontFamily) {
-    const fallback = /serif$/i.test(fontFamily) && !/sans/i.test(fontFamily) ? 'serif' : /mono/i.test(fontFamily) ? 'monospace' : 'sans-serif';
-    document.body.style.fontFamily = `'${fontFamily}', ${fallback}`;
-    document.body.setAttribute('data-font', fontFamily);
-}
-
-// ── Settings ──
-function showSettings() {
-    switchPane('settings');
+// ── Logout (the extension's; the web app links to its logout page) ──
+function logout() {
+    localStorage.removeItem('access_token');
+    chrome.cookies.get({ url: 'https://makeyourreps.com', name: 'myrt' }, (cookie) => {
+        const doRedirect = () => {
+            chrome.cookies.remove({ url: 'https://makeyourreps.com', name: 'myrt' }, () => {
+                chrome.cookies.remove({ url: 'https://makeyourreps.com', name: 'sessionid' }, () => {
+                    window.location.href = chrome.runtime.getURL('login.html');
+                });
+            });
+        };
+        if (cookie && cookie.value) {
+            fetch('https://makeyourreps.com/ext-auth/logout/', {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Authorization': 'Bearer ' + cookie.value },
+            }).finally(doRedirect);
+        } else {
+            doRedirect();
+        }
+    });
 }
 
 // ── Keyboard Shortcuts ──
@@ -107,144 +98,61 @@ document.addEventListener('keydown', function (e) {
 
 // ── Event Listeners ──
 function bindEvents() {
-    // Navigation — desktop tab bar
-    document.querySelectorAll('.tab-item[data-pane]').forEach(item => {
-        item.addEventListener('click', () => switchPane(item.dataset.pane));
-    });
+    const on = (id, fn, ev = 'click') => document.getElementById(id)?.addEventListener(ev, fn);
     Theme.bindPicker();
-    // Settings is now triggered from the Others pane sub-tab
-
-    // Navigation — mobile menu
-    // document.getElementById('hamburger-btn')?.addEventListener('click', toggleMobileMenu);
-    document.getElementById('mobile-menu-overlay')?.addEventListener('click', closeMobileMenu);
-    document.getElementById('mobile-menu-close-btn')?.addEventListener('click', closeMobileMenu);
-    document.querySelectorAll('.mobile-menu-item[data-pane]').forEach(item => {
-        item.addEventListener('click', () => { switchPane(item.dataset.pane); closeMobileMenu(); });
-    });
-
-    // Mobile bottom nav
-    document.querySelectorAll('.mobile-bottom-nav-item[data-pane]').forEach(item => {
-        item.addEventListener('click', () => switchPane(item.dataset.pane));
-    });
-    document.getElementById('mobile-bottom-more-btn')?.addEventListener('click', toggleMobileMenu);
-    document.getElementById('header-menu-btn')?.addEventListener('click', toggleMobileMenu);
-    // The score ring opens Progress (keyboard too)
-    document.getElementById('productivity-score')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); switchPane('achievements'); }
-    });
-    document.getElementById('mobile-theme-btn')?.addEventListener('click', () => { closeMobileMenu(); Theme.openAppearance(); });
-    // Settings is now triggered from the Others pane sub-tab
-
 
     // Search
-    document.getElementById('search-engine-btn')?.addEventListener('click', () => toggleSearchEngineDropdown());
-    document.getElementById('search-input')?.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); DefaultPane.doSearch(); }
-    });
+    on('search-engine-btn', () => toggleSearchEngineDropdown());
+    on('search-input', (e) => { if (e.key === 'Enter') { e.preventDefault(); DefaultPane.doSearch(); } }, 'keydown');
 
-    // Home — habits & routines & sleep
-    document.getElementById('new-habit-btn')?.addEventListener('click', () => Habits.showHabitModal());
-    document.getElementById('workday_routine_button')?.addEventListener('click', () => showRoutine('workday'));
-    document.getElementById('holiday_routine_button')?.addEventListener('click', () => showRoutine('holiday'));
-    document.getElementById('edit-routine-btn')?.addEventListener('click', () => editRoutine());
+    // Dialogs: todo, habit, routine, sleep, bookmark, group
+    on('todoSaveBtn', () => Todo.saveTodo());
+    on('habit-save-btn', () => Habits.saveHabit());
+    on('habit-toggle-edit-btn', () => toggleEditForm());
+    on('habit-hallmark-btn', () => hallmarkHabit());
+    on('habit-delete-btn', () => deleteHabit());
+    on('habit-partner-edit', () => togglePartnerSection());
+    on('assign-partner-btn', () => assignPartner());
+    on('habit-cancel-edit-btn', () => cancelEdit());
+    on('habit-save-changes-btn', () => saveHabitChanges());
+    on('partner-close-btn', () => togglePartnerSection());
+    on('hallmark-confirm-btn', () => confirmHallmark());
+    on('delete-confirm-btn', () => confirmDelete());
+    on('save-sleep-btn', () => saveSleepEntry());
+    on('routine-add-row-btn', () => RoutineEditor.addRow());
+    on('routine-save-btn', () => RoutineEditor.save());
+    on('rlDeleteBtn', () => ReadingList.deleteSelected());
+    on('reading-list-save-btn', () => ReadingList.save());
+    on('group-save-btn', () => TodosPane.saveGroup());
 
-    // Journal pane
-    document.getElementById('journal-prev-month')?.addEventListener('click', () => JournalPane.prevMonth());
-    document.getElementById('journal-today')?.addEventListener('click', () => JournalPane.goToday());
-    document.getElementById('journal-next-month')?.addEventListener('click', () => JournalPane.nextMonth());
-    document.getElementById('journal-editor')?.addEventListener('focusout', () => updateJournal());
-
-    // Todos pane
-    document.querySelector('.todos-filters').addEventListener('click', e => {
-        const btn = e.target.closest('.todo-filter[data-filter]');
-        if (btn) { TodosPane.setFilter(btn.dataset.filter); return; }
-        const dlBtn = e.target.closest('.todo-deadline-filter[data-deadline-filter]');
-        if (dlBtn) TodosPane.setDeadlineFilter(dlBtn.dataset.deadlineFilter);
-    });
-    document.getElementById('todos-date-filter')?.addEventListener('change', e => {
-        TodosPane.setDateFilter(e.target.value);
-    });
-    document.getElementById('todos-add-task-btn')?.addEventListener('click', () => Todo.showTodoModal());
-
-    // Modal — Todo
-    document.getElementById('todoSaveBtn')?.addEventListener('click', () => Todo.saveTodo());
-
-    // Modal — Habit add
-    document.getElementById('habit-save-btn')?.addEventListener('click', () => Habits.saveHabit());
-
-    // Modal — Habit settings
-    document.getElementById('habit-toggle-edit-btn')?.addEventListener('click', toggleEditForm);
-    document.getElementById('habit-hallmark-btn')?.addEventListener('click', hallmarkHabit);
-    document.getElementById('habit-delete-btn')?.addEventListener('click', deleteHabit);
-    document.getElementById('habit-partner-edit')?.addEventListener('click', togglePartnerSection);
-    document.getElementById('assign-partner-btn')?.addEventListener('click', assignPartner);
-    document.getElementById('habit-cancel-edit-btn')?.addEventListener('click', cancelEdit);
-    document.getElementById('habit-save-changes-btn')?.addEventListener('click', saveHabitChanges);
-    document.getElementById('partner-close-btn')?.addEventListener('click', togglePartnerSection);
-
-    // Modal — Hallmark & Delete confirmation
-    document.getElementById('hallmark-confirm-btn')?.addEventListener('click', confirmHallmark);
-    document.getElementById('delete-confirm-btn')?.addEventListener('click', confirmDelete);
-
-    // Modal — Sleep
-    document.getElementById('save-sleep-btn')?.addEventListener('click', () => saveSleepEntry());
-
-    // Modal — Routine editor
-    document.getElementById('routine-add-row-btn')?.addEventListener('click', () => RoutineEditor.addRow());
-    document.getElementById('routine-save-btn')?.addEventListener('click', () => RoutineEditor.save());
-
-    // Modal — Reading list
-    document.getElementById('rlDeleteBtn')?.addEventListener('click', () => ReadingList.deleteSelected());
-    document.getElementById('reading-list-save-btn')?.addEventListener('click', () => ReadingList.save());
-
-    // Modal — Group
-    document.getElementById('group-save-btn')?.addEventListener('click', () => TodosPane.saveGroup());
-
-    // Settings — general
-    document.getElementById('fontSelect')?.addEventListener('change', () => Settings.changeFont());
-    document.getElementById('clockFormatSelect')?.addEventListener('change', () => Settings.changeClockFormat());
-    document.getElementById('searchEngineSelect')?.addEventListener('change', () => Settings.changeSearchEngine());
-    document.getElementById('sleepTimeInput')?.addEventListener('change', () => Settings.changeSleepTime());
-
-    // Settings — focus mode defaults
-    ['pomFocus', 'pomBreak', 'pomLongBreak', 'pomCycles'].forEach(id => {
-        document.getElementById(id).addEventListener('change', () => Settings.savePomodoroSettings());
-    });
-
-    // Settings — sounds
-    document.getElementById('soundPomodoro')?.addEventListener('change', () => Settings.saveSoundSettings());
-    document.getElementById('soundNotifications')?.addEventListener('change', () => Settings.saveSoundSettings());
+    // Settings
+    on('fontSelect', () => Settings.changeFont(), 'change');
+    on('clockFormatSelect', () => Settings.changeClockFormat(), 'change');
+    on('searchEngineSelect', () => Settings.changeSearchEngine(), 'change');
+    on('sleepTimeInput', () => Settings.changeSleepTime(), 'change');
+    ['pomFocus', 'pomBreak', 'pomLongBreak', 'pomCycles'].forEach(id => on(id, () => Settings.savePomodoroSettings(), 'change'));
+    on('soundPomodoro', () => Settings.saveSoundSettings(), 'change');
+    on('soundNotifications', () => Settings.saveSoundSettings(), 'change');
+    on('settings-name-save-btn', () => Settings.saveName());
+    on('notif-permission-btn', () => BrowserNotify.requestPermission().then(() => BrowserNotify.updatePermissionUI()));
+    on('logout-btn', () => logout());
+    on('help-send-feedback-btn', () => Help.submitFeedback());
 }
-
 
 const General = {
     clockInterval: null,
+    score: null,
     updateGreeting() {
         if (typeof Greeting !== 'undefined') Greeting.schedule();
     },
     loadProductivityScore() {
-        apiClient.get('board/api/productivity_score/').then(res => {
+        apiClient.get('board/api/productivity_score/', { silent: true }).then(res => {
             if (res.status === 'success') {
                 const data = res.data;
                 const score = data.total;
-                const pct = score / 10;
-
-                document.getElementById('score-value').textContent = score;
                 if (typeof Gamification !== 'undefined') Gamification.checkPerfectDay(data);
-                // What made it: under the ring on hover, and on the Progress page
-                const html = this.scoreBreakdownHtml(data);
-                const pop = document.getElementById('score-pop');
-                if (pop) pop.innerHTML = `<div class="score-pop-head">${score} / 10 today</div>${html}`;
-                const card = document.getElementById('ach-score-breakdown');
-                if (card) card.innerHTML = html;
-                const today = document.getElementById('ach-score-today');
-                if (today) today.textContent = `${score} / 10`;
-
-                // Animate the SVG ring
-                const circle = document.getElementById('score-circle');
-                const circumference = 2 * Math.PI * 34;
-                circle.style.strokeDasharray = circumference;
-                circle.style.strokeDashoffset = circumference * (1 - pct);
+                this.score = data;
+                if (currentPane === 'achievements' && Gamification.data) ProgressPage.render();
             }
         });
     },
@@ -274,81 +182,47 @@ const General = {
             </div>`;
         }).join('');
     },
+    /** The day's page follows the clock: what is "now" moves on, and a new day starts at midnight. */
     startClock() {
-        // The date sits in the Today header; the time left the nav (the device shows it)
-        const update = () => {
-            const dateStr = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-            const el = document.getElementById('home-datetime');
-            if (el && el.textContent !== dateStr) el.textContent = dateStr;
-        };
-        update();
-        this.clockInterval = setInterval(update, 60000);
-    }
-}
-
-// ── Onboarding ──
-const Onboarding = {
-    _total: 6,
-    _current: 0,
-    _modal: null,
-
-    show() {
-        this._modal = new bootstrap.Modal(document.getElementById('onboardingModal'));
-        this._renderDots();
-        this._goTo(0);
-        this._modal.show();
-    },
-
-    _renderDots() {
-        const el = document.getElementById('ob-dots');
-        el.innerHTML = Array.from({length: this._total}, (_, i) =>
-            `<span class="ob-dot" data-i="${i}" onclick="Onboarding._goTo(${i})"></span>`
-        ).join('');
-    },
-
-    _goTo(i) {
-        this._current = i;
-        document.querySelectorAll('.ob-slide').forEach(s => s.classList.remove('active'));
-        document.querySelectorAll('.ob-dot').forEach((d, idx) => d.classList.toggle('active', idx === i));
-        const slide = document.querySelector(`.ob-slide[data-slide="${i}"]`);
-        if (slide) slide.classList.add('active');
-        document.getElementById('ob-prev').style.display = i === 0 ? 'none' : '';
-        const nextBtn = document.getElementById('ob-next');
-        if (i === this._total - 1) {
-            nextBtn.innerHTML = 'Get Started <i class="fas fa-check ms-1"></i>';
-        } else {
-            nextBtn.innerHTML = 'Next <i class="fas fa-arrow-right ms-1"></i>';
-        }
-    },
-
-    next() {
-        if (this._current < this._total - 1) {
-            this._goTo(this._current + 1);
-        } else {
-            this.complete();
-        }
-    },
-
-    prev() {
-        if (this._current > 0) this._goTo(this._current - 1);
-    },
-
-    complete() {
-        apiClient.post('board/api/onboarding_complete/');
-        if (AppConfig.userDetail) AppConfig.userDetail.is_onboarded = true;
-        this._modal.hide();
+        if (this.clockInterval) return;
+        this.clockInterval = setInterval(() => { if (currentPane === 'home') Today.render(); }, 60000);
     },
 };
+
+// ── Offline Game overlay ──
+const OfflineOverlay = {
+    show() {
+        const el = document.getElementById('offline-overlay');
+        if (el) {
+            el.style.display = 'flex';
+            if (typeof OfflineGame !== 'undefined') OfflineGame.start();
+        }
+    },
+    hide() {
+        const el = document.getElementById('offline-overlay');
+        if (el) {
+            el.style.display = 'none';
+            if (typeof OfflineGame !== 'undefined') OfflineGame.stop();
+        }
+    },
+};
+
+if (document.getElementById('offline-overlay')) {
+    window.addEventListener('offline', () => OfflineOverlay.show());
+    window.addEventListener('online', () => OfflineOverlay.hide());
+}
 
 /** Every pane in the page, so a new tab (e.g. fitness) can't be forgotten in the hash routing. */
 function paneNames() {
     const names = [...document.querySelectorAll('.pane')].map(p => p.id.replace(/^pane-/, '')).filter(Boolean);
-    return names.concat('friends').filter(n => n !== 'squad');
+    return names.concat('friends', 'help').filter(n => n !== 'squad');
 }
 
 // ── Initialize ──
 (function initDashboard() {
+    UI.init();
     bindEvents();
+    if (!navigator.onLine && document.getElementById('offline-overlay')) OfflineOverlay.show();
 
     const hash = window.location.hash.replace('#', '') || 'home';
     const validPanes = paneNames();
@@ -374,11 +248,12 @@ function paneNames() {
 
         document.dispatchEvent(new Event('appConfigLoaded'));
         BrowserNotify.updatePermissionUI();
-        BrowserNotify.startTimelinePoller();
+        BrowserNotify.startTimelinePoller?.();
+        BrowserNotify.openFromUrl?.();
 
         if (!AppConfig.userDetail?.is_onboarded) {
             // New users answer a few setup questions, then get the guided tour
-            if (typeof Setup !== 'undefined') Setup.start(); else Onboarding.show();
+            Setup.start();
         }
     });
 }());
@@ -398,18 +273,6 @@ document.querySelectorAll('.form-input').forEach(input => {
     input.addEventListener('input', function() {
         this.style.width = this.value.length * 12 + 40 + 'px';
     });
-});
-
-document.getElementById('journal-editor')?.addEventListener('keyup', function(e) {
-    let line_count = this.value.split('\n').length;
-    let currentRows = parseInt(this.getAttribute('rows'));
-    if (currentRows < line_count + 10) {
-        this.setAttribute('rows', line_count + 10);
-        window.scrollBy(0, 200)
-    }else if (currentRows > line_count + 10) {
-        this.setAttribute('rows', line_count + 10);
-        window.scrollBy(0, -10)
-    }
 });
 
 document.addEventListener('hide.bs.modal', function () {
@@ -440,7 +303,7 @@ const PullToRefresh = {
     _onStart(e, pane) {
         if (this.refreshing) return;
         this.pulling = false;
-        if (pane.scrollTop > 0) return;
+        if (window.scrollY > 0) return;
 
         // Don't activate if the touch started inside a scrollable child element
         let el = e.target;
@@ -459,7 +322,7 @@ const PullToRefresh = {
         if (!this.pulling || this.refreshing) return;
         this.lastY = e.touches[0].clientY;
         const delta = this.lastY - this.startY;
-        if (delta <= 0 || pane.scrollTop > 0) { this.pulling = false; this._hide(); return; }
+        if (delta <= 0 || window.scrollY > 0) { this.pulling = false; this._hide(); return; }
         e.preventDefault();
         const progress = Math.min(delta / this.threshold, 1);
         const translateY = Math.min(delta * 0.45, this.threshold * 0.6);
@@ -509,29 +372,6 @@ const PullToRefresh = {
             icon.className = 'fas fa-arrow-down';
             icon.style.transform = '';
         }, 260);
-    },
-
-    _reload() {
-        switch (currentPane) {
-            case 'home':
-                General.loadProductivityScore();
-                return Timeline.init();
-            case 'todos':
-                return Promise.all([TodosPane.loadTodos(), TodosPane.loadGroups()]);
-            case 'trackers':
-                loadHabits(); loadRoutines(); loadSleepAndJournalData();
-                break;
-            case 'journals':
-                JournalPane.renderCalendar();
-                break;
-            case 'achievements':
-                return MiscPane.loadAchievements();
-            case 'reading-list':
-                return ReadingList.loadAll();
-            case 'friends':
-                MiscPane.initFriends();
-                break;
-        }
     },
 };
 

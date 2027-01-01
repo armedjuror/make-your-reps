@@ -35,7 +35,8 @@ def build():
     )
     me = User.objects.create_user('arjun', 'arjun@example.com', 'pw', first_name='Arjun')
     other = User.objects.create_user('meera', 'meera@example.com', 'pw', first_name='Meera')
-    UserDetail.objects.create(user=me, day_start=time(4, 0))
+    # The theme and font of the day the snapshot was taken; the defaults moved on since
+    UserDetail.objects.create(user=me, day_start=time(4, 0), default_theme='dark', font_family='Montserrat')
     UserDetail.objects.create(user=other)
 
     seq = iter(range(1000))
