@@ -5,7 +5,7 @@ from board.views import (
     dashboard, journals,
     TaskViewSet, TaskGroupViewSet, DailyDataViewSet, UserDetailView, HabitViewSet,
     RoutineEntryViewSet, ReadingListItemViewSet, TimelineEventViewSet,
-    SearchEngineViewSet, ProductivityScoreView, ProductivityScoreHistoryView,
+    SearchEngineViewSet, ProductivityScoreView, ProductivityScoreHistoryView, RaceView,
     DashboardConfigView, FriendViewSet, FriendRequestViewSet, AccountabilityPartnerViewSet,
     GamificationView, OnboardingCompleteView, FeedbackView,
 )
@@ -43,6 +43,7 @@ urlpatterns = [
     path('api/dashboard_config/', DashboardConfigView.as_view(), name='dashboard-config'),
     path('api/productivity_score/', ProductivityScoreView.as_view(), name='productivity-score'),
     path('api/productivity_score_history/', ProductivityScoreHistoryView.as_view(), name='productivity-score-history'),
+    path('api/race/', RaceView.as_view(), name='race'),
     path('api/gamification/', GamificationView.as_view(), name='gamification'),
     path('api/onboarding_complete/', OnboardingCompleteView.as_view(), name='onboarding-complete'),
     path('api/onboarding/setup/', OnboardingSetupView.as_view(), name='onboarding-setup'),

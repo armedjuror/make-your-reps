@@ -1053,3 +1053,58 @@ class RoutineScoreTests(Base):
         self.assertEqual(b(), (0, 2))                      # over the limit: point taken
         MetricEntry.objects.create(metric=walk, date=TODAY, at=NOW, value=3)
         self.assertEqual(b(), (1, 2))                      # target reached: walk earns its share
+
+
+class RaceTests(Base):
+    """Reps through the day against a past day (board/race.py)."""
+
+    def rep(self, habit, hh, day=TODAY, **kw):
+        log = HabitLog.objects.create(habit=habit, date=day, is_done=True, **kw)
+        HabitLog.objects.filter(pk=log.pk).update(logged_at=at(hh, day=day), updated_at=at(hh, day=day))
+        return log
+
+    def block(self, entry, hh, day=TODAY):
+        BlockLog.objects.filter(pk=self.log(entry, 'done', day).pk).update(logged_at=at(hh, day=day))
+
+    def race(self, **params):
+        res = self.client.get('/board/api/race/', params)
+        self.assertEqual(res.status_code, 200, res.content)
+        return res.json()['data']
+
+    def test_points_are_minutes_of_the_day(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 6)
+        self.block(self.entry('Build', 7), 8)
+        data = self.race()
+        self.assertEqual(data['points'], [360, 480])
+        self.assertIsNone(data['last'])
+        self.assertIsNone(data['best'])
+
+    def test_a_block_that_ticks_a_habit_is_one_rep(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 6)
+        self.block(self.entry('Morning walk', 6, habit=h), 6)
+        self.assertEqual(self.race()['points'], [360])
+
+    def test_last_is_the_same_weekday_then_the_latest_day(self):
+        h = self.habit(user=self.user, habit='Walk', detail='', identity='')
+        self.rep(h, 9, TODAY - timedelta(days=2))
+        self.assertEqual(self.race()['last']['date'], (TODAY - timedelta(days=2)).isoformat())
+        self.rep(h, 7, TODAY - timedelta(days=7))
+        self.assertEqual(self.race()['last'], {'date': (TODAY - timedelta(days=7)).isoformat(), 'points': [420]})
+
+    def test_best_is_the_fullest_day(self):
+        a, b = (self.habit(user=self.user, habit=n, detail='', identity='') for n in 'ab')
+        self.rep(a, 9, TODAY - timedelta(days=3))
+        self.rep(b, 10, TODAY - timedelta(days=3))
+        self.rep(a, 9, TODAY - timedelta(days=1))
+        self.assertEqual(self.race()['best'], {'date': (TODAY - timedelta(days=3)).isoformat(), 'points': [540, 600]})
+
+    def test_private_and_other_people_stay_out(self):
+        self.rep(self.habit(user=self.user, habit='Secret', detail='', identity='', is_private=True), 6)
+        self.rep(self.habit(user=self.other, habit='Theirs', detail='', identity=''), 6)
+        self.assertEqual(self.race()['points'], [])
+
+    def test_bad_input_and_foreign_squad(self):
+        self.assertEqual(self.client.get('/board/api/race/', {'date': 'soon'}).status_code, 400)
+        self.assertIsNone(self.race(squad=999)['squad'])

@@ -5,6 +5,13 @@
 const Settings = {
     searchEngines: [],
 
+    /** Show one settings tab, by the id of its .tab-pane (e.g. 'sp-appearance'). */
+    openTab(id) {
+        switchPane('settings');
+        const b = document.querySelector(`#pane-settings [href="#${id}"]`);
+        if (b) bootstrap.Tab.getOrCreateInstance(b).show();
+    },
+
     async loadSearchEngines() {
         if (this.searchEngines.length > 0) return; // already loaded
         const res = await apiClient.get('board/api/search_engines/');

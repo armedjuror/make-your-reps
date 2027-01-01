@@ -27,7 +27,7 @@ const SharePoster = (() => {
         terminal: { name: 'Terminal', font: 'JetBrains Mono', hw: 700, bg: ['#0f1a12', '#050806'], text: '#c8e6c9', sub: '#7fa284', accent: '#4ade80', accent2: '#a3e635', onAccent: '#04130a', pattern: 'scan', frame: 'sharp', badge: 'square' },
         tech: { name: 'Tech', font: 'Space Grotesk', hw: 700, bg: ['#0c1d44', '#040712'], text: '#dbeafe', sub: '#7d93b8', accent: '#38bdf8', accent2: '#fbbf24', onAccent: '#04152b', pattern: 'grid', frame: 'round', badge: 'disc' },
         aurora: { name: 'Aurora', font: 'Plus Jakarta Sans', hw: 800, bg: ['#ffffff', '#f4f3ff'], text: '#1e1b4b', sub: '#5f6388', accent: '#6d5ef0', accent2: '#e0a100', onAccent: '#ffffff', pattern: 'aurora', frame: 'round', badge: 'disc' },
-        sensei: { name: 'Sensei', font: 'Instrument Serif', hw: 400, bg: ['#f8f4ec', '#ece5d6'], text: '#1c1b19', sub: '#756f63', accent: '#c8321f', accent2: '#a8812c', onAccent: '#fbf8f1', pattern: 'paper', frame: 'double', badge: 'hanko' },
+        gym: { name: 'Gym', font: 'Archivo', hw: 900, bg: ['#1c1e2b', '#12131c'], text: '#ffffff', sub: '#a8acc0', accent: '#b4f22a', accent2: '#8186a0', onAccent: '#12131c', pattern: 'paper', frame: 'round', badge: 'disc' },
         coach: { name: 'Coach', font: 'Barlow Condensed', hw: 700, bg: ['#141414', '#050505'], text: '#f5f5f4', sub: '#a3a3a3', accent: '#facc15', accent2: '#facc15', onAccent: '#0a0a0a', pattern: 'stripes', frame: 'bars', badge: 'square' },
         garden: { name: 'Garden', font: 'Nunito', hw: 800, bg: ['#fbfdf6', '#e2edd6'], text: '#2a3826', sub: '#66775d', accent: '#4f8a4e', accent2: '#d9a21b', onAccent: '#ffffff', pattern: 'petals', frame: 'round', badge: 'disc' },
         orbit: { name: 'Orbit', font: 'Space Mono', hw: 700, bg: ['#130d2b', '#04030a'], text: '#ece8ff', sub: '#8f89b0', accent: '#b794ff', accent2: '#fcd34d', onAccent: '#12082b', pattern: 'stars', frame: 'round', badge: 'disc' },
@@ -522,6 +522,8 @@ const SharePoster = (() => {
 
     function pump() {
         if (busy || sheetOpen || !queue.length) return;
+        // Setup and the tour finish first; what was won waits for its turn
+        if (document.body.matches('.starting, .touring')) return setTimeout(pump, 1500);
         busy = true;
         const { spec, copy } = queue.shift();
         showCongrats(spec, copy, () => { busy = false; setTimeout(pump, 300); });

@@ -1,6 +1,6 @@
 /**
  * default-pane.js — Home pane logic
- * Greeting, datetime with seconds, productivity score, search
+ * Search and what Today loads first. Identical in the web app and the extension
  */
 
 const DefaultPane = {
@@ -12,6 +12,10 @@ const DefaultPane = {
         General.startClock();
         General.loadProductivityScore();
         this.loadSearchEngines();
+        document.getElementById('search-engine-dropdown')?.addEventListener('click', (e) => {
+            const opt = e.target.closest('[data-action="select-engine"]');
+            if (opt) this.selectEngine(opt.dataset.key);
+        });
     },
     async loadSearchEngines() {
         const res = await apiClient.get('board/api/search_engines/');
@@ -33,7 +37,7 @@ const DefaultPane = {
         if (!dropdown) return;
         dropdown.innerHTML = this.searchEngines.map(e => `
             <div class="search-engine-option ${e.key === this.currentEngine ? 'active' : ''}"
-                 onclick="DefaultPane.selectEngine('${e.key}')">
+                 data-action="select-engine" data-key="${e.key}">
                 <i class="${e.icon}"></i>
                 <span>${e.name}</span>
             </div>
@@ -69,7 +73,8 @@ const DefaultPane = {
         if (engine) {
             document.getElementById('search-input').value = ''
             const url = engine.url_template.replace('{query}', encodeURIComponent(query));
-            window.open(url, '_blank');
+            // The new tab page is already the tab to search from; the web app keeps itself open
+            if (location.protocol === 'chrome-extension:') window.location.href = url; else window.open(url, '_blank');
         }
     }
 };
@@ -92,5 +97,6 @@ function initHomePane() {
     ReadingList.loadFeatured();
     if (typeof FocusPlayer !== 'undefined') FocusPlayer.loadFocusedToday();
     Habits.init();
-    Gamification.loadProductivityHistory(); // prefetch + cache for achievements pane
+    Gamification.load();
+    UI.refreshCounts();
 }

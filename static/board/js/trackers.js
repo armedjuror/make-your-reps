@@ -1,34 +1,18 @@
 /**
- * trackers.js — Trackers (metrics) on the Trackers pane: a multi-row grid of
- * cards, each with today's value, quick logging, a reminder time or attached
- * habits, and a chart. Also the habit checklist dialog and the extra options
+ * trackers.js — The Trackers page: one tracker large with its last 14 days, then a
+ * row for each with quick logging. Editing covers reminders and attached habits. Also the habit checklist dialog and the extra options
  * on the New Habit modal.
  *
  * No inline handlers (works under the extension's MV3 CSP).
  */
 const Trackers = {
     metrics: [],
-    charts: {},
-    DAYS: 30,
+    DAYS: 14,
+
+    sel: null,
+    daily: [],
 
     init() {
-        const grid = document.getElementById('trackerGrid');
-        if (grid && !grid.dataset.bound) {
-            grid.dataset.bound = '1';
-            grid.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-tr]');
-                if (!b) return;
-                const id = Number(b.dataset.metric);
-                if (b.dataset.tr === 'edit') this.editor(id);
-                if (b.dataset.tr === 'journal') this.journalDialog(id);
-            });
-        }
-        const add = document.getElementById('new-tracker-btn');
-        if (add && !add.dataset.bound) {
-            add.dataset.bound = '1';
-            add.addEventListener('click', () => this.editor(null));
-        }
-        // Habit modal extras and checklist buttons
         this._bindHabitCreate();
         if (!this._docBound) {
             this._docBound = true;
@@ -37,102 +21,69 @@ const Trackers = {
                 if (b) this.stepsDialog(Number(b.dataset.habit), b.dataset.name || 'Checklist');
             });
         }
-        if (!this._themeObs && typeof MutationObserver !== 'undefined') {
-            this._themeObs = new MutationObserver(() => { if (this.metrics.length) this.render(); });
-            this._themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-        }
         Resilient.loadMetrics();
     },
 
     /** Called by Resilient whenever the metric list has been (re)loaded. */
     onMetrics(metrics) {
         this.metrics = metrics;
-        if (document.getElementById('trackerGrid')) this.render();
+        if (!metrics.some(m => m.id === this.sel)) {
+            // Sleep first when there is a night to show, else whatever has been logged today
+            const sleep = metrics.find(m => m.system_key === 'sleep');
+            this.sel = ((sleep && sleep.today ? sleep : metrics.find(m => m.today)) || sleep || metrics[0] || {}).id || null;
+        }
+        if (document.body.dataset.pane === 'trackers') this.loadChart();
     },
 
     _fmt(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); },
 
-    render() {
-        const grid = document.getElementById('trackerGrid');
-        if (!grid) return;
-        Object.values(this.charts).forEach(c => c.destroy());
-        this.charts = {};
-        const items = this.metrics;
-        if (!items.length) {
-            grid.innerHTML = '<div class="tracker-empty">No trackers yet. Add one to log things like water, walks or coffee and see how they trend.</div>';
-            return;
-        }
-        grid.innerHTML = items.map(m => {
-            const t = m.today_target;
-            const over = m.direction === 'at_most' && t != null && m.today > t;
-            const met = m.direction === 'at_least' && t != null && m.today >= t;
-            const goal = t != null ? `<small> / ${this._fmt(t)} ${esc(m.unit || '')} ${m.direction === 'at_most' ? 'max' : ''}</small>` : `<small> ${esc(m.unit || '')}</small>`;
-            const steps = (m.kind === 'counter' || m.kind === 'additive')
-                ? (m.quick_steps && m.quick_steps.length ? m.quick_steps : [1]).map(s =>
-                    `<button type="button" class="btn btn-paper btn-sm" data-rs="metric-add" data-metric="${m.id}" data-val="${s}">+${this._fmt(s)}</button>`).join('')
-                : '';
-            const meta = [];
-            if (m.remind_at) meta.push(`<i class="fas fa-bell"></i> ${esc(m.remind_at)}`);
-            if (m.habit_ids && m.habit_ids.length) meta.push(`<i class="fas fa-link"></i> attached to ${m.habit_ids.length} habit${m.habit_ids.length > 1 ? 's' : ''}`);
-            if (!meta.length) meta.push('No reminder or habit attached');
-            return `<div class="tracker-card ${over ? 'tr-over' : ''} ${met ? 'tr-met' : ''}" data-metric="${m.id}">
-                <div class="tracker-head">
-                    <h5>${esc(m.name)}${m.is_private ? ' <i class="fas fa-lock small"></i>' : ''}</h5>
-                    <span class="d-inline-flex gap-1">
-                        <button type="button" class="btn btn-paper btn-sm" data-tr="edit" data-metric="${m.id}" aria-label="Edit ${esc(m.name)}"><i class="fa fa-cog"></i></button>
-                    </span>
-                </div>
-                <div class="tracker-value">${this._fmt(m.today)}${goal}</div>
-                <div class="tracker-actions">
-                    ${steps}
-                    <button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="metric-open" data-metric="${m.id}"><i class="fas fa-plus"></i> Add entry</button>
-                    <button type="button" class="rs-link" data-rs="metric-undo" data-metric="${m.id}">Undo</button>
-                    <button type="button" class="rs-link" data-rs="metric-entries" data-metric="${m.id}" data-name="${esc(m.name)}">Entries</button>
-                </div>
-                <div class="tracker-meta">${meta.join(' &middot; ')}</div>
-                <div class="tracker-chart"><canvas id="tracker-chart-${m.id}"></canvas></div>
-            </div>`;
-        }).join('');
-        items.forEach(m => this._chart(m));
+    async loadChart() {
+        const id = this.sel;
+        this.render();
+        if (!id) return;
+        const res = await apiClient.get(`board/api/metrics/${id}/insights/?days=${this.DAYS}`, { silent: true });
+        if (res.status !== 'success' || id !== this.sel) return;
+        this.daily = res.data.daily;
+        this.dailyOf = id;
+        this.render();
     },
 
-    async _chart(m) {
-        const res = await apiClient.get(`board/api/metrics/${m.id}/insights/?days=${this.DAYS}`, { silent: true });
-        const canvas = document.getElementById(`tracker-chart-${m.id}`);
-        if (res.status !== 'success' || !canvas || typeof Chart === 'undefined') return;
-        const daily = res.data.daily;
-        const css = getComputedStyle(document.body);
-        const brown = css.getPropertyValue('--ink-brown').trim() || 'rgb(142,110,58)';
-        const light = css.getPropertyValue('--ink-brown-light').trim() || 'rgba(184,156,125,0.25)';
-        const gray = css.getPropertyValue('--ink-gray').trim() || '#888';
-        const accent = css.getPropertyValue('--accent-rgb').trim();
-        const grid = accent ? `rgba(${accent}, .12)` : 'rgba(127,127,127,.15)';
-        const hasTarget = daily.some(d => d.target != null);
-        const datasets = [{
-            type: m.kind === 'single' ? 'line' : 'bar',
-            data: daily.map(d => d.value),
-            borderColor: brown, backgroundColor: m.kind === 'single' ? light : brown,
-            borderWidth: 2, pointRadius: m.kind === 'single' ? 3 : 0, tension: 0.25,
-            fill: m.kind === 'single',
-        }];
-        if (hasTarget) {
-            datasets.push({
-                type: 'line', data: daily.map(d => d.target), borderColor: gray,
-                borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, fill: false,
-            });
+    /** Did a day meet its target? A limit counts only on days with something logged. */
+    _met(m, value, target) {
+        if (target == null) return value > 0;
+        return m.direction === 'at_most' ? value > 0 && value <= target : value >= target;
+    },
+
+    render() {
+        const root = document.getElementById('trackers-root');
+        if (!root) return;
+        const list = this.metrics, m = list.find(x => x.id === this.sel), st = Resilient.privateState || {};
+        const tools = `${m ? UI.btnIcon('tracker-edit', 'edit', `Edit ${m.name}`) + UI.btnIcon('tracker-entries', 'list', `${m.name} entries`) + UI.btnIcon('tracker-journal', 'journal', `${m.name} notes`) : ''}${UI.btnIcon('tracker-new', 'plus', 'New tracker', 'id="new-tracker-btn"')}`;
+        if (!m) {
+            root.innerHTML = UI.head({ be: 'Count it', act: 'See the pattern', lede: 'Water, coffee, pages, screen time. Pick something you lose track of', tools });
+            return;
         }
-        if (this.charts[m.id]) this.charts[m.id].destroy();
-        this.charts[m.id] = new Chart(canvas, {
-            data: { labels: daily.map(d => d.date.slice(5)), datasets },
-            options: {
-                responsive: true, maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { ticks: { maxTicksLimit: 6, color: gray }, grid: { color: grid } },
-                    y: { beginAtZero: true, ticks: { color: gray, maxTicksLimit: 4 }, grid: { color: grid } },
-                },
-            },
-        });
+        const t = m.today_target, days = this.dailyOf === m.id ? this.daily : [];
+        const hits = days.filter(d => this._met(m, d.value, d.target)).length;
+        const noun = m.system_key === 'sleep' ? 'hours slept' : `${m.unit ? `${m.unit} of ` : ''}${m.name}`.toLowerCase();
+        const lede = (t != null ? `${m.direction === 'at_most' ? 'At most' : 'Aim for'} ${this._fmt(t)} ${UI.esc(m.unit || '')}. ` : '') + (days.length && hits ? `You did it on ${hits} of the last ${days.length} days` : '');
+        const max = Math.max(1, t || 0, ...days.map(d => d.value)) * 1.06;
+        root.innerHTML = UI.head({ be: this._fmt(m.today), act: UI.esc(noun), lede, tools })
+            + (days.length ? `<div role="img" aria-label="${UI.attr(m.name)}, last ${days.length} days"><div class="cbars">${t != null ? `<div class="target" style="bottom:${t / max * 100}%"></div>` : ''}
+                ${days.map((d, i) => `<i class="${i === days.length - 1 ? 'now' : this._met(m, d.value, d.target) ? 'met' : ''}" style="height:${d.value / max * 100}%" title="${UI.date(d.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${this._fmt(d.value)}"></i>`).join('')}</div>
+                <div class="clabels" aria-hidden="true">${days.map(d => `<span>${UI.date(d.date, { weekday: 'narrow' })}</span>`).join('')}</div></div>` : '')
+            + `<div id="trackerGrid">${list.map(x => this.rowHtml(x)).join('')}
+                ${st.has_pin ? `<div class="trk"><span class="nm" style="cursor:default;color:var(--u-muted)">${st.unlocked ? 'Private trackers are showing' : 'Private trackers are hidden'}</span><button type="button" class="btn-s" data-rs="lock">${st.unlocked ? 'Lock again' : 'Unlock with PIN'}</button></div>` : ''}</div>`;
+    },
+
+    rowHtml(m) {
+        const t = m.today_target, over = m.direction === 'at_most' && t != null && m.today > t, met = t != null && this._met(m, m.today, t) && m.direction !== 'at_most';
+        const steps = m.kind === 'single' ? [] : (m.quick_steps && m.quick_steps.length ? m.quick_steps : [1]).slice(0, 3);
+        return `<div class="trk" data-metric="${m.id}"><button type="button" class="nm" data-ui="tracker-pick" data-id="${m.id}" aria-pressed="${m.id === this.sel}">${UI.esc(m.name)}${m.is_private ? ` <span title="Private">${UI.icon('lock')}</span>` : ''}</button>
+            <span class="bar ${met ? 'full' : ''}"><i style="width:${t ? Math.min(100, m.today / t * 100) : m.today ? 100 : 0}%${over ? ';background:var(--u-warn)' : ''}"></i></span>
+            <span class="val" ${over ? 'style="color:var(--u-warn)"' : ''}>${this._fmt(m.today)}${t != null ? ` of ${m.direction === 'at_most' ? 'max ' : ''}${this._fmt(t)}` : ''} ${UI.esc(m.unit || '')}</span>
+            <span class="row-gap">${steps.map(s => `<button type="button" class="btn-s" style="padding:0 14px" data-rs="metric-add" data-metric="${m.id}" data-val="${s}">+${this._fmt(s)}</button>`).join('')}
+                <button type="button" class="btn-s" style="padding:0 14px" data-rs="metric-open" data-metric="${m.id}">Log</button>${m.today ? `<button type="button" class="btn-t mut wd" data-rs="metric-undo" data-metric="${m.id}">Undo</button>` : ''}</span></div>`;
     },
 
     // ── Create / edit ────────────────────────────────────────
@@ -372,14 +323,12 @@ const Trackers = {
             box = document.createElement('div');
             box.id = 'tracker-notes';
             box.className = 'tracker-notes';
-            editor.insertAdjacentElement('afterend', box);
+            editor.closest('.write').appendChild(box);
         }
         const res = await apiClient.get(`board/api/journal_entries/?date=${dateStr}`, { silent: true });
         const items = res.status === 'success' ? res.data : [];
         if (!items.length) {
-            box.innerHTML = `<h3 class="section-title mt-4 mb-2">From your trackers</h3>
-                <p class="tracker-empty">Nothing from your trackers on this day. When you log a tracker, answer its questions or add a note
-                and it shows up here.</p>`;
+            box.innerHTML = '';
             return;
         }
         const groups = {};
@@ -393,7 +342,7 @@ const Trackers = {
             const bits = Object.entries(rest).map(([k, v]) => `${esc(k)}: ${esc(v)}`);
             return `<span class="tracker-note-meta">${esc(this._fmt(value))}${e.unit ? ' ' + esc(e.unit) : ''}${bits.length ? ' &middot; ' + bits.join(' &middot; ') : ''}</span>`;
         };
-        box.innerHTML = `<h3 class="section-title mt-4 mb-2">From your trackers</h3>` +
+        box.innerHTML = `<h2 class="t">From your trackers</h2>` +
             Object.entries(groups).map(([name, list]) => `
                 <div class="tracker-note-group">
                     <h6>${esc(name)}</h6>
@@ -401,3 +350,11 @@ const Trackers = {
                 </div>`).join('');
     },
 };
+
+UI.on({
+    'tracker-pick': (el) => { Trackers.sel = Number(el.dataset.id); Trackers.loadChart(); },
+    'tracker-edit': () => Trackers.editor(Trackers.sel),
+    'tracker-new': () => Trackers.editor(null),
+    'tracker-journal': () => Trackers.journalDialog(Trackers.sel),
+    'tracker-entries': () => Resilient.entriesDialog(Trackers.sel, (Trackers.metrics.find(m => m.id === Trackers.sel) || {}).name),
+});

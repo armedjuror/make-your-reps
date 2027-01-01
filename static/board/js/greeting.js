@@ -20,10 +20,9 @@ const Greeting = {
 
     // ── lifecycle ──
     init() {
-        const main = document.querySelector('.greeting-main');
-        if (main && !this._bound) {
+        if (!this._bound) {
             this._bound = true;
-            main.addEventListener('click', (e) => {
+            document.addEventListener('click', (e) => {
                 const a = e.target.closest('[data-greeting-action]');
                 if (!a) return;
                 e.preventDefault();
@@ -177,29 +176,7 @@ const Greeting = {
             clear: () => 'All systems clear. Nothing pending.',
             default: (v) => `Good ${v.part}${v.n}. Systems ready.`,
         },
-        sensei: {
-            perfect: () => ['A perfect day. Bow, and rest.', 'Nothing left to add. Well done.'],
-            'sleep-journal': () => 'The day is ending. Write, then rest.',
-            sleep: () => ['Rest now. Tomorrow will come.', 'Sleep. The reps will wait.'],
-            bedtime: (v) => `Evening settles. ${v.mins} minutes to rest.`,
-            'focus-on': () => 'One thing, fully. Breathe.',
-            'badge-new': (v) => `A mark earned: ${v.badge}.`,
-            'sleep-log-early': () => 'Good morning. How did you rest?',
-            'sleep-log': () => 'Note how you slept.',
-            'morning-next': (v) => `Morning. Begin with ${v.next}.`,
-            morning: () => 'Morning. Begin with one thing.',
-            'habit-yday': () => 'Yesterday passed without practice. Begin again today.',
-            'habit-none': () => ['Begin with one.', 'One small practice is enough to start.'],
-            'habit-left': (v) => `${v.count} practices remain.`,
-            journal: () => ['Reflect. A few lines will do.', 'The day asks to be written down.'],
-            overdue: (v) => `${v.count} left undone. Release them, or choose a new day.`,
-            tasks: (v) => `${v.count} for today. One at a time.`,
-            'focus-next': () => 'A quiet hour awaits. Sit with one task.',
-            'next-event': (v) => `Next: ${v.next}, in ${v.when}.`,
-            streak: (v) => `${v.streak} days unbroken.`,
-            clear: () => 'Nothing remains. Be still.',
-            default: (v) => `Good ${v.part}${v.n}.`,
-        },
+
         coach: {
             perfect: () => ['10 OUT OF 10. THAT\'S A CHAMPION.', 'PERFECT DAY. NOW DO IT AGAIN TOMORROW.'],
             'sleep-journal': () => 'LIGHTS OUT SOON. WRITE THE JOURNAL, THEN SLEEP.',
@@ -425,6 +402,7 @@ const Greeting = {
         } else {
             el.textContent = pick.text;
         }
+        if (typeof Today !== 'undefined') Today.greeting = el.innerHTML;   // the page redraws; keep the line
     },
 
     run(action) {
@@ -432,15 +410,9 @@ const Greeting = {
         if (action === 'sleep' && typeof openSleepModal === 'function') { openSleepModal(); return; }
         if (action === 'focus' && typeof FocusPlayer !== 'undefined') { FocusPlayer.startFocus({}); this.schedule(); return; }
         if (action === 'overdue') {
-            const card = document.querySelector('.tl-overdue');
-            if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            Today.openCatch = true;
+            Today.render();
+            document.querySelector('.catch')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     },
 };
-
-// First paint: a plain time-of-day greeting right away, instead of placeholder
-// text, until the full greeting has what it needs (habits, tasks, streak).
-(function () {
-    const el = document.getElementById('greeting-text');
-    if (el && !el.textContent.trim()) el.textContent = Greeting.base(new Date(), Greeting.name());
-})();

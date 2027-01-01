@@ -1,19 +1,48 @@
 /**
- * journals-pane.js — Journal editor + calendar navigation
+ * journals-pane.js — Journal: today's entry, a question to start from, the month, and
+ * the other books. Identical in the web app and the extension (no inline handlers).
  */
-
 const JournalPane = {
     currentYear: new Date().getFullYear(),
     currentMonth: new Date().getMonth(), // 0-indexed
-    journalData: {}, // { 'YYYY-MM-DD': { journal: '...', sleep_hours: N } }
+    journalData: {},                     // { 'YYYY-MM-DD': { journal: '...', notes: n } }
+    date: null,
+    peek: null,                          // the day whose text shows under the calendar
+    book: 'daily',                       // 'daily' | 'trackers' | a journal id
+    books: [],
+    ask: 0,
 
-    init() {
-        this.currentYear = new Date().getFullYear();
-        this.currentMonth = new Date().getMonth();
-        this.bindMonthPicker();
-        this.loadMonthData();
-        this.loadTodayJournal();
+    questions() {
+        const day = UI.date(this.date, { weekday: 'long' });
+        return [`What went better than last ${day}?`, 'What did you do today that the person you want to be would do?', 'What got in the way, and what would make it easier tomorrow?',
+            'What are you grateful for today?', 'What did you learn today?', 'What is one thing to let go of tonight?'];
     },
+
+    async init() {
+        this.date = this.date || getDate(new Date());
+        this.mount();
+        await Promise.all([this.loadMonthData(), this.loadDay(this.date), this.loadBooks()]);
+    },
+
+    mount() {
+        const root = document.getElementById('journal-root');
+        if (!root || root.dataset.ready) return;
+        root.dataset.ready = '1';
+        root.innerHTML = `<div class="page" data-p="head"></div><div class="cols" data-p="daily"><div class="wide write journal-editor-section"><label for="journal-editor" id="journal-ask"></label>
+                <textarea class="form-control journal-area" id="journal-editor" rows="10" placeholder="Two lines is enough"></textarea>
+                <div class="row-gap" style="justify-content:space-between"><span class="mut" id="journal-save-status" aria-live="polite">Saves as you type</span><button type="button" class="btn-t" data-ui="journal-ask">Ask me something else</button></div></div>
+            <section class="side" aria-label="Past entries"><div class="row-gap" style="justify-content:space-between;margin-bottom:16px">
+                <div class="dropdown"><button type="button" class="journal-month-btn" id="journal-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month"><span id="journal-month-title"></span>${UI.icon('down')}</button>
+                    <div class="dropdown-menu month-picker" aria-labelledby="journal-month-btn"><div class="mp-head"><button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year">${UI.icon('left')}</button><span class="mp-year" id="journal-mp-year" aria-live="polite"></span>
+                        <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year">${UI.icon('right')}</button></div><div class="mp-grid" id="journal-mp-grid"></div></div></div>
+                <span class="row-gap">${UI.btnIcon('journal-prev', 'left', 'Earlier month')}${UI.btnIcon('journal-next', 'right', 'Later month')}</span></div>
+                <div class="jcal" id="journal-calendar-grid"></div><div class="past" id="journal-past" style="margin-top:20px"></div></section></div><div data-p="book" hidden></div>`;
+        const ed = root.querySelector('#journal-editor');
+        ed.addEventListener('input', () => { clearTimeout(this._typing); this.status('Writing'); this._typing = setTimeout(() => updateJournal(), 1200); });
+        ed.addEventListener('blur', () => { if (this._typing) { clearTimeout(this._typing); this._typing = null; updateJournal(); } });
+        this.bindMonthPicker();
+    },
+    status(text) { const el = document.getElementById('journal-save-status'); if (el) el.textContent = text; },
 
     // ── Month picker (the month title opens it) ─────────────
     pickerYear: null,
@@ -23,18 +52,11 @@ const JournalPane = {
         const menu = btn && btn.nextElementSibling;
         if (!btn || !menu || btn.dataset.bound) return;
         btn.dataset.bound = '1';
-        btn.addEventListener('show.bs.dropdown', () => {
-            this.pickerYear = this.currentYear;
-            this.monthCounts = {};   // fresh each time: entries may have been written since
-            this.renderMonthPicker();
-        });
+        btn.addEventListener('show.bs.dropdown', () => { this.pickerYear = this.currentYear; this.counts = {}; this.renderMonthPicker(); });
         btn.addEventListener('shown.bs.dropdown', () => menu.querySelector('.mp-month.active')?.focus());
         menu.addEventListener('click', (e) => {
             const step = e.target.closest('[data-mp-year]');
-            if (step) {
-                this.pickerYear += parseInt(step.dataset.mpYear, 10);
-                return this.renderMonthPicker(true);
-            }
+            if (step) { this.pickerYear += parseInt(step.dataset.mpYear, 10); return this.renderMonthPicker(); }
             const m = e.target.closest('[data-mp-month]');
             if (!m) return;
             this.currentYear = this.pickerYear;
@@ -44,231 +66,187 @@ const JournalPane = {
             btn.focus();
         });
     },
-
-    // Journal days per month, by year; filled from the API when the picker opens or changes year
-    monthCounts: {},
-
+    counts: {},
     async loadMonthCounts(year) {
-        if (this.monthCounts[year]) return;
+        if (this.counts[year]) return;
         const res = await apiClient.get(`board/api/journal_entries/months/?year=${year}`, { silent: true });
-        if (res.status === 'success') this.monthCounts[year] = res.data.months;
+        this.counts[year] = res.status === 'success' ? res.data.months : {};
+        if (this.pickerYear === year) this.renderMonthPicker();
     },
-
-    renderMonthPicker(fetch = true) {
-        const grid = document.getElementById('journal-mp-grid');
-        const label = document.getElementById('journal-mp-year');
+    renderMonthPicker() {
+        const grid = document.getElementById('journal-mp-grid'), label = document.getElementById('journal-mp-year');
         if (!grid || !label) return;
-        const now = new Date();
-        const y = this.pickerYear;
-        const counts = this.monthCounts[y];
-        const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
-        label.textContent = total ? `${y} · ${total} ${total === 1 ? 'day' : 'days'}` : y;
-        const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        grid.innerHTML = names.map((n, i) => {
-            const active = y === this.currentYear && i === this.currentMonth;
-            const isNow = y === now.getFullYear() && i === now.getMonth();
-            const c = counts ? (counts[i + 1] || 0) : null;
-            const full = new Date(y, i, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-            const said = c == null ? '' : `, ${c ? `${c} journal ${c === 1 ? 'day' : 'days'}` : 'no journal'}`;
-            return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}${c ? ' has-entries' : ''}"
-                data-mp-month="${i}" aria-pressed="${active}" aria-label="${full}${said}">
-                <span class="mp-name">${n}</span><span class="mp-count">${c == null ? '&nbsp;' : c || '&ndash;'}</span></button>`;
+        const now = new Date(), y = this.pickerYear, counts = this.counts[y];
+        label.textContent = y;
+        grid.innerHTML = Array.from({ length: 12 }, (_, i) => {
+            const active = y === this.currentYear && i === this.currentMonth, isNow = y === now.getFullYear() && i === now.getMonth(), c = counts && counts[i + 1];
+            const d = new Date(y, i, 1);
+            return `<button type="button" class="mp-month${active ? ' active' : ''}${isNow ? ' is-now' : ''}${c ? ' has-entries' : ''}" data-mp-month="${i}" aria-pressed="${active}" aria-label="${d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}${c ? `, ${c} day${c === 1 ? '' : 's'} written` : ''}">
+                <span class="mp-name">${d.toLocaleDateString('en-GB', { month: 'short' })}</span><span class="mp-count">${c || '&nbsp;'}</span></button>`;
         }).join('');
-        if (fetch && !counts) {
-            this.loadMonthCounts(y).then(() => {
-                if (this.pickerYear === y && this.monthCounts[y]) this.renderMonthPicker(false);
-            });
-        }
+        if (!counts) this.loadMonthCounts(y);
     },
 
-    prevMonth() {
-        this.currentMonth--;
-        if (this.currentMonth < 0) {
-            this.currentMonth = 11;
-            this.currentYear--;
-        }
-        this.loadMonthData();
-    },
-
-    nextMonth() {
-        this.currentMonth++;
-        if (this.currentMonth > 11) {
-            this.currentMonth = 0;
-            this.currentYear++;
-        }
-        this.loadMonthData();
-    },
-
-    goToday() {
-        this.currentYear = new Date().getFullYear();
-        this.currentMonth = new Date().getMonth();
-        this.loadMonthData();
+    step(n) {
+        const d = new Date(this.currentYear, this.currentMonth + n, 1);
+        this.currentYear = d.getFullYear();
+        this.currentMonth = d.getMonth();
+        return this.loadMonthData();
     },
 
     async loadMonthData() {
-        const year = this.currentYear;
-        const month = this.currentMonth + 1; // 1-indexed for API
-        const daysInMonth = new Date(year, month, 0).getDate();
-
-        const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-        const endDate = `${year}-${String(month).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`;
-
-        const res = await apiClient.get(`board/api/daily_data/?start_date=${startDate}&end_date=${endDate}`);
-
-        this.journalData = {};
-        if (res.status === 'success') {
-            for (const entry of res.data) {
-                this.journalData[entry.date] = {
-                    journal: entry.journal || '',
-                    sleep_hours: entry.sleep_hours
-                };
-            }
-        }
+        const y = this.currentYear, m = String(this.currentMonth + 1).padStart(2, '0'), last = new Date(y, this.currentMonth + 1, 0).getDate();
+        // Two weeks before it too, so the first of the month still has a last entry to show
+        const from = UI.addDays(`${y}-${m}-01`, -14), to = `${y}-${m}-${String(last).padStart(2, '0')}`;
         // Notes logged with trackers also mark the day
-        const notes = await apiClient.get(`board/api/journal_entries/?from=${startDate}&to=${endDate}`, { silent: true });
-        if (notes.status === 'success') {
-            for (const n of notes.data) {
-                const d = this.journalData[n.date] || (this.journalData[n.date] = { journal: '' });
-                d.notes = (d.notes || 0) + 1;
-            }
-        }
-
+        const [res, notes] = await Promise.all([apiClient.get(`board/api/daily_data/?start_date=${from}&end_date=${to}`, { silent: true }),
+            apiClient.get(`board/api/journal_entries/?from=${from}&to=${to}`, { silent: true })]);
+        this.journalData = {};
+        if (res.status === 'success') res.data.forEach(e => { this.journalData[e.date] = { journal: e.journal || '' }; });
+        if (notes.status === 'success') notes.data.forEach(n => { const d = this.journalData[n.date] || (this.journalData[n.date] = { journal: '' }); d.notes = (d.notes || 0) + 1; });
+        this.peek = null;
         this.renderCalendar();
     },
 
-    async loadTodayJournal() {
-        const today = getDate(new Date());
-        const res = await apiClient.get(`board/api/daily_data/${today}/`);
-        if (res.status === 'success') {
-            const editor = document.getElementById('journal-editor');
-            if (editor) editor.value = res.data.journal || '';
-        }
-        if (typeof Trackers !== 'undefined') Trackers.journalNotes(today);
+    async loadDay(date) {
+        this.date = date;
+        const res = await apiClient.get(`board/api/daily_data/${date}/`, { silent: true });
+        const ed = document.getElementById('journal-editor');
+        if (ed && this.date === date) { ed.value = (res.status === 'success' && res.data.journal) || ''; ed.setAttribute('data-date', date); }
+        this.render();
+        if (typeof Trackers !== 'undefined') Trackers.journalNotes(date);
+    },
+
+    written(d) { const x = this.journalData[d]; return !!x && ((x.journal || '').trim().length > 0 || x.notes > 0); },
+
+    render() {
+        const root = document.getElementById('journal-root');
+        if (!root || !root.dataset.ready) return;
+        const today = getDate(new Date()), n = Object.keys(this.journalData).filter(d => d.startsWith(`${this.currentYear}-${String(this.currentMonth + 1).padStart(2, '0')}`) && this.written(d)).length;
+        const month = new Date(this.currentYear, this.currentMonth, 1).toLocaleDateString('en-GB', { month: 'long' });
+        const own = this.books.filter(b => !b.is_default && !b.metric), tr = this.books.some(b => b.metric);
+        const opts = [['daily', 'Daily'], ...own.map(b => [b.id, UI.esc(b.name)]), ...(tr ? [['trackers', 'From trackers']] : [])];
+        const writer = HabitsPage.habits.find(h => /journal|writ|diary/i.test(h.habit));
+        const book = this.books.find(b => String(b.id) === String(this.book));
+        root.querySelector('[data-p="head"]').innerHTML = UI.head({ be: book ? UI.esc(book.name) : `Be ${UI.esc((writer && UI.who(writer.identity)) || 'a writer')}`, act: book ? 'Add a line' : this.date === today ? 'Two lines' : UI.date(this.date, { day: 'numeric', month: 'long' }),
+            lede: this.book === 'daily' ? `${UI.date(this.date)}${n ? `. You wrote on ${n} day${n === 1 ? '' : 's'} in ${month}` : ''}` : book ? '' : 'What you noted while logging',
+            tools: `${opts.length > 1 ? UI.seg('journal-book', 'Journal book', opts, this.book) : ''}${this.date !== today && this.book === 'daily' ? '<button type="button" class="btn-s" data-ui="journal-today">Today</button>' : ''}<button type="button" class="btn-s" data-ui="journal-new-book">New book</button>` });
+        const qs = this.questions();
+        document.getElementById('journal-ask').textContent = qs[this.ask % qs.length];
+        root.querySelector('[data-p="daily"]').hidden = this.book !== 'daily';
+        root.querySelector('[data-p="book"]').hidden = this.book === 'daily';
     },
 
     renderCalendar() {
-        const year = this.currentYear;
-        const month = this.currentMonth;
-        const today = new Date();
-        const todayStr = getDate(today);
-
-        // Update title
-        const monthNames = ['January', 'February', 'March', 'April', 'May', 'June',
-            'July', 'August', 'September', 'October', 'November', 'December'];
-        const titleEl = document.getElementById('journal-month-title');
-        if (titleEl) titleEl.textContent = `${monthNames[month]} ${year}`;
-
         const grid = document.getElementById('journal-calendar-grid');
         if (!grid) return;
-
-        // Day headers
-        const dayHeaders = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        let html = dayHeaders.map(d => `<div class="calendar-header-cell">${d}</div>`).join('');
-
-        // First day of month
-        const firstDay = new Date(year, month, 1).getDay();
-        const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const daysInPrevMonth = new Date(year, month, 0).getDate();
-
-        // Previous month padding
-        for (let i = firstDay - 1; i >= 0; i--) {
-            const day = daysInPrevMonth - i;
-            html += `<div class="calendar-day other-month"><div class="calendar-day-number">${day}</div></div>`;
+        const y = this.currentYear, m = this.currentMonth, today = getDate(new Date());
+        document.getElementById('journal-month-title').textContent = new Date(y, m, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+        const lead = (new Date(y, m, 1).getDay() + 6) % 7, last = new Date(y, m + 1, 0).getDate();
+        let html = '<span></span>'.repeat(lead);
+        for (let i = 1; i <= last; i++) {
+            const d = `${y}-${String(m + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`, has = this.written(d);
+            html += `<button type="button" class="${has ? 'has' : ''} ${d === this.date ? 'on' : ''} ${d === today ? 'now' : ''}" data-ui="journal-day" data-date="${d}" ${d > today ? 'disabled' : ''} aria-label="${UI.date(d)}${has ? ', written' : ''}">${i}</button>`;
         }
-
-        // Current month days
-        for (let d = 1; d <= daysInMonth; d++) {
-            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-            const isToday = dateStr === todayStr;
-            const data = this.journalData[dateStr];
-            const hasJournal = data && ((data.journal && data.journal.trim().length > 0) || data.notes > 0);
-            const preview = hasJournal ? (data.journal || '').substring(0, 40) : '';
-
-            let classes = 'calendar-day';
-            if (isToday) classes += ' today';
-            if (hasJournal) classes += ' has-journal';
-
-            html += `
-                <div class="${classes}" onclick="JournalPane.openDay('${dateStr}')">
-                    <div class="calendar-day-number">${d}</div>
-                    <div class="calendar-day-preview">${preview}</div>
-                </div>
-            `;
-        }
-
-        // Next month padding
-        const totalCells = firstDay + daysInMonth;
-        const remaining = totalCells % 7 === 0 ? 0 : 7 - (totalCells % 7);
-        for (let i = 1; i <= remaining; i++) {
-            html += `<div class="calendar-day other-month"><div class="calendar-day-number">${i}</div></div>`;
-        }
-
         grid.innerHTML = html;
+        // The last day with words, as a reminder of what it felt like
+        const past = this.peek || Object.keys(this.journalData).filter(d => d !== this.date && (this.journalData[d].journal || '').trim()).sort().pop();
+        const text = past ? (this.journalData[past].journal || '').trim() : '';
+        document.getElementById('journal-past').innerHTML = text ? `<b style="font-size:18px">${UI.date(past, { day: 'numeric', month: 'long' })}</b><p>${UI.esc(text.length > 260 ? text.slice(0, 260) + '…' : text)}</p>` : '';
+        this.render();
     },
 
-    openDay(dateStr) {
-        if (typeof Trackers !== 'undefined') Trackers.journalNotes(dateStr);
-        const data = this.journalData[dateStr];
-        const editor = document.getElementById('journal-editor');
-        if (editor) {
-            editor.value = data ? (data.journal || '') : '';
-            editor.setAttribute('data-date', dateStr);
-            editor.focus();
-        }
-        const titleEl = document.getElementById('journal-editor-title');
-        if (titleEl) {
-            const today = getDate(new Date());
-            if (dateStr === today) {
-                titleEl.textContent = "Today's Journal";
-            } else {
-                const [year, month, day] = dateStr.split('-');
-                const date = new Date(year, month - 1, day);
-                const formatted = date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-                titleEl.textContent = `${formatted}'s Journal`;
-            }
-        }
-    }
+    async openDay(date) {
+        if (this._typing) { clearTimeout(this._typing); this._typing = null; await updateJournal(); }
+        await this.loadDay(date);
+        this.renderCalendar();
+        document.getElementById('journal-editor')?.focus();
+    },
+
+    // ── Other books ──────────────────────────────────────────
+    async loadBooks() {
+        const res = await apiClient.get('board/api/journal_books/', { silent: true });
+        if (res.status === 'success') this.books = res.data;
+        if (this.book !== 'daily' && this.book !== 'trackers' && !this.books.some(b => String(b.id) === String(this.book))) this.book = 'daily';
+        this.render();
+    },
+    async openBook(id) {
+        this.book = id;
+        this.render();
+        if (id === 'daily') return;
+        const box = document.querySelector('#journal-root [data-p="book"]');
+        const ids = id === 'trackers' ? this.books.filter(b => b.metric).map(b => b.id) : [id];
+        const lists = await Promise.all(ids.map(i => apiClient.get(`board/api/journal_books/${i}/entries/?limit=100`, { silent: true })));
+        if (String(this.book) !== String(id)) return;
+        const rows = lists.flatMap((r, i) => r.status === 'success' ? r.data.map(e => ({ ...e, book: this.books.find(b => String(b.id) === String(ids[i]))?.name })) : []).sort((a, b) => new Date(b.at) - new Date(a.at));
+        const mine = id !== 'trackers';
+        box.innerHTML = `<div class="cols"><div class="wide">${mine ? `<form class="write" id="book-add"><textarea class="form-control journal-area" style="min-height:140px" aria-label="New entry" placeholder="Write a line"></textarea><div><button type="submit" class="btn-p">Add</button></div></form>` : ''}
+            ${rows.map(e => `<div class="past" style="margin-top:22px"><b>${new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${UI.time(e.at)}</b>${mine ? '' : ` <span class="mut">${UI.esc(e.book || '')}</span>`}<p>${UI.esc(e.text)}</p></div>`).join('') || '<div class="lede">Nothing in this book yet</div>'}</div>
+            ${mine ? `<section class="slim"><button type="button" class="btn-t bad" data-ui="journal-delete-book">Delete this book</button></section>` : ''}</div>`;
+        box.querySelector('#book-add')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const ta = ev.target.querySelector('textarea');
+            if (!ta.value.trim()) return ta.focus();
+            const res = await apiClient.post(`board/api/journal_books/${id}/entries/`, { text: ta.value.trim() });
+            if (res.status !== 'success') return showError(res.error);
+            this.openBook(id);
+        });
+    },
+    newBook() {
+        Resilient.dialog('New book', Resilient.say({ html: 'Call it <input type="text" class="form-input" id="jb-name" maxlength="64" placeholder="Class notes">', need: true },
+            { html: 'and keep it <select class="form-input" id="jb-private"><option value="">visible</option><option value="1">private until I unlock</option></select>.' }), [{ label: 'Cancel' }, { label: 'Create', primary: true, run: async (o) => {
+            const name = o.querySelector('#jb-name').value.trim();
+            if (!name) return 'Give it a name';
+            const res = await apiClient.post('board/api/journal_books/', { name, is_private: !!o.querySelector('#jb-private').value });
+            if (res.status !== 'success') return res.error || 'Could not create it';
+            await this.loadBooks();
+            if (this.books.some(b => b.id === res.data.id)) this.openBook(res.data.id);
+            return true;
+        } }], 'fa-book');
+    },
+    async deleteBook() {
+        const b = this.books.find(x => String(x.id) === String(this.book));
+        if (!b || !confirm(`Delete "${b.name}" and everything in it? This cannot be undone.`)) return;
+        const res = await apiClient.delete(`board/api/journal_books/${b.id}/`);
+        if (res.status !== 'success') return showError(res.error);
+        this.book = 'daily';
+        this.loadBooks();
+    },
 };
 
-function updateJournal() {
+UI.on({
+    'journal-ask': () => { JournalPane.ask++; JournalPane.render(); },
+    'journal-prev': () => JournalPane.step(-1),
+    'journal-next': () => JournalPane.step(1),
+    'journal-day': (el) => JournalPane.openDay(el.dataset.date),
+    'journal-today': () => { const n = new Date(); JournalPane.currentYear = n.getFullYear(); JournalPane.currentMonth = n.getMonth(); JournalPane.openDay(getDate(n)).then(() => JournalPane.loadMonthData()); },
+    'journal-book': (el) => JournalPane.openBook(el.dataset.val),
+    'journal-new-book': () => JournalPane.newBook(),
+    'journal-delete-book': () => JournalPane.deleteBook(),
+});
+
+async function updateJournal() {
     const editor = document.getElementById('journal-editor');
     if (!editor) return;
-
-    const customDate = editor.getAttribute('data-date');
-    const dateStr = customDate || getDate(new Date());
-    const journal = editor.value;
-
-    const statusEl = document.getElementById('journal-save-status');
-
-    apiClient.put(`board/api/daily_data/${dateStr}/`, { journal }, { silent: true }).then(res => {
-        if (res.status === 'success') {
-            // Update in-memory cache so navigating back to this day shows updated content
-            if (!JournalPane.journalData[dateStr]) JournalPane.journalData[dateStr] = {};
-            JournalPane.journalData[dateStr].journal = journal;
-            JournalPane.renderCalendar();
-            General.loadProductivityScore();
-            if (typeof Resilient !== 'undefined') Resilient.refreshSoon();
-            // The journaling habit follows the journal, so its tick may have changed
-            if (AppConfig.userDetail && AppConfig.userDetail.journal_habit && typeof loadHabits === 'function') {
-                clearTimeout(JournalPane._habitsSoon);
-                JournalPane._habitsSoon = setTimeout(loadHabits, 1500);
-            }
-            if (statusEl) {
-                statusEl.textContent = 'Saved';
-                statusEl.className = 'journal-save-status saved';
-                setTimeout(() => { statusEl.textContent = ''; statusEl.className = 'journal-save-status'; }, 2000);
-            }
-        } else if (res.error && res.error.toLowerCase().includes('network')) {
-            if (statusEl) {
-                statusEl.textContent = 'Not saved — check connection';
-                statusEl.className = 'journal-save-status unsaved';
-            }
-        } else {
-            showError(res.error);
-        }
-    });
+    JournalPane._typing = null;
+    const date = editor.getAttribute('data-date') || getDate(new Date()), journal = editor.value;
+    JournalPane.status('Saving');
+    const res = await apiClient.put(`board/api/daily_data/${date}/`, { journal }, { silent: true });
+    if (res.status !== 'success') {
+        const offline = /network|fetch/i.test(String(res.error));
+        JournalPane.status(offline ? 'Not saved. Check your connection' : 'Not saved');
+        return offline ? undefined : showError(res.error);
+    }
+    (JournalPane.journalData[date] = JournalPane.journalData[date] || {}).journal = journal;
+    JournalPane.renderCalendar();
+    JournalPane.status('Saved');
+    General.loadProductivityScore();
+    Resilient.refreshSoon();
+    // The journaling habit follows the journal, so its tick may have changed
+    if (AppConfig.userDetail && AppConfig.userDetail.journal_habit) {
+        clearTimeout(JournalPane._habitsSoon);
+        JournalPane._habitsSoon = setTimeout(loadHabits, 1500);
+    }
 }
 
-function initJournalsPane() {
-    JournalPane.init();
-}
+function initJournalsPane() { JournalPane.init(); }

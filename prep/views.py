@@ -128,7 +128,8 @@ def uninstalled(request):
 
 def _theme(detail):
     theme = getattr(detail, 'default_theme', None) or 'ink'
-    return {'dark': 'ink', 'light': 'aurora', 'paper': 'aurora', 'plain': 'aurora'}.get(theme, theme)
+    return {'dark': 'ink', 'light': 'aurora', 'paper': 'aurora', 'plain': 'aurora', 'sensei': 'garden',
+            'gym': 'ink'}.get(theme, theme)   # the Prep apps have no gym theme
 
 
 @bearer
@@ -503,6 +504,14 @@ def ui_heatmap(request, user_id):
         d = days.setdefault(r['date'].isoformat(), {})
         d[r['metric__fitness_key']] = float(r['v'])
     return JsonResponse({'status': 'success', 'data': {'from': start.isoformat(), 'to': today.isoformat(), 'days': days}})
+
+
+@session_user
+def ui_today(request, user_id):
+    """Prep page: today's plan and the topics that went worst lately."""
+    from prep.mcp import get_today_plan, list_weak_topics
+    return JsonResponse({'status': 'success', 'data': {
+        **get_today_plan(user_id, {}), 'weak_topics': list_weak_topics(user_id, {})['weak_topics']}})
 
 
 def save_profile(user_id, data, source='mcp'):

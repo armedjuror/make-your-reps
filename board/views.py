@@ -2292,6 +2292,26 @@ class ProductivityScoreView(APIView):
         return Response({'status': 'success', 'data': data})
 
 
+class RaceView(APIView):
+    """Reps through the day for ?date= (default today), with the past days to race: see board/race.py."""
+
+    def get(self, request):
+        user_id = request.session.get('user_id')
+        if not user_id:
+            return Response({'status': 'failed', 'error': 'Not authenticated'}, status=401)
+        from board.days import get_detail, logical_today
+        from board.race import race
+        detail = get_detail(user_id)
+        try:
+            day = (datetime.strptime(request.GET['date'], '%Y-%m-%d').date() if request.GET.get('date')
+                   else logical_today(user_id, detail=detail))
+            squad_id = int(request.GET['squad']) if request.GET.get('squad') else None
+        except ValueError:
+            return Response({'status': 'failed', 'error': 'Invalid date or squad'}, status=400)
+        return Response({'status': 'success', 'data': race(
+            user_id, detail, day, private=privacy.include_private(request), squad_id=squad_id)})
+
+
 class ProductivityScoreHistoryView(APIView):
     """Return productivity scores for the last N days (default 7)."""
 

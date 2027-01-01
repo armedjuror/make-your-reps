@@ -68,7 +68,6 @@ const Resilient = {
                 }
             });
         }
-        this._mountBar();
         this._cacheDayStart();
         this.loadPrivateStatus();
         this.loadMetrics();
@@ -86,61 +85,22 @@ const Resilient = {
         } catch (e) { /* not in the extension */ }
     },
 
-    _mountBar() {
-        if (document.getElementById('day-bar')) return;
-        const host = document.getElementById('timeline-filters');
-        const row = document.querySelector('.timeline-bar');
-        if (!host || !row) return;
-        // The day chips take the place of the old All/Habits/Todos/Routine filters
-        host.id = 'day-bar';
-        const note = document.createElement('div');
-        note.id = 'day-note';
-        row.insertAdjacentElement('afterend', note);
-        // Chips and the group filter share one strip: on phones it is a single row
-        // that scrolls sideways (faded at the edges with more), leaving room for the timeline
-        const strip = document.createElement('div');
-        strip.id = 'day-strip';
-        strip.innerHTML = '<div class="day-strip-row"></div>';
-        host.insertAdjacentElement('beforebegin', strip);
-        const inner = strip.firstChild;
-        inner.appendChild(host);
-        const group = document.getElementById('timeline-group-filter');
-        if (group) inner.appendChild(group);
-        const sync = () => requestAnimationFrame(() => {
-            const max = strip.scrollWidth - strip.clientWidth;
-            strip.classList.toggle('fade-l', strip.scrollLeft > 2);
-            strip.classList.toggle('fade-r', max - strip.scrollLeft > 2);
-        });
-        strip.addEventListener('scroll', sync, { passive: true });
-        window.addEventListener('resize', sync);
-        new MutationObserver(sync).observe(inner, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-        sync();
-    },
-
     // ── Day bar ──────────────────────────────────────────────
     setDay(day, date) {
         this.day = day || null;
-        this._mountBar();
         this.renderBar(date);
     },
 
-    renderBar(date) {
-        const bar = document.getElementById('day-bar');
-        const note = document.getElementById('day-note');
+    /** The Normal / Light / Disrupted switch, and the note under it. */
+    renderBar() {
+        const bar = document.getElementById('day-bar'), note = document.getElementById('day-note');
         if (!bar) return;
         const d = this.day;
-        if (!d) { bar.innerHTML = ''; if (note) note.innerHTML = ''; return; }
-        const today = this.isToday(d.date);
-        const editable = d.date >= this.logicalToday();
-        const tpl = d.template === 'holiday' ? 'Holiday' : 'Workday';
-        const mode = d.mode.charAt(0).toUpperCase() + d.mode.slice(1);
-        let html = `<button type="button" class="timeline-chip rs-chip ${d.mode !== 'normal' ? 'active' : ''}" data-rs="menu-day" ${editable ? '' : 'disabled'}>${tpl} &middot; ${mode}<i class="fas fa-chevron-down"></i></button>`;
-        if (today) {
-            html += '<button type="button" class="timeline-chip rs-chip" data-rs="menu-late"><i class="fas fa-person-running"></i> Running late</button>';
-            html += '<button type="button" class="timeline-chip rs-chip" data-rs="slip"><i class="fas fa-heart-crack"></i> I slipped</button>';
-        }
-        if (editable) html += '<button type="button" class="timeline-chip rs-chip" data-rs="travel"><i class="fas fa-mug-hot"></i> Off day&hellip;</button>';
-        bar.innerHTML = html;
+        bar.hidden = !d;
+        if (!d) { if (note) note.innerHTML = ''; return; }
+        const today = this.isToday(d.date), editable = d.date >= this.logicalToday();
+        bar.innerHTML = [['normal', 'Normal'], ['light', 'Light'], ['disrupted', 'Disrupted']].map(([v, l]) =>
+            `<button type="button" data-rs="${today ? 'checkin' : 'set-mode'}" data-val="${v}" aria-pressed="${d.mode === v}" ${editable ? '' : 'disabled'}>${l}</button>`).join('');
         let n = '';
         if (d.banner) n += `<div class="rs-banner">${this.esc(d.banner)}</div>`;
         if (d.warning === 'no_essential') n += '<div class="rs-warn">No essential blocks are set for this day, so the first anchor stands in. Mark an essential in your routine.</div>';
@@ -151,40 +111,11 @@ const Resilient = {
         if (note) note.innerHTML = n;
     },
 
-    _closeMenus() { document.querySelectorAll('.rs-menu').forEach(m => m.remove()); },
-
-    _menu(anchor, html) {
-        this._closeMenus();
-        const m = document.createElement('div');
-        m.className = 'rs-menu search-engine-dropdown show';
-        m.setAttribute('role', 'menu');
-        m.innerHTML = html;
-        document.body.appendChild(m);
-        const r = anchor.getBoundingClientRect();
-        const left = Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - m.offsetWidth - 8);
-        m.style.top = `${window.scrollY + r.bottom + 6}px`;
-        m.style.left = `${Math.max(8, left)}px`;
-    },
-
-    _opt(rs, val, label, cur, hint) {
-        return `<button type="button" role="menuitem" class="search-engine-option ${cur === val ? 'active' : ''}" data-rs="${rs}" data-val="${val}">${label}${hint ? `<small>${hint}</small>` : ''}</button>`;
-    },
-
-    _dayMenu(anchor) {
-        const d = this.day;
-        this._menu(anchor,
-            '<div class="rs-menu-head">Day type</div>' +
-            this._opt('set-template', 'workday', 'Workday', d.template) +
-            this._opt('set-template', 'holiday', 'Holiday', d.template) +
-            '<div class="rs-menu-head">Mode</div>' +
-            this._opt('set-mode', 'normal', 'Normal', d.mode, 'everything') +
-            this._opt('set-mode', 'light', 'Light', d.mode, 'essentials + anchors') +
-            this._opt('set-mode', 'disrupted', 'Disrupted', d.mode, 'essentials only'));
-    },
-
-    _lateMenu(anchor) {
-        this._menu(anchor, '<div class="rs-menu-head">Running late by</div>' +
-            [15, 30, 60].map(m => this._opt('late', String(m), `${m} minutes`)).join(''));
+    /** Push the rest of today back by minutes, or undo that with null. */
+    async late(minutes) {
+        const url = `board/api/day_plans/${(this.day && this.day.date) || this.logicalToday()}/late/`;
+        const res = minutes == null ? await this._call('delete', url) : await this._call('post', url, { minutes });
+        if (res.status === 'success') await this._refresh();
     },
 
     async setDayPlan(patch) {
@@ -279,31 +210,17 @@ const Resilient = {
     async _onClick(e) {
         const el = e.target.closest('[data-rs]');
         if (!el) {
-            if (!e.target.closest('.rs-menu')) this._closeMenus();
             return;
         }
         const act = el.dataset.rs;
         const today = this.logicalToday();
         const date = (this.day && this.day.date) || today;
         if (act === 'reset-step') return this._stepToggle(el);
-        if (!['menu-day', 'menu-late'].includes(act)) this._closeMenus();
 
         switch (act) {
-            case 'menu-day': return this._dayMenu(el);
-            case 'menu-late': return this._lateMenu(el);
-            case 'set-template': return this.setDayPlan({ template: el.dataset.val });
             case 'set-mode': return this.setDayPlan({ mode: el.dataset.val });
             case 'checkin': return this.setDayPlan({ mode: el.dataset.val, source: 'checkin' });
-            case 'late': {
-                const res = await this._call('post', `board/api/day_plans/${date}/late/`, { minutes: Number(el.dataset.val) });
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
-            case 'late-undo': {
-                const res = await this._call('delete', `board/api/day_plans/${date}/late/`);
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
+            case 'late-undo': return this.late(null);
             case 'block': {
                 const res = await this._call('put', `board/api/day_plans/${date}/blocks/${el.dataset.entry}/`, { status: el.dataset.st });
                 if (res.status === 'success') {

@@ -191,6 +191,14 @@ class ApiTests(SquadTestCase):
         code, res = self.api('get', f'/squads/api/boards/{bid}/today/', user=self.meera)
         self.assertEqual(code, 404)                                           # not a member
 
+    def test_today_says_how_much_of_the_day_each_member_has_done(self):
+        b = self.squad(self.meera, core=('Solve 2 problems',), optional=('Read notes',))
+        self.check_in(b, self.meera, self.now.date())
+        code, res = self.api('get', f'/squads/api/boards/{b.id}/today/')
+        self.assertEqual(code, 200, res)
+        got = {m['user_id']: (m['done'], m['of']) for m in res['data']['members']}
+        self.assertEqual(got, {self.arjun.id: (0, 2), self.meera.id: (1, 2)})
+
     def test_shared_and_assigned_todos_through_the_todo_api(self):
         b = self.squad(self.meera, self.kabir)
         code, res = self.api('post', f'/squads/api/boards/{b.id}/todos/',

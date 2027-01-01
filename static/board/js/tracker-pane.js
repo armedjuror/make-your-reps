@@ -1,58 +1,10 @@
 /**
- * trackers-pane.js — Todo, Habit, Routine, Sleep tracker logic
+ * tracker-pane.js — The routine editor and the sleep entry dialog. Their pages are in
+ * pages.js and trackers.js. Identical in the web app and the extension.
  */
 
-let todos = [];
-let todoErrorMessage = 'Clean Slate, Nothing to do :)';
 let currentRoutineType = 'workday';
-let sleepData = {};
 let currentHabitData = {};
-let sleepChart = null;
-
-function initTrackersPane() {
-    loadHabits();
-    loadRoutines();
-    Trackers.init();
-    loadSleepAndJournalData();
-
-    // Auto-select the routine from today's day template (weekend days are configurable)
-    const tpl = (typeof Resilient !== 'undefined' && Resilient.day && Resilient.day.template) || 'workday';
-    document.getElementById(tpl === 'holiday' ? 'holiday_routine_button' : 'workday_routine_button').click();
-}
-
-
-function showRoutine(type) {
-    currentRoutineType = type;
-    document.querySelectorAll('.routine-tab').forEach(t => t.classList.remove('active'));
-    event.target.classList.add('active');
-    loadRoutines();
-}
-
-function loadRoutines() {
-    apiClient.get(`board/api/routine_entries/?type=${currentRoutineType}`).then(res => {
-        const container = document.getElementById('routine-list');
-        if (!container) return;
-        if (res.status === 'success' && res.data.length > 0) {
-            const clockFormat = document.body.getAttribute('data-clock') || '12h';
-            container.innerHTML = res.data.map(entry => {
-                let timeStr;
-                if (clockFormat === '24h') {
-                    timeStr = entry.time.substring(0, 5);
-                } else {
-                    const [h, m] = entry.time.split(':');
-                    const hour = parseInt(h);
-                    const ampm = hour >= 12 ? 'PM' : 'AM';
-                    const h12 = hour % 12 || 12;
-                    timeStr = `${h12}:${m} ${ampm}`;
-                }
-                const tier = entry.tier && entry.tier !== 'flexible' ? ` <small class="rs-tier">${esc(entry.tier)}</small>` : '';
-                return `<div class="routine-item"><strong>${timeStr}</strong> — ${esc(entry.title)}${tier}</div>`;
-            }).join('');
-        } else {
-            container.innerHTML = '<h6 class="text-center mt-4 mb-4">No routine set. Click Edit to add one.</h6>';
-        }
-    });
-}
 
 // ── Routine Editor ──
 
@@ -105,7 +57,8 @@ const RoutineEditor = {
         }).then(res => {
             if (res.status === 'success') {
                 bootstrap.Modal.getInstance(document.getElementById('routineModal')).hide();
-                loadRoutines();
+                RoutinePage.type = currentRoutineType;
+                RoutinePage.load();
                 // The timeline is built from the routine, so show the new blocks right away
                 if (typeof Resilient !== 'undefined') Resilient._refresh();
                 showSuccess(res.message || 'Routine saved!');
@@ -118,7 +71,7 @@ const RoutineEditor = {
 
 function editRoutine() {
     // Load current entries into modal
-    apiClient.get(`board/api/routine_entries/?type=${currentRoutineType}`).then(res => {
+    return apiClient.get(`board/api/routine_entries/?type=${currentRoutineType}`).then(res => {
         const container = document.getElementById('routineEntries');
         container.innerHTML = '';
 
@@ -133,88 +86,7 @@ function editRoutine() {
     });
 }
 
-// ── Sleep Tracker ──
-
-function initSleepChart() {
-    const canvas = document.getElementById('sleepChart');
-    if (!canvas) return;
-
-    const inkBrown = getComputedStyle(document.body).getPropertyValue('--ink-brown').trim() || 'rgb(142,110,58)';
-    const inkBrownLight = getComputedStyle(document.body).getPropertyValue('--ink-brown-light').trim() || 'rgba(184,156,125,0.25)';
-
-    sleepChart = new Chart(canvas, {
-        type: 'line',
-        data: {
-            datasets: [{
-                data: sleepData,
-                borderColor: inkBrown,
-                backgroundColor: inkBrownLight,
-                borderWidth: 2,
-                pointRadius: 5,
-                pointHoverRadius: 10,
-                pointBackgroundColor: inkBrown,
-                pointBorderColor: 'transparent',
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            animation: {duration:400},
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    xAlign: 'center',
-                    yAlign: 'bottom',
-                    callbacks: {
-                        title: ctx => {
-                            const raw = ctx[0]?.label || '';
-                            const dt = new Date(raw + 'T00:00:00');
-                            return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                        },
-                        label: ctx => `Sleep: ${ctx.parsed.y} hrs`
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    beginAtZero: true,
-                    max: 12,
-                    ticks: { stepSize: 2, color: inkBrown, font: { size: 9 } },
-                    grid: { color: inkBrownLight },
-                    border: { display: false },
-                },
-                x: {
-                    ticks: { display: false },
-                    grid: { display: false },
-                    border: { display: false },
-                }
-            }
-        }
-    });
-}
-
-function loadSleepAndJournalData() {
-    const today = new Date();
-    const twoWeeksAgo = new Date(today);
-    twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
-
-    apiClient.get(`board/api/daily_data/?start_date=${getDate(twoWeeksAgo)}&end_date=${getDate(today)}`).then(res => {
-        if (res.status === 'success') {
-            sleepData = {};
-            for (const entry of res.data) {
-                sleepData[entry.date] = entry.sleep_hours ? parseFloat(entry.sleep_hours) : 0;
-                if (entry.date === getDate(today)) {
-                    const journalEditor = document.getElementById('journal-editor');
-                    if (journalEditor) journalEditor.value = entry.journal || '';
-                }
-            }
-            if (sleepChart) {
-                sleepChart.data.datasets[0].data = sleepData;
-                sleepChart.update();
-            }
-        }
-    });
-}
+// ── Sleep ──
 
 function openSleepModal() {
     document.getElementById('sleepDate').value = getDate(new Date());
@@ -235,11 +107,6 @@ function saveSleepEntry() {
         if (res.status === 'success') {
             bootstrap.Modal.getInstance(document.getElementById('sleepModal')).hide();
             showSuccess('Sleep entry saved!');
-            sleepData[dateStr] = hours;
-            if (sleepChart) {
-                sleepChart.data.datasets[0].data = { ...sleepData };
-                sleepChart.update();
-            }
             General.loadProductivityScore();
             if (typeof Resilient !== 'undefined') { Resilient.loadMetrics(); Resilient.refreshSoon(); }
         } else {

@@ -78,13 +78,17 @@ const Habits = {
                 await Trackers.afterHabitCreated(res.data.id);
                 bootstrap.Modal.getInstance(document.getElementById('habitModal')).hide();
                 showSuccess('Habit created!');
-                if (panesLoaded.trackers) loadHabits();
+                loadHabits();
             } else {
                 showError(res.error);
             }
         });
     },
     init(){
+        document.getElementById('partnersList')?.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action="remove-partner"]');
+            if (btn) removePartner(Number(btn.dataset.id));
+        });
         document.getElementById('habitName').addEventListener('focus', function() {
             document.getElementById('habit_message').innerHTML = "What is your habit?<br>Think small, a two minutes version of what you want to do."
         })
@@ -104,35 +108,7 @@ const Habits = {
 };
 
 
-        function addHabitModal(){
-            const modal = new bootstrap.Modal(document.getElementById('habitModal'));
-            document.getElementById('habitModalLabel').textContent = "New Habit";
-            modal.show();
-        }
-
-        function addHabit(){
-            const habit = document.getElementById('habit');
-            const whenWhere = document.getElementById('whenWhere');
-            const identity = document.getElementById('identity');
-            apiClient.post(`board/api/habits/`,
-                {'habit': `${habit.value}`, 'detail': `${whenWhere.value}`, 'identity': `${identity.value}`}
-            ).then((res) => {
-                if (res.status === 'success') {
-                    const container = document.getElementById('habitTracker');
-                    container.appendChild(createHabitElement(res.data));
-                    HabitHeat.loadAll();
-                    habit.value = "";
-                    whenWhere.value = "";
-                    identity.value = "";
-                    document.getElementById('habit_message').innerText = '';
-                    $('#habitModal').modal('hide');
-                }else{
-                    showError(res.error);
-                }
-            });
-        }
-
-        // Month shown in the habit grid; null = this month
+        // Month shown in the habit detail's heatmap; null = this month
         const HabitMonth = {
             year: null, month: null,      // month is 0-based like Date
             pickerYear: null,
@@ -237,26 +213,7 @@ const Habits = {
             },
         };
 
-        function loadHabits(){
-            currentHabitData = {};
-            HabitMonth.bind();
-            HabitMonth.renderHead();
-            apiClient.get(`board/api/habits/${HabitMonth.param()}`)
-            .then((response) => {
-                if (response.status === 'success') {
-                    const container = document.getElementById('habitTracker');
-                    container.innerHTML = '';
-                    for (let i = 0; i < response.data.length; i++) {
-                        container.appendChild(createHabitElement(response.data[i]));
-                    }
-                    if (typeof Prep !== 'undefined') Prep.decorateHabits(response.data, container);
-                    HabitHeat.loadAll();
-                }else {
-                    showError(response.error);
-                }
-            });
-        }
-
+        function loadHabits() { return HabitsPage.load(); }
 
 function showHabitSettings(habitId, habit, whenWhere, identity, notifyAt = null) {
     currentHabitData = {
@@ -477,7 +434,7 @@ function loadPartnersList() {
             return `
                 <div class="d-flex align-items-center justify-content-between mb-2 p-2 border rounded">
                     <span><i class="fas fa-user me-2"></i>${ap.partner_name}${statusBadge}</span>
-                    <button class="btn btn-paper btn-sm btn-danger" onclick="removePartner(${ap.id})">
+                    <button class="btn btn-paper btn-sm btn-danger" data-action="remove-partner" data-id="${ap.id}">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>`;

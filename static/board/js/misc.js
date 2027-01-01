@@ -8,19 +8,26 @@ const MiscPane = {
         document.getElementById('friend-request-email').addEventListener('keydown', (e) => {
             if (e.key === 'Enter') this.sendRequest();
         });
+        document.getElementById('friends-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action="remove-friend"]');
+            if (btn) this.removeFriend(+btn.dataset.id);
+        });
+        document.getElementById('friend-received-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn) return;
+            if (btn.dataset.action === 'accept-request') this.acceptRequest(+btn.dataset.id);
+            else if (btn.dataset.action === 'decline-request') this.declineRequest(+btn.dataset.id);
+        });
+        document.getElementById('friend-sent-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-action="withdraw-request"]');
+            if (btn) this.withdrawRequest(+btn.dataset.id);
+        });
         this.load();
     },
 
     load() {
         this.loadFriends();
         this.loadRequests();
-    },
-
-    async loadAchievements() {
-        await Gamification.load();
-        Gamification.renderAchievementsTab();
-        Gamification.loadHallmarkedHabits();
-        Gamification.loadProductivityHistory();
     },
 
     async loadFriends() {
@@ -43,7 +50,7 @@ const MiscPane = {
             <li>
                 <span class="sq-ring">${e((f.friend_name || f.friend_username || '?')[0].toUpperCase())}</span>
                 <span class="grow"><span class="title">${e(f.friend_name)}</span><small class="sub">${e(f.friend_email)}</small></span>
-                <button class="sq-act" onclick="MiscPane.removeFriend(${f.id})" title="Remove friend" aria-label="Remove friend"><i class="fas fa-user-minus"></i></button>
+                <button class="sq-act" data-action="remove-friend" data-id="${f.id}" title="Remove friend" aria-label="Remove friend"><i class="fas fa-user-minus"></i></button>
             </li>`).join('');
     },
 
@@ -69,8 +76,8 @@ const MiscPane = {
             <li class="sq-request">
                 <span class="sq-ring">${e((r.from_user_name || '?')[0].toUpperCase())}</span>
                 <span class="grow"><span class="title">${e(r.from_user_name)}</span><small class="sub">wants to be friends</small></span>
-                <button class="btn btn-paper btn-sm btn-primary" onclick="MiscPane.acceptRequest(${r.id})">Accept</button>
-                <button class="sq-act" onclick="MiscPane.declineRequest(${r.id})" title="Decline" aria-label="Decline"><i class="fas fa-xmark"></i></button>
+                <button class="btn btn-paper btn-sm btn-primary" data-action="accept-request" data-id="${r.id}">Accept</button>
+                <button class="sq-act" data-action="decline-request" data-id="${r.id}" title="Decline" aria-label="Decline"><i class="fas fa-xmark"></i></button>
             </li>`).join('');
     },
 
@@ -86,7 +93,7 @@ const MiscPane = {
         el.innerHTML = pending.map(r => `
             <li>
                 <span class="grow"><span class="title">${e(r.to_user_name)}</span><small class="sub text-capitalize">${e(r.status)}</small></span>
-                <button class="sq-act" onclick="MiscPane.withdrawRequest(${r.id})" title="Withdraw request" aria-label="Withdraw request"><i class="fas fa-xmark"></i></button>
+                <button class="sq-act" data-action="withdraw-request" data-id="${r.id}" title="Withdraw request" aria-label="Withdraw request"><i class="fas fa-xmark"></i></button>
             </li>`).join('');
     },
 

@@ -1,5 +1,5 @@
 /**
- * habit_heat.js — the Habits page heatmap and the "log a day" dialog.
+ * habit_heat.js — the heatmap in a habit's details and the "log a day" dialog.
  *
  * Every habit tile shows the same fixed-size heatmap for the chosen range (week / month / year).
  * Logging goes through one dialog: pick a date, confirm, and say why if it is not today, so the
@@ -40,7 +40,6 @@ const HabitHeat = {
         const st = document.createElement('style');
         st.id = 'hh-css';
         st.textContent = `
-.habit-row{min-height:150px}
 .habit-heat{height:132px;display:flex;align-items:center;min-width:0;overflow:hidden}
 .hh-grid{display:grid;gap:4px;margin:0 auto 0 0;width:100%;min-width:0}
 .hh-grid.week{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;max-width:420px}
@@ -119,9 +118,11 @@ const HabitHeat = {
         const [start, end] = this.span();
         const res = await apiClient.get(`board/api/habits/heatmap/?start=${this.iso(start)}&end=${this.iso(end)}`, { silent: true });
         const data = res.status === 'success' ? res.data : {};
-        this.state = {};
         for (const [id, v] of Object.entries(data)) {
-            this.state[id] = { done: new Set(v.done), late: new Set(v.late), notes: v.notes || {} };
+            // Keep the days outside this range: the habit table marks those
+            const old = this.state[id] || { done: new Set(), late: new Set(), notes: {} };
+            const outside = (set) => [...set].filter(d => d < this.iso(start) || d > this.iso(end));
+            this.state[id] = { done: new Set([...outside(old.done), ...v.done]), late: new Set([...outside(old.late), ...v.late]), notes: { ...old.notes, ...(v.notes || {}) } };
         }
         if (boxes.some((b) => b.dataset.kind === 'prep') && this.quantities === null) {
             const q = await apiClient.get('board/api/prep/heatmap/', { silent: true });
@@ -225,23 +226,22 @@ const HabitHeat = {
         if (res.status !== 'success') { if (typeof showError === 'function') showError(res.error || 'Could not save.'); return; }
         if (res.message) {
             if (res.data.is_done && typeof showSuccess === 'function') showSuccess(res.message);
-            const remark = document.querySelector(`.habit-remark[data-habit="${habitId}"]`);
-            if (remark) remark.innerText = res.message;
         }
         if (res.gamification) document.dispatchEvent(new CustomEvent('gamification', { detail: res.gamification }));
         if (typeof General !== 'undefined') General.loadProductivityScore();
-        this.loadAll();
+        loadHabits();
+        if (typeof Resilient !== 'undefined') Resilient.refreshSoon();
     },
 
     openLog(habitId, date) {
         const el = this.ensureModal();
-        const box = document.querySelector(`.habit-heat[data-habit="${habitId}"]`);
+        const habit = HabitsPage.find(habitId);
         const today = this.iso(new Date());
         this.current = { id: habitId };
-        el.querySelector('#habitLogHabit').textContent = box ? box.dataset.name : '';
+        el.querySelector('#habitLogHabit').textContent = habit ? habit.habit : '';
         const input = el.querySelector('#habitLogDate');
         input.max = today;
-        input.min = box && box.dataset.created ? this.iso(new Date(box.dataset.created)) : '';
+        input.min = habit && habit.created_at ? this.iso(new Date(habit.created_at)) : '';
         input.value = date || today;
         el.querySelector('#habitLogWhy').value = '';
         this.refreshLog();
@@ -280,11 +280,10 @@ const HabitHeat = {
         bootstrap.Modal.getOrCreateInstance(el).hide();
         if (res.message) {
             if (res.data.is_done && typeof showSuccess === 'function') showSuccess(res.message);
-            const remark = document.querySelector(`.habit-remark[data-habit="${this.current.id}"]`);
-            if (remark) remark.innerText = res.message;
         }
         if (res.gamification) document.dispatchEvent(new CustomEvent('gamification', { detail: res.gamification }));
         if (typeof General !== 'undefined') General.loadProductivityScore();
-        this.loadAll();
+        loadHabits();
+        if (typeof Resilient !== 'undefined') Resilient.refreshSoon();
     },
 };
