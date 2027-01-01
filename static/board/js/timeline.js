@@ -62,6 +62,7 @@ const Timeline = {
                 return;
             }
             if (!before && res.day) Resilient.setDay(res.day, this.currentDate);
+            if (!before) this.quick = res.quick || null;
             this.events = this.events.concat(res.data);
             this.hasMore = res.has_more;
             this.render();
@@ -222,7 +223,7 @@ const Timeline = {
         if (e.event_type === 'routine') return e.status === 'pending' || e.status === 'missed';
         const id = String(e.id);
         if (e.event_type === 'fitness') return !!(e.completable && e.action);
-        if (id.startsWith('reset-') || /^metric-\d+-/.test(id)) return !!e.action;
+        if (/^metric-\d+-/.test(id)) return !!e.action;
         return ['habit', 'todo', 'journal'].includes(e.event_type) && !!e.action;
     },
 
@@ -340,6 +341,13 @@ const Timeline = {
             else label = `<span class="badge-done">${val}</span>`;
         }
         return `<div class="timeline-actions">${label}</div>`;
+    },
+
+    /** Take back a Done or Skip on a habit or todo. */
+    async unrespond(eventId) {
+        const res = await apiClient.delete(`board/api/timeline/${eventId}/respond/`);
+        if (res.status !== 'success') showError(res.error || 'Could not undo that');
+        await Resilient._refresh();
     },
 
     async respondToggle(eventId, key, value) {

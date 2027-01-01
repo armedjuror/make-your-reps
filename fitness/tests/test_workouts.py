@@ -429,7 +429,7 @@ class TimelineTest(FitnessBase):
         self.install_plan()
 
     def items(self, d):
-        data = self.client.get(f'/board/api/timeline/?date={d}').json()['data']
+        data = self.client.get(f'/board/api/reminders/?date={d}').json()['data']
         return {e['fit']['kind'] if 'fit' in e else None: e for e in data if e['event_type'] == 'fitness'}, \
             [e for e in data if e['event_type'] == 'fitness']
 
@@ -437,7 +437,7 @@ class TimelineTest(FitnessBase):
         by_kind, all_ = self.items(WED)
         self.assertEqual(set(by_kind), {'workout', 'snack', 'meal', 'water', 'walk', 'weighin', 'bedtime'} - {'weighin'})
         self.assertTrue(by_kind['workout']['notify'])
-        self.assertFalse(next(e for e in all_ if e['fit']['kind'] == 'meal')['notify'])
+        self.assertTrue(next(e for e in all_ if e['fit']['kind'] == 'meal')['notify'])    # meals are sent too now
         self.assertIn('Full body', by_kind['workout']['event'])
 
     def test_rest_day_shows_only_walk_meals_water_bedtime(self):
@@ -496,8 +496,9 @@ class TimelineTest(FitnessBase):
                                         time=time(12, 30), tier=Tier.ESSENTIAL)
         RoutineEntry.objects.filter(pk=e.pk).update(created_at=aware(START - timedelta(days=30)))
         data = self.client.get(f'/board/api/timeline/?date={WED}').json()['data']
-        meals = {x['fit']['meal'] for x in data if x['event_type'] == 'fitness' and x['fit']['kind'] == 'meal'}
-        self.assertEqual(meals, {'breakfast', 'snack', 'dinner'})          # lunch moved onto the block
+        self.assertFalse(any(x['event_type'] == 'fitness' for x in data))
+        meals = {x['fit']['meal'] for x in self.items(WED)[1] if x['fit']['kind'] == 'meal'}
+        self.assertEqual(meals, {'breakfast', 'snack', 'dinner'})          # lunch is on the block
         block = next(x for x in data if x['event_type'] == 'routine' and x['event'].startswith('Duhr'))
         self.assertEqual(block['fit_meal']['fit']['meal'], 'lunch')
         self.assertEqual(block['fit_meal']['action']['protein'], [10, 20, 30])
@@ -543,7 +544,7 @@ class TimelineTest(FitnessBase):
 class TimelineCaloriesTest(FitnessBase):
     def test_meals_offer_calories_when_tracked(self):
         self.install_plan(track_calories=True)
-        data = self.client.get(f'/board/api/timeline/?date={WED}').json()['data']
+        data = self.client.get(f'/board/api/reminders/?date={WED}').json()['data']
         meal = next(e for e in data if e['event_type'] == 'fitness' and e['fit']['kind'] == 'meal')
         self.assertEqual(meal['action']['kcal'], [100, 250, 500])
         self.assertEqual(meal['fit']['kcal_metric'], self.trackers['kcal'].id)
@@ -558,7 +559,7 @@ class TimelineCaloriesTest(FitnessBase):
         p.track_calories = False
         p.save()
         def kcal_on(d):
-            data = self.client.get(f'/board/api/timeline/?date={d}').json()['data']
+            data = self.client.get(f'/board/api/reminders/?date={d}').json()['data']
             return any('kcal' in (e.get('action') or {}) for e in data if e['event_type'] == 'fitness')
         self.assertTrue(kcal_on(WED - timedelta(days=1)))     # tracked before: stays
         self.assertFalse(kcal_on(WED))                         # off from the day it changed
@@ -576,7 +577,7 @@ class TimelineCaloriesTest(FitnessBase):
         p.times = {**new['times'], 'weigh_in_day': 0}
         p.save()
         def lunch(d):
-            data = self.client.get(f'/board/api/timeline/?date={d}').json()['data']
+            data = self.client.get(f'/board/api/reminders/?date={d}').json()['data']
             e = next(e for e in data if e['event_type'] == 'fitness' and e['id'].startswith('fit-meal-lunch'))
             return timezone.localtime(datetime.fromisoformat(e['timestamp'])).strftime('%H:%M'), e['event']
         self.assertEqual(lunch(WED - timedelta(days=1)), ('13:00', 'Lunch · aim for 25 g protein'))   # before the edit

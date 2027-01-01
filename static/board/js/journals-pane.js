@@ -8,7 +8,7 @@ const JournalPane = {
     journalData: {},                     // { 'YYYY-MM-DD': { journal: '...', notes: n } }
     date: null,
     peek: null,                          // the day whose text shows under the calendar
-    book: 'daily',                       // 'daily' | 'trackers' | a journal id
+    book: 'daily',                       // 'daily' | a notebook id
     books: [],
     ask: 0,
 
@@ -29,7 +29,7 @@ const JournalPane = {
         if (!root || root.dataset.ready) return;
         root.dataset.ready = '1';
         root.innerHTML = `<div class="page" data-p="head"></div><div class="cols" data-p="daily"><div class="wide write journal-editor-section"><label for="journal-editor" id="journal-ask"></label>
-                <textarea class="form-control journal-area" id="journal-editor" rows="10" placeholder="Two lines is enough"></textarea>
+                <textarea class="form-control journal-area" id="journal-editor" rows="10" placeholder="Two lines is enough" data-grow></textarea>
                 <div class="row-gap" style="justify-content:space-between"><span class="mut" id="journal-save-status" aria-live="polite">Saves as you type</span><button type="button" class="btn-t" data-ui="journal-ask">Ask me something else</button></div></div>
             <section class="side" aria-label="Past entries"><div class="row-gap" style="justify-content:space-between;margin-bottom:16px">
                 <div class="dropdown"><button type="button" class="journal-month-btn" id="journal-month-btn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month"><span id="journal-month-title"></span>${UI.icon('down')}</button>
@@ -112,7 +112,7 @@ const JournalPane = {
         this.date = date;
         const res = await apiClient.get(`board/api/daily_data/${date}/`, { silent: true });
         const ed = document.getElementById('journal-editor');
-        if (ed && this.date === date) { ed.value = (res.status === 'success' && res.data.journal) || ''; ed.setAttribute('data-date', date); }
+        if (ed && this.date === date) { ed.value = (res.status === 'success' && res.data.journal) || ''; ed.setAttribute('data-date', date); grow(ed); }
         this.render();
         if (typeof Trackers !== 'undefined') Trackers.journalNotes(date);
     },
@@ -124,17 +124,17 @@ const JournalPane = {
         if (!root || !root.dataset.ready) return;
         const today = getDate(new Date()), n = Object.keys(this.journalData).filter(d => d.startsWith(`${this.currentYear}-${String(this.currentMonth + 1).padStart(2, '0')}`) && this.written(d)).length;
         const month = new Date(this.currentYear, this.currentMonth, 1).toLocaleDateString('en-GB', { month: 'long' });
-        const own = this.books.filter(b => !b.is_default && !b.metric), tr = this.books.some(b => b.metric);
-        const opts = [['daily', 'Daily'], ...own.map(b => [b.id, UI.esc(b.name)]), ...(tr ? [['trackers', 'From trackers']] : [])];
+        const opts = [['daily', 'Daily'], ...this.books.filter(b => !b.is_default).map(b => [b.id, UI.esc(b.name)])];
         const writer = HabitsPage.habits.find(h => /journal|writ|diary/i.test(h.habit));
         const book = this.books.find(b => String(b.id) === String(this.book));
         root.querySelector('[data-p="head"]').innerHTML = UI.head({ be: book ? UI.esc(book.name) : `Be ${UI.esc((writer && UI.who(writer.identity)) || 'a writer')}`, act: book ? 'Add a line' : this.date === today ? 'Two lines' : UI.date(this.date, { day: 'numeric', month: 'long' }),
-            lede: this.book === 'daily' ? `${UI.date(this.date)}${n ? `. You wrote on ${n} day${n === 1 ? '' : 's'} in ${month}` : ''}` : book ? '' : 'What you noted while logging',
+            lede: this.book === 'daily' ? `${UI.date(this.date)}${n ? `. You wrote on ${n} day${n === 1 ? '' : 's'} in ${month}` : ''}` : '',
             tools: `${opts.length > 1 ? UI.seg('journal-book', 'Journal book', opts, this.book) : ''}${this.date !== today && this.book === 'daily' ? '<button type="button" class="btn-s" data-ui="journal-today">Today</button>' : ''}<button type="button" class="btn-s" data-ui="journal-new-book">New book</button>` });
         const qs = this.questions();
         document.getElementById('journal-ask').textContent = qs[this.ask % qs.length];
         root.querySelector('[data-p="daily"]').hidden = this.book !== 'daily';
         root.querySelector('[data-p="book"]').hidden = this.book === 'daily';
+        root.querySelectorAll('textarea[data-grow]').forEach(grow);     // it may have been filled while hidden
     },
 
     renderCalendar() {
@@ -167,7 +167,7 @@ const JournalPane = {
     async loadBooks() {
         const res = await apiClient.get('board/api/journal_books/', { silent: true });
         if (res.status === 'success') this.books = res.data;
-        if (this.book !== 'daily' && this.book !== 'trackers' && !this.books.some(b => String(b.id) === String(this.book))) this.book = 'daily';
+        if (this.book !== 'daily' && !this.books.some(b => String(b.id) === String(this.book))) this.book = 'daily';
         this.render();
     },
     async openBook(id) {
@@ -175,14 +175,12 @@ const JournalPane = {
         this.render();
         if (id === 'daily') return;
         const box = document.querySelector('#journal-root [data-p="book"]');
-        const ids = id === 'trackers' ? this.books.filter(b => b.metric).map(b => b.id) : [id];
-        const lists = await Promise.all(ids.map(i => apiClient.get(`board/api/journal_books/${i}/entries/?limit=100`, { silent: true })));
+        const res = await apiClient.get(`board/api/journal_books/${id}/entries/?limit=100`, { silent: true });
         if (String(this.book) !== String(id)) return;
-        const rows = lists.flatMap((r, i) => r.status === 'success' ? r.data.map(e => ({ ...e, book: this.books.find(b => String(b.id) === String(ids[i]))?.name })) : []).sort((a, b) => new Date(b.at) - new Date(a.at));
-        const mine = id !== 'trackers';
-        box.innerHTML = `<div class="cols"><div class="wide">${mine ? `<form class="write" id="book-add"><textarea class="form-control journal-area" style="min-height:140px" aria-label="New entry" placeholder="Write a line"></textarea><div><button type="submit" class="btn-p">Add</button></div></form>` : ''}
-            ${rows.map(e => `<div class="past" style="margin-top:22px"><b>${new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${UI.time(e.at)}</b>${mine ? '' : ` <span class="mut">${UI.esc(e.book || '')}</span>`}<p>${UI.esc(e.text)}</p></div>`).join('') || '<div class="lede">Nothing in this book yet</div>'}</div>
-            ${mine ? `<section class="slim"><button type="button" class="btn-t bad" data-ui="journal-delete-book">Delete this book</button></section>` : ''}</div>`;
+        const rows = res.status === 'success' ? res.data : [];
+        box.innerHTML = `<div class="cols"><div class="wide"><form class="write" id="book-add"><textarea class="form-control journal-area" style="min-height:140px" aria-label="New entry" placeholder="Write a line" data-grow></textarea><div><button type="submit" class="btn-p">Add</button></div></form>
+            ${rows.map(e => `<div class="past" style="margin-top:22px"><b>${new Date(e.at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${UI.time(e.at)}</b><p style="white-space:pre-wrap">${UI.esc(e.text)}</p></div>`).join('') || '<div class="lede">Nothing in this book yet</div>'}</div>
+            <section class="slim"><button type="button" class="btn-t bad" data-ui="journal-delete-book">Delete this book</button></section></div>`;
         box.querySelector('#book-add')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const ta = ev.target.querySelector('textarea');
@@ -192,12 +190,16 @@ const JournalPane = {
             this.openBook(id);
         });
     },
-    newBook() {
-        Resilient.dialog('New book', Resilient.say({ html: 'Call it <input type="text" class="form-input" id="jb-name" maxlength="64" placeholder="Class notes">', need: true },
+    async newBook() {
+        const got = await apiClient.get('board/api/metrics/', { silent: true });
+        const list = got.status === 'success' ? (Array.isArray(got.data) ? got.data : got.data.metrics || []) : [];
+        const free = list.filter(m => !this.books.some(b => b.metric === m.id));
+        const track = free.length ? { html: `It is for <select class="form-input" id="jb-metric"><option value="">no tracker in particular</option>${free.map(m => `<option value="${m.id}">${UI.esc(m.name)}</option>`).join('')}</select>,` } : null;
+        Resilient.dialog('New book', Resilient.say({ html: 'Call it <input type="text" class="form-input" id="jb-name" maxlength="64" placeholder="Class notes">', need: true }, track,
             { html: 'and keep it <select class="form-input" id="jb-private"><option value="">visible</option><option value="1">private until I unlock</option></select>.' }), [{ label: 'Cancel' }, { label: 'Create', primary: true, run: async (o) => {
             const name = o.querySelector('#jb-name').value.trim();
             if (!name) return 'Give it a name';
-            const res = await apiClient.post('board/api/journal_books/', { name, is_private: !!o.querySelector('#jb-private').value });
+            const res = await apiClient.post('board/api/journal_books/', { name, is_private: !!o.querySelector('#jb-private').value, metric: o.querySelector('#jb-metric')?.value || null });
             if (res.status !== 'success') return res.error || 'Could not create it';
             await this.loadBooks();
             if (this.books.some(b => b.id === res.data.id)) this.openBook(res.data.id);
@@ -224,6 +226,15 @@ UI.on({
     'journal-new-book': () => JournalPane.newBook(),
     'journal-delete-book': () => JournalPane.deleteBook(),
 });
+
+/** A writing box as tall as its words. Browsers with field-sizing do this in CSS. */
+function grow(ta) {
+    if (CSS.supports('field-sizing', 'content') || !ta.offsetParent) return;
+    ta.style.height = 'auto';
+    ta.style.height = `${ta.scrollHeight + 2}px`;
+}
+document.addEventListener('input', (e) => { if (e.target.matches('textarea[data-grow]')) grow(e.target); });
+window.addEventListener('resize', () => document.querySelectorAll('textarea[data-grow]').forEach(grow));
 
 async function updateJournal() {
     const editor = document.getElementById('journal-editor');

@@ -331,12 +331,17 @@ def ensure_default_journal(user_id):
 
 
 def journal_for_metric(metric):
-    journal = Journal.objects.filter(metric=metric).first()
-    if not journal:
-        journal = Journal.objects.create(
-            user_id=metric.user_id, name=metric.name, metric=metric, is_private=metric.is_private,
-        )
-    return journal
+    """
+    Where a tracker's notes are written: the notebook you made for it, or else
+    your daily journal. A tracker never gets a notebook by itself.
+    """
+    return Journal.objects.filter(metric=metric).first() or ensure_default_journal(metric.user_id)
+
+
+def tracker_notes(journal_ids_qs, hidden_metrics=()):
+    """Entries the viewer may read: a private tracker's notes stay hidden even in the daily journal."""
+    return (JournalEntry.objects.filter(journal__in=journal_ids_qs)
+            .exclude(metric_entry__metric_id__in=hidden_metrics))
 
 
 def sync_sleep(user_id, target_date, hours):

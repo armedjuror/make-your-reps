@@ -64,6 +64,7 @@ const Theme = {
         try { localStorage.setItem(this.storageKey, t); } catch (e) { /* storage unavailable */ }
         this.syncPicker();
         this.syncEdges();
+        this.syncIcon();
         return t;
     },
 
@@ -72,6 +73,20 @@ const Theme = {
         const m = document.querySelector('meta[name="theme-color"]');
         const c = getComputedStyle(document.documentElement).getPropertyValue('--paper-bg-end').trim();
         if (m && c) m.setAttribute('content', c);
+    },
+
+    /** The tab icon is the logo in the theme's colours. */
+    syncIcon() {
+        if (typeof UI === 'undefined' || !UI.LOGO) return;
+        const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+        const legs = v('--ink-black'), tick = v('--ink-brown'), bg = v('--u-solid');
+        if (!legs || !tick || !bg) return;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -14 128 128"><rect x="-14" y="-14" width="128" height="128" rx="30" fill="${bg}"/>`
+            + `<g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path stroke="${legs}" d="${UI.LOGO.legs}"/><path stroke="${tick}" d="${UI.LOGO.tick}"/></g></svg>`;
+        let link = document.querySelector('link[rel="icon"]');
+        if (!link) { link = document.head.appendChild(document.createElement('link')); link.rel = 'icon'; }
+        link.type = 'image/svg+xml';
+        link.href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
     },
 
     /** Apply a theme and save it to the user's account. */

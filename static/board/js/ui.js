@@ -38,10 +38,17 @@ const UI = {
 
     init() {
         this.renderRail();
+        Theme.syncIcon();
         document.addEventListener('click', (e) => this.onClick(e));
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeSheet(); });
         document.addEventListener('gamification', () => setTimeout(() => this.refreshCounts(), 400));
         this.syncNav('home');
+    },
+
+    /** The mark: an M whose middle is a tick. Its colours come from the theme (ui.css). */
+    LOGO: { legs: 'M18 85V67M82 85V60', tick: 'M18 38L44 65L83 17' },
+    logo() {
+        return `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path class="legs" d="${this.LOGO.legs}"/><path class="tick" d="${this.LOGO.tick}"/></svg>`;
     },
 
     renderRail() {
@@ -49,7 +56,7 @@ const UI = {
         if (!rail) return;
         const link = ([pane, label, icon]) => `<a class="nav" href="${pane === 'home' ? '#home' : '#' + pane}" data-go="${pane}" title="${label}"${pane === 'squads' ? ' data-squads-entry' : ''}>
             ${this.icon(icon)}<span class="lb">${label}</span><span class="ct" data-count="${pane}"></span></a>`;
-        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">Make your <b>reps</b></a>
+        rail.innerHTML = `<div class="rail-head"><a class="rail-brand" href="#home" data-go="home" aria-label="Make Your Reps, Today">${this.logo()}<span class="rail-name">Make your <b>reps</b></span></a>
                 <button type="button" class="rail-toggle" data-ui="rail"></button></div>
             ${this.NAV.map(g => `<div class="rail-group">${g.map(link).join('')}</div>`).join('')}`;
         this.syncRail();

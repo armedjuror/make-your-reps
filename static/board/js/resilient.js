@@ -131,7 +131,7 @@ const Resilient = {
     /** Items whose buttons this module draws; everything else keeps the timeline's own buttons. */
     owns(event) {
         const id = String(event.id);
-        return event.event_type === 'routine' || id.startsWith('day-checkin-') || id.startsWith('reset-') || /^metric-\d+-/.test(id);
+        return event.event_type === 'routine' || id.startsWith('day-checkin-') || /^metric-\d+-/.test(id);
     },
 
     /** Buttons for string-id items (blocks and cards). */
@@ -139,7 +139,6 @@ const Resilient = {
         const id = String(event.id);
         if (event.event_type === 'routine') return this._blockActions(event);
         if (id.startsWith('day-checkin-')) return this._checkinActions(event);
-        if (id.startsWith('reset-')) return this._resetActions(event);
         if (id.startsWith('metric-') && event.reference) {
             if (event.action_response) return '<div class="timeline-actions"><span class="badge-done"><i class="fas fa-check"></i> Logged</span></div>';
             return `<div class="timeline-actions"><button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="metric-open" data-metric="${this.esc(event.reference.id)}"><i class="fas fa-plus me-1"></i>Log</button></div>`;
@@ -185,18 +184,6 @@ const Resilient = {
         </div>`;
     },
 
-    _resetActions(event) {
-        if (event.action_response) return '<div class="timeline-actions"><span class="badge-done"><i class="fas fa-check"></i> Reset</span></div>';
-        const steps = (event.reset && event.reset.steps) || [];
-        const list = steps.length
-            ? `<div class="rs-steps">${steps.map(s => `<div class="form-check"><input class="form-check-input" type="checkbox" id="rs-rst-${this.esc(s.id)}" data-rs="reset-step" data-step="${this.esc(s.id)}" ${s.done ? 'checked' : ''}><label class="form-check-label" for="rs-rst-${this.esc(s.id)}">${this.esc(s.name)}</label></div>`).join('')}</div>`
-            : '';
-        return `${list}<div class="timeline-actions">
-            <button type="button" class="btn btn-paper btn-sm btn-primary" data-rs="reset-done">I&rsquo;ve reset</button>
-            <button type="button" class="btn btn-paper btn-sm ms-1" data-rs="checkin" data-val="light">Make today light</button>
-        </div>`;
-    },
-
     /** Small inline decoration for a block title. */
     note(event) {
         if (event.event_type !== 'routine') return '';
@@ -215,7 +202,6 @@ const Resilient = {
         const act = el.dataset.rs;
         const today = this.logicalToday();
         const date = (this.day && this.day.date) || today;
-        if (act === 'reset-step') return this._stepToggle(el);
 
         switch (act) {
             case 'set-mode': return this.setDayPlan({ mode: el.dataset.val });
@@ -234,11 +220,6 @@ const Resilient = {
                 if (res.status === 'success') await this._refresh();
                 return;
             }
-            case 'reset-done': {
-                const res = await this._call('put', `board/api/day_plans/${date}/reset/`, {});
-                if (res.status === 'success') await this._refresh();
-                return;
-            }
             case 'slip': return this.slipDialog();
             case 'travel': return this.travelDialog();
             case 'metric-add': return this.logMetric(Number(el.dataset.metric), Number(el.dataset.val));
@@ -247,12 +228,6 @@ const Resilient = {
             case 'metric-entries': return this.entriesDialog(Number(el.dataset.metric), el.dataset.name);
             case 'lock': return this.toggleLock();
         }
-    },
-
-    async _stepToggle(el) {
-        await this._call('put', `board/api/habit_steps/${el.dataset.step}/log/`, {
-            done: el.checked, date: this.logicalToday(),
-        });
     },
 
     // ── Dialogs ──────────────────────────────────────────────
@@ -391,7 +366,7 @@ const Resilient = {
     },
 
     slipDialog() {
-        this.dialog('I slipped', this.lead('Use this when you give in to something you&rsquo;re cutting down on, like an extra coffee or a late night on your phone. It adds one to your private Slips tracker, doesn&rsquo;t break your streak, and brings up a short reset so the rest of the day still counts.') +
+        this.dialog('I slipped', this.lead('Use this when you give in to something you&rsquo;re cutting down on, like an extra coffee or a late night on your phone. It adds one to your private Slips tracker, and doesn&rsquo;t break your streak.') +
             this.say({ html: `What happened was <input type="text" class="form-input" id="rs-slip-note" maxlength="280" placeholder="optional, just for you">`,
                        msg: 'A word about what led to it helps you spot the pattern later. Only you can see it.' }), [
             { label: 'Cancel' },
@@ -522,7 +497,7 @@ const Resilient = {
         const ov = this.dialog(`Log ${m.name}`,
             this.lead(m.kind === 'counter' ? `Logging one more ${name}.` : `Let&rsquo;s log your ${name}.`) +
             this.say(first, ...fields, { html: `and a note: <input id="rs-m-note" type="text" maxlength="280" class="form-input" placeholder="optional">`,
-                                         msg: `Notes and answers go to your ${this.esc(m.name)} journal, in the Journal pane.` }), [
+                                         msg: `Notes and answers show under that day in the Journal.` }), [
             { label: 'Cancel' },
             { label: 'Log', primary: true, run: async (o) => {
                 const data = {};

@@ -34,17 +34,49 @@ const BrowserNotify = {
 
     send(title, body, options = {}) {
         if (!('Notification' in window) || Notification.permission !== 'granted') return;
-        const { pane, subTab, ...notifOptions } = options;
+        const { pane, subTab, open, ...notifOptions } = options;
         try {
             const n = new Notification(title, { body, icon: '/static/images/logo.png', ...notifOptions });
             n.onclick = () => {
                 window.focus();
                 n.close();
-                if (pane && typeof switchPane === 'function') switchPane(pane, subTab || null);
+                if (open) this.open(open);
+                else if (pane && typeof switchPane === 'function') switchPane(pane, subTab || null);
             };
         } catch (e) {
             console.error('[BrowserNotify] Failed:', e);
         }
+    },
+
+    async _pushOn() {
+        try {
+            const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration('/board/');
+            return !!(reg && await reg.pushManager.getSubscription());
+        } catch (e) { return false; }
+    },
+
+    /** What tapping a reminder leads to: its logging sheet, or the page it is about. */
+    open(what) {
+        if (typeof switchPane !== 'function') return;
+        if (what === 'water' || what === 'meal' || what === 'sleep') {
+            switchPane('home');
+            const q = (typeof Timeline !== 'undefined' && Timeline.quick) || {};
+            if (what === 'meal' ? q.protein || q.kcal : q[what]) QuickLog.open(what);
+            return;
+        }
+        const pane = { journal: 'journals', trackers: 'trackers', workout: 'fitness', fitness: 'fitness' }[what];
+        if (pane) switchPane(pane);
+    },
+
+    /** A push notification opens /board/?log=water and the like. */
+    openFromUrl() {
+        const url = new URL(location.href), what = url.searchParams.get('log');
+        if (!what) return;
+        url.searchParams.delete('log');
+        url.searchParams.delete('remind');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+        const wait = (n) => (typeof Timeline !== 'undefined' && Timeline.quick) || n <= 0 ? this.open(what) : setTimeout(() => wait(n - 1), 300);
+        wait(20);
     },
 
     startTimelinePoller() {
@@ -65,17 +97,23 @@ const BrowserNotify = {
 
             const now = Date.now();
             const WINDOW_MS = 2 * 60 * 1000;
+            const due = (event) => !this._notifiedIds.has(event.id) && Math.abs(new Date(event.timestamp).getTime() - now) <= WINDOW_MS;
 
             for (const event of res.data) {
-                if (this._notifiedIds.has(event.id)) continue;
-                // Fitness: only water and the workout notify, and never once done
-                if (event.event_type === 'fitness' && (!event.notify || event.action_response)) continue;
-                const diff = new Date(event.timestamp).getTime() - now;
-                if (diff >= -WINDOW_MS && diff <= WINDOW_MS) {
-                    const { pane, subTab } = this._paneForType(event.event_type);
-                    this.send(this._titleForType(event.event_type), event.event, { pane, subTab });
-                    this._notifiedIds.add(event.id);
-                }
+                if (event.action_response || !due(event)) continue;
+                const { pane, subTab } = this._paneForType(event.event_type);
+                this.send(this._titleForType(event.event_type), event.event, { pane, subTab });
+                this._notifiedIds.add(event.id);
+            }
+
+            // Water, meals, sleep, journal and trackers are not on the timeline. With push on, the server sends them.
+            if (await this._pushOn()) return;
+            const rem = await apiClient.get(`board/api/reminders/?date=${today}`, { silent: true });
+            if (rem.status !== 'success') return;
+            for (const event of rem.data) {
+                if (event.action_response || !due(event)) continue;
+                this.send(event.title, event.body, { open: event.open, tag: String(event.id) });
+                this._notifiedIds.add(event.id);
             }
         } catch (e) {
             console.error('[BrowserNotify] Poll error:', e);

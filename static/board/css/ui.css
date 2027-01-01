@@ -141,10 +141,13 @@ body.ui::after { display: none !important; content: none; }
 /* ── Sidebar ────────────────────────────────────────────────── */
 .rail { position: fixed; inset: 0 auto 0 0; z-index: 1000; width: var(--rail); padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; overflow: hidden auto; scrollbar-width: none; transition: width .16s; border-right: 1px solid color-mix(in srgb, var(--u-line) 45%, transparent); }
 .rail::-webkit-scrollbar { display: none; }
-.rail-head { display: flex; align-items: center; gap: 4px; min-height: 44px; padding-left: 11px; }
-.rail-brand { flex: 1; min-width: 0; font-family: var(--u-h-font); font-stretch: 125%; font-weight: var(--u-h-wt); font-size: 13px; text-transform: var(--u-h-case); text-decoration: none; white-space: nowrap; overflow: hidden; }
+.rail-head { display: flex; align-items: center; gap: 2px; min-height: 44px; padding-left: 6px; }
+.rail-brand { flex: 1; min-width: 0; font-family: var(--u-h-font); font-stretch: 125%; font-weight: var(--u-h-wt); font-size: 13px; text-transform: var(--u-h-case); text-decoration: none; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 7px; }
+.rail-name { min-width: 0; overflow: hidden; }
+.logo { flex: none; width: 24px; height: 24px; overflow: visible; fill: none; stroke-width: 16; stroke-linecap: round; stroke-linejoin: round; }
+.logo .legs { stroke: var(--ink-black); } .logo .tick { stroke: var(--ink-brown); }
 .rail-brand b { color: var(--u-head); font-weight: inherit; }
-[data-theme="gym"] .rail-brand { font-size: 11px; letter-spacing: -.01em; }
+[data-theme="gym"] .rail-brand { font-size: 9.5px; letter-spacing: -.01em; }
 .rail-group { display: flex; flex-direction: column; gap: 2px; }
 .rail-group:last-of-type { margin-bottom: auto; }
 .rail a.nav, .rail button.nav { display: flex; align-items: center; gap: 14px; width: 100%; height: 44px; padding: 0 11px; border: 0; border-radius: var(--u-r-ctl); background: none; color: var(--u-muted); font: inherit; font-weight: 500; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; flex: none; }
@@ -155,7 +158,9 @@ body.ui::after { display: none !important; content: none; }
 .rail .nav .ct.hot { color: var(--u-warn); }
 .rail-toggle { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 44px; padding: 0; border: 0; background: none; color: var(--u-muted); cursor: pointer; }
 .rail-toggle:hover { color: var(--ink-black); }
-html[data-rail="slim"] :is(.rail .lb, .rail .ct, .rail-brand) { display: none; }
+html[data-rail="slim"] :is(.rail .lb, .rail .ct, .rail-name) { display: none; }
+html[data-rail="slim"] .rail-head { flex-direction: column; }
+html[data-rail="slim"] .rail-brand { flex: none; }
 html[data-rail="slim"] .rail-head { padding: 0; justify-content: center; }
 html[data-rail="slim"] .rail-toggle { width: 44px; }
 html[data-rail="slim"] .rail-toggle svg { transform: scaleX(-1); }
@@ -506,3 +511,24 @@ body.starting { overflow: hidden; }
 .ui .form-switch { padding-left: 58px; min-height: 28px; } .ui .form-switch .form-check-input { margin-left: -58px; margin-top: 0; }
 .ui :is(input, select, textarea) { color-scheme: dark; } :is([data-theme="aurora"], [data-theme="garden"], [data-theme="quest"]) .ui :is(input, select, textarea) { color-scheme: light; }
 .ui .fp-root[data-mode="focus"] .fp-ctl-main { background: var(--u-pri); color: var(--u-pri-fg); border-color: transparent; }
+
+/* Today: quick logs, your people and what was missed, under the Now card */
+.now-col { display: flex; flex-direction: column; gap: 20px; }
+.under { display: flex; flex-direction: column; gap: 20px; }
+.under:empty { display: none; }
+.under .catch { margin: 0; }
+.quick { display: flex; flex-wrap: wrap; gap: 10px; }
+.quick > button { flex: 1 1 130px; min-height: 52px; justify-content: center; }
+.quick > button svg { margin-right: 6px; vertical-align: -4px; }
+
+/* Water and meal sheets */
+.qlog + .qlog { margin-top: 22px; }
+.qlog-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.qlog-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.qlog-row input { flex: 1 1 110px; width: auto; min-height: 48px; }
+
+/* Writing boxes grow with the words */
+textarea[data-grow] { field-sizing: content; overflow-y: hidden; }
+.ui .write textarea.journal-area { min-height: 360px; }
+.ui #book-add textarea.journal-area { min-height: 140px; }
+@media (max-width: 759px) { .ui .write textarea.journal-area { min-height: 220px; } }

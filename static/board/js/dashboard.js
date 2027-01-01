@@ -249,6 +249,7 @@ function paneNames() {
         document.dispatchEvent(new Event('appConfigLoaded'));
         BrowserNotify.updatePermissionUI();
         BrowserNotify.startTimelinePoller?.();
+        BrowserNotify.openFromUrl?.();
 
         if (!AppConfig.userDetail?.is_onboarded) {
             // New users answer a few setup questions, then get the guided tour

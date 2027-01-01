@@ -88,7 +88,9 @@ const Fitness = {
         const act = day && day.kind === 'session' && s ? s.name : day && day.kind === 'walk' ? 'Walk day' : day && day.kind === 'rest' ? 'Rest day' : 'Your plan';
         const lede = [s && day.kind === 'session' ? `${s.exercise_count} exercises${s.minutes ? `, about ${s.minutes} minutes` : ''}` : '',
             p ? `${this.esc(p.name)}${p.phase ? `. ${this.esc(p.phase)}` : p.week ? `, week ${p.week}` : ''}` : 'No active program'].filter(Boolean).join('. ');
-        const tools = s && day.kind === 'session' && !(w && w.status === 'completed') ? '<button type="button" class="btn-s" data-fit="log-workout">Log it myself</button><button type="button" class="btn-s" data-fit="shift" data-dir="forward" title="Move the whole plan one day later">Rest today</button>' : '';
+        const start = w && w.status === 'skipped' ? ''
+            : `<button type="button" class="btn-p" data-fit="start">${w && w.status === 'in_progress' ? 'Resume workout' : 'Start workout'}</button>`;
+        const tools = s && day.kind === 'session' && !(w && w.status === 'completed') ? start + '<button type="button" class="btn-s" data-fit="log-workout">Log it myself</button><button type="button" class="btn-s" data-fit="shift" data-dir="forward" title="Move the whole plan one day later">Rest today</button>' : '';
         return UI.head({ be: `Be ${this.esc((who && UI.who(who.identity)) || 'a strong person')}`, act: this.esc(act), lede, tools });
     },
 
@@ -699,7 +701,7 @@ const FitnessTimeline = {
         const m = e.fit_meal;
         const esc = (x) => Fitness.esc(x);
         const line = [m.aim, m.fit.progress].filter(Boolean).map(esc).join(' · ');
-        const extra = `<div class="fit-meal-merge">${line ? `<span class="fit-tl-prog">${m.done ? '<i class="fas fa-check me-1"></i>' : ''}${line}</span>` : ''}${this.mealButtons(m.fit, m.action, m.date)}</div>`;
+        const extra = `<div class="fit-meal-merge">${line ? `<span class="fit-tl-prog">${m.done ? '<i class="fas fa-check me-1"></i>' : ''}${line}</span>` : ''}</div>`;
         return html + extra;
     },
 

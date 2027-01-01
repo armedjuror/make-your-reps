@@ -8,7 +8,8 @@ const Today = {
     raceKey: '',
     rival: null,         // 'last' | 'best' | 'squad'; the last pick is remembered
     openCatch: false,
-    showDone: false,
+    showDone: true,      // done items stay in view so a wrong tap can be undone
+    PEOPLE: ['accountability_habit', 'accountability_invite', 'friend_request'],
     squad: null,         // { board, panel }
     greeting: '',        // Greeting's line, for when there is no race to talk about
 
@@ -49,33 +50,41 @@ const Today = {
         const writes = jh && shown.some(e => e.event_type === 'habit' && e.reference && String(e.reference.id) === String(jh));
         const all = shown.filter(e => !(writes && e.event_type === 'journal') && !String(e.id).startsWith('day-checkin-')   // the switch on top asks that
             && !(e.event_type === 'habit' && !e.action_response && byBlock.has((this.habitFor(e) || {}).habit)));
-        const out = { now: null, late: [], missed: [], later: [], done: [] };
+        const out = { now: null, late: [], missed: [], later: [], done: [], people: [] };
         const undone = (e) => Timeline._isUndone(e);
         for (const e of all) {
-            const at = new Date(e.timestamp), end = e.ends_at ? new Date(e.ends_at) : null;
-            if (Timeline._isOverdue(e)) out.late.push(e);
+            const at = new Date(e.timestamp), end = this.ends(e);
+            if (this.isPeople(e)) { if (!e.action_response) out.people.push(e); }
+            else if (e.event_type === 'meeting') (today && end <= now ? out.done : out.later).push(e);
+            else if (Timeline._isOverdue(e)) out.late.push(e);
             else if (undone(e)) {
                 if (!today) out.later.push(e);
                 else if (e.status === 'missed' || (end ? end <= now : at <= now && e.event_type !== 'todo')) out.missed.push(e);
                 else out.later.push(e);
-            } else if (e.action && !e.action_response && !(e.event_type === 'meeting' && at < now)) (at > now || !today ? out.later : out.missed).push(e);
-            else if (!e.action && !e.action_response && at > now) out.later.push(e);
+            } else if (!e.action && !e.action_response && at > now) out.later.push(e);
             else out.done.push(e);
         }
         const gone = this.letGo(Timeline.currentDate);
         out.missed = out.missed.filter(e => new Date(e.ends_at || e.timestamp) > began && !gone.includes(String(e.id)));
+        const byTime = (a, b) => new Date(a.timestamp) - new Date(b.timestamp);
+        for (const list of [out.later, out.missed, out.late, out.done, out.people]) list.sort(byTime);
         if (today) {
-            const running = out.later.filter(e => undone(e) && new Date(e.timestamp) <= now);
-            out.now = running[running.length - 1] || out.later.find(undone) || null;
+            const open = (e) => undone(e) || e.event_type === 'meeting';
+            const running = out.later.filter(e => open(e) && new Date(e.timestamp) <= now);
+            out.now = running[running.length - 1] || out.later.find(open) || null;
             out.later = out.later.filter(e => e !== out.now);
         }
-        const at = (e) => new Date(e.timestamp);
-        out.later.sort((a, b) => at(a) - at(b));
-        // Easiest first: short things you missed today, then late todos, newest first
-        const mins = (e) => e.ends_at ? (new Date(e.ends_at) - new Date(e.timestamp)) / 60000 : 5;
-        out.missed.sort((a, b) => mins(a) - mins(b));
-        out.late.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
         return out;
+    },
+
+    /** Items about other people (and decisions waiting on you) sit under the Now card, not on the timeline. */
+    isPeople(e) { return this.PEOPLE.includes(e.event_type) || (e.event_type === 'text' && !String(e.id).startsWith('reminder-') && !!e.action); },
+
+    /** When an event is over; calendar events without an end are taken to last an hour. */
+    ends(e) {
+        const end = e.ends_at || (e.event_type === 'meeting' && e.reference && e.reference.ends_at);
+        if (end) return new Date(end);
+        return e.event_type === 'meeting' ? new Date(new Date(e.timestamp).getTime() + 36e5) : null;
     },
 
     /** The habit behind an event: its own link, or a habit whose words it shares. */
@@ -106,10 +115,12 @@ const Today = {
         root.querySelector('[data-t="head"]').innerHTML = this.headHtml(s, today);
         root.querySelector('[data-t="rivals"]').innerHTML = this.rivalsHtml(today);
         root.querySelector('[data-t="race"]').innerHTML = this.raceHtml(today);
-        const nowBox = root.querySelector('[data-t="now"]');
-        nowBox.hidden = !today;
-        if (today) nowBox.innerHTML = this.nowHtml(s);
-        document.getElementById('timeline-list').innerHTML = this.catchHtml(s) + this.laterHtml(s, today);
+        root.querySelector('[data-t="nowcol"]').hidden = !today;
+        if (today) {
+            root.querySelector('[data-t="now"]').innerHTML = this.nowHtml(s);
+            root.querySelector('[data-t="under"]').innerHTML = this.quickHtml() + this.peopleHtml(s) + this.catchHtml(s);
+        }
+        document.getElementById('timeline-list').innerHTML = this.laterHtml(s, today);
         root.querySelector('[data-t="squad"]').innerHTML = this.squadHtml();
     },
 
@@ -123,7 +134,7 @@ const Today = {
         if (top) top.innerHTML = nav(true);
         root.innerHTML = `<div class="hd"><div><div class="day-nav wd">${nav(false)}</div><div data-t="head"></div></div><div class="rivals" role="group" aria-label="Who to race" data-t="rivals"></div></div>
             <div data-t="race"></div><div class="sq-pulse" id="sq-pulse"></div>
-            <div class="cols"><section class="side now-card" aria-label="Now" data-t="now"></section>
+            <div class="cols"><div class="side now-col" data-t="nowcol"><section class="now-card" aria-label="Now" data-t="now"></section><div class="under" data-t="under"></div></div>
                 <section class="side" aria-label="Your day"><div class="timeline-list" id="timeline-list"></div></section>
                 <section class="slim" aria-label="Squad today" data-t="squad"></section></div>`;
         if (typeof Squads !== 'undefined') Squads.renderPulse();
@@ -246,7 +257,10 @@ const Today = {
             if (e.status === 'done' || e.status === 'skipped') return `data-rs="block-undo" data-entry="${id}"`;
             return e.status === 'dropped' ? '' : `data-rs="block" data-st="done" data-entry="${id}"`;
         }
-        if (e.action_response || !e.action) return '';
+        if (this.isPeople(e) || e.event_type === 'meeting') return '';   // they have their own buttons
+        if (e.action_response) return ['habit', 'todo'].includes(e.event_type) && 'mark_done' in e.action_response && /^\d+$/.test(String(e.id))
+            ? `data-ui="tl-undo" data-id="${e.id}"` : '';
+        if (!e.action) return '';
         if (e.event_type === 'fitness') {
             const f = e.fit || {}, day = String(e.id).slice(-10);
             if (f.kind === 'snack') return `data-fit-tl="snack" data-date="${day}"`;
@@ -261,7 +275,8 @@ const Today = {
     },
 
     itemHtml(e, { warn = false, side = '', note = '' } = {}) {
-        const done = !!e.action_response || ['done', 'skipped', 'dropped'].includes(e.status);
+        const ended = e.event_type === 'meeting' && this.isToday() && this.ends(e) <= new Date();
+        const done = ended || !!e.action_response || ['done', 'skipped', 'dropped'].includes(e.status);
         const tap = this.tap(e);
         const simple = tap || done || !e.action;
         const skipped = e.status === 'skipped' || e.status === 'dropped' || (e.action_response && Object.values(e.action_response).includes(false));
@@ -272,6 +287,8 @@ const Today = {
             <button type="button" class="hit" ${tap || 'disabled'} ${tap ? `aria-label="${UI.attr(`${verb}: ${this.title(e)}`)}"` : ''}>
                 <span class="ring ${done && !skipped ? 'on' : ''} ${warn ? 'warn' : ''} ${simple ? '' : 'dot'}"></span><span>${UI.esc(this.title(e))}${extra ? `<small>${UI.esc(extra)}</small>` : ''}</span></button>
             ${side || `<span class="when">${UI.time(e.timestamp)}</span>`}
+            ${done && tap ? `<button type="button" class="btn-t" ${tap} aria-label="${UI.attr(`Undo: ${this.title(e)}`)}">Undo</button>` : ''}
+            ${!done && this.workout(e) ? `<div class="timeline-actions">${this.workoutBtn(e.fit_workout.id.slice(-10), e.fit_workout.fit.status, 'btn-s')}</div>` : ''}
             ${simple ? '' : Timeline.renderAction(e)}
             ${Timeline.reschedTarget === e.id ? Timeline._pickerHtml(String(e.id), 'Move') : ''}</div>`;
     },
@@ -294,12 +311,38 @@ const Today = {
         const skip = e.event_type === 'routine' && ref.id
             ? `<button type="button" class="btn-i" data-rs="block" data-st="skipped" data-entry="${UI.attr(ref.id)}" title="Skip" aria-label="Skip">${UI.icon('skip')}</button>` : '';
         const verb = { metric: 'Log it', journal: 'Write', sleep_tracker: 'Log it' }[/^metric-/.test(String(e.id)) ? 'metric' : e.event_type] || 'Mark done';
+        const main = this.workout(e)
+            ? this.workoutBtn(e.fit_workout.id.slice(-10), e.fit_workout.fit.status, 'btn-p') + (tap ? `<button type="button" class="btn-s" ${tap}>${verb}</button>` : '')
+            : tap ? `<button type="button" class="btn-p" ${tap}>${verb}</button>` : Timeline.renderAction(e);
         return `<div><div class="mut">${when}${note ? ` · ${UI.esc(note)}` : ''}</div><h2>${UI.esc(this.title(e))}</h2></div>
-            <div class="acts">${tap ? `<button type="button" class="btn-p" ${tap}>${verb}</button>` : Timeline.renderAction(e)}${focus}${skip}</div>`;
+            <div class="acts">${main}${focus}${skip}</div>`;
+    },
+
+    /** A routine block that carries today's workout, still to be done. */
+    workout(e) { return this.isToday() && e.fit_workout && !e.fit_workout.action_response; },
+    workoutBtn(date, status, cls) {
+        return `<button type="button" class="${cls}" data-fit-tl="start" data-date="${UI.attr(date)}">${status === 'in_progress' ? 'Resume workout' : 'Start workout'}</button>`;
+    },
+
+    /** Logging that has no place on the timeline: water, meals, last night's sleep, a workout with no block. */
+    quickHtml() {
+        const q = Timeline.quick;
+        if (!q) return '';
+        const btn = (kind, icon, label) => `<button type="button" class="btn-s" data-ui="quick-log" data-kind="${kind}">${UI.icon(icon)}${label}</button>`;
+        const html = [q.workout && this.workoutBtn(q.workout.date, q.workout.status, 'btn-s'),
+            q.water && btn('water', 'plus', 'Log water'), (q.protein || q.kcal) && btn('meal', 'plus', 'Log meal'),
+            q.sleep && !q.sleep.logged && btn('sleep', 'plus', 'Log sleep')].filter(Boolean).join('');
+        return html ? `<div class="quick">${html}</div>` : '';
+    },
+
+    peopleHtml(s) {
+        return s.people.length ? `<div class="people"><h2 class="t">Your people</h2>${s.people.map(e => this.itemHtml(e)).join('')}</div>` : '';
     },
 
     catchHtml(s) {
-        const list = [...s.missed, ...s.late];
+        // Today's by the time they were due, then late todos with the longest overdue first
+        const age = (e) => { const m = String(e.event).match(/^overdue by (\d+) (\w)/i); return m ? Number(m[1]) * ({ w: 7, m: 30, y: 365 }[m[2].toLowerCase()] || 1) : 0; };
+        const list = [...s.missed, ...[...s.late].sort((a, b) => age(b) - age(a))];
         if (!list.length) return '';
         const open = this.openCatch || Timeline.reschedTarget != null;
         const sub = [s.late.length && `${s.late.length} late`, s.missed.length && `${s.missed.length} missed today`].filter(Boolean).join(', ');
@@ -314,8 +357,8 @@ const Today = {
             return this.itemHtml(e, { warn: true, side, note: late ? (by ? `${by} late` : `${days} day${days === 1 ? '' : 's'} late`) : `Missed at ${UI.time(e.timestamp)}` });
         };
         return `<div class="catch"><button type="button" class="catch-head" data-ui="catch" aria-expanded="${open}"><span><b>${UI.esc(this.word('catch', list.length))}</b>
-                <small>${sub}${open || list.length < 2 ? '' : '. Easiest first'}</small></span>${UI.icon('down')}</button>
-            <div class="catch-list">${(open ? list : list.slice(0, 1)).map(row).join('')}</div>
+                <small>${sub}</small></span>${UI.icon('down')}</button>
+            <div class="catch-list">${(open ? list : list.slice(0, 3)).map(row).join('')}</div>
             ${open ? `<div class="row-gap">${s.late.length ? `<button type="button" class="btn-s" data-ui="catch-move">Move late todos to tomorrow</button>` : ''}
                 ${s.missed.length ? `<button type="button" class="btn-s" data-ui="catch-drop">Let the missed ones go</button>` : ''}</div>` : ''}</div>`;
     },
@@ -373,6 +416,46 @@ const Today = {
     },
 };
 
+/** The water and meal sheets: a few taps for the usual amounts, a box for the rest, undo for mistakes. */
+const QuickLog = {
+    STEPS: { ml: [250, 500], l: [0.25, 0.5], glass: [1, 2], glasses: [1, 2], g: [10, 20, 30], kcal: [100, 250, 500] },
+
+    open(kind) {
+        const q = Timeline.quick || {};
+        if (kind === 'sleep') return Resilient.metricDialog(q.sleep.id);
+        const keys = (kind === 'water' ? ['water'] : ['protein', 'kcal']).filter(k => q[k]);
+        if (!keys.length) return;
+        const name = { water: 'Water', protein: 'Protein', kcal: 'Calories' };
+        const el = Resilient.dialog(kind === 'water' ? 'Log water' : 'Log a meal', keys.map(k => `<section class="qlog" data-key="${k}">
+                <div class="qlog-head"><b>${name[k]}</b><span class="mut" data-total></span></div>
+                <div class="qlog-row">${(this.STEPS[q[k].unit.toLowerCase()] || this.STEPS[k === 'protein' ? 'g' : k] || [1, 2]).map(v => `<button type="button" class="btn-s" data-add="${v}">+${v} ${UI.esc(q[k].unit)}</button>`).join('')}</div>
+                <div class="qlog-row"><input type="number" class="form-control" min="0" step="any" inputmode="decimal" placeholder="Other amount" aria-label="${name[k]} amount in ${UI.esc(q[k].unit)}">
+                    <button type="button" class="btn-s" data-add="custom">Add</button>
+                    <button type="button" class="btn-t mut" data-undo>Undo last</button></div></section>`).join(''),
+            [{ label: 'Done', primary: true }], kind === 'water' ? 'fa-tint' : 'fa-utensils');
+        const totals = () => el.querySelectorAll('.qlog').forEach(box => {
+            const m = (Timeline.quick || {})[box.dataset.key];
+            if (!m) return;
+            const n = (v) => Math.round(v * 100) / 100;
+            box.querySelector('[data-total]').textContent = `${n(m.value)}${m.target ? ` of ${n(m.target)}` : ''} ${m.unit} today`;
+            box.querySelector('[data-undo]').disabled = !(m.value > 0);
+        });
+        totals();
+        el.addEventListener('click', async (ev) => {
+            const btn = ev.target.closest('[data-add], [data-undo]');
+            if (!btn) return;
+            const box = btn.closest('.qlog'), m = (Timeline.quick || {})[box.dataset.key], input = box.querySelector('input');
+            const value = btn.dataset.add === 'custom' ? Number(input.value) : Number(btn.dataset.add);
+            if (btn.hasAttribute('data-add') && !(value > 0)) return input.focus();
+            btn.disabled = true;
+            if (btn.hasAttribute('data-undo')) await Resilient.undoMetric(m.id);
+            else { await Resilient.logMetric(m.id, value); input.value = ''; }
+            btn.disabled = false;
+            totals();
+        });
+    },
+};
+
 UI.on({
     'day-prev': () => Timeline.navigateDate(-1),
     'day-next': () => Timeline.navigateDate(1),
@@ -385,6 +468,8 @@ UI.on({
     'catch-move': (el) => { el.disabled = true; Today.openCatch = false; Timeline.snoozeAllOverdue('tomorrow'); },
     'catch-drop': (el) => { el.disabled = true; Today.dropMissed(); },
     'show-done': () => { Today.showDone = !Today.showDone; Today.render(); },
+    'tl-undo': (el) => { el.disabled = true; Timeline.unrespond(Number(el.dataset.id)); },
+    'quick-log': (el) => QuickLog.open(el.dataset.kind),
     'tl-done': (el) => Timeline.respondToggle(/^\d+$/.test(el.dataset.id) ? Number(el.dataset.id) : el.dataset.id, el.dataset.key, true),
     'log-sleep': () => openSleepModal(),
     nudge: async (el) => {
