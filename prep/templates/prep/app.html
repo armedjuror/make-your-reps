@@ -8,7 +8,7 @@
   <link rel="manifest" href="{% static 'prep_app/manifest.webmanifest' %}">
   <link rel="icon" href="{% static 'prep_app/icons/icon-48.png' %}">
   <link rel="apple-touch-icon" href="{% static 'images/logo.png' %}">
-  <link rel="stylesheet" href="{% static 'prep_app/app.css' %}">
+  <link rel="stylesheet" href="{% static 'prep_app/app.css' %}?v={{ ASSET_VERSION }}">
   <style>
     #root:empty::before { content: ''; display: block; width: 28px; height: 28px; margin: 34vh auto 0; border-radius: 50%;
       border: 3px solid rgba(128,128,128,.35); border-top-color: #38bdf8; animation: boot-spin .8s linear infinite; }
@@ -20,6 +20,6 @@
   <div id="root"></div>
   {{ config|json_script:"prep-config" }}
   <script>window.__PREP__ = JSON.parse(document.getElementById('prep-config').textContent);</script>
-  <script src="{% static 'prep_app/app.js' %}"></script>
+  <script src="{% static 'prep_app/app.js' %}?v={{ ASSET_VERSION }}"></script>
 </body>
 </html>

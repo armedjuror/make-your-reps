@@ -6,7 +6,7 @@
    ══════════════════════════════════════════════════════════════ */
 
 /* Native controls (select popups, time pickers, checkboxes) follow the theme */
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) { color-scheme: dark; }
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) { color-scheme: dark; }
 :is([data-theme="aurora"], [data-theme="garden"], [data-theme="quest"]) { color-scheme: light; }
 select.form-control option { background: var(--surface-raised, var(--paper-bg)); color: var(--ink-black); }
 
@@ -93,7 +93,7 @@ select.form-control option { background: var(--surface-raised, var(--paper-bg));
    1. style.css gives placeholders the same colour as typed text, so hints read like values.
    2. The modal close icon is a dark glyph, invisible on dark themes. */
 .form-control::placeholder { color: var(--ink-gray); opacity: .75; }
-:is([data-theme="dark"], [data-theme="ink"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .btn-close {
+:is([data-theme="dark"], [data-theme="ink"], [data-theme="forge"], [data-theme="terminal"], [data-theme="tech"], [data-theme="coach"], [data-theme="orbit"]) .btn-close {
     filter: invert(1) sepia(100%) hue-rotate(5deg) saturate(150%);
 }
 
