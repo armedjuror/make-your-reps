@@ -342,7 +342,7 @@ h1.h .be { color: var(--u-head); }
 .cells button.out { visibility: hidden; } .cells button.now { outline: 2px solid var(--u-rival); outline-offset: 1px; }
 .det { display: flex; flex-direction: column; gap: 18px; }
 .det h2 { margin: 0; font-size: 26px; line-height: 1.2; font-weight: 700; color: var(--ink-black); } .det p { margin: 8px 0 0; font-size: 17px; line-height: 1.45; color: var(--u-text2); }
-.det .shut { display: none; align-self: flex-end; margin: -12px 0 -32px; }
+.det .shut { align-self: flex-end; margin: -12px 0 -14px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 0; } .facts dt { font-size: 15px; font-weight: 400; color: var(--u-muted); } .facts dd { margin: 0; }
 .ui .habit-month-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; } .ui .habit-range { margin: 0; }
 .ui .habit-heat { height: auto; min-height: 0; padding-top: 4px; } .ui .hh-cell { background: var(--u-track); color: var(--u-muted); } .ui .hh-cell.done { background: var(--ink-brown); color: var(--on-accent); }
@@ -449,10 +449,10 @@ html:not([data-theme="aurora"]):not([data-theme="garden"]):not([data-theme="ques
 /* ── Phone ──────────────────────────────────────────────────── */
 .ph { display: none !important; }
 @media (max-width: 699px) {
-    .ph { display: flex !important; } .wd { display: none !important; }
+    .day-pick { order: -1; } .ph { display: flex !important; } .wd { display: none !important; }
     .ui .main { padding: calc(16px + env(safe-area-inset-top)) 20px calc(124px + env(safe-area-inset-bottom)); gap: 20px; } .page { gap: 22px; }
     .ui .search-section, .pins { display: none !important; }
-    .top { gap: 8px; } body:not([data-pane="home"]) .top { display: none; } .top-right { display: contents; } .top .day-nav { flex: 1; } .top > .stats { margin: 0 0 0 auto; } .top #day-bar { order: 3; width: 100%; } .top #day-bar button { flex: 1; height: 44px; padding: 0; }
+    .top { gap: 8px; } body:not([data-pane="home"]) .top { display: none; } .top-right { display: contents; } .top > .stats { margin: 0 0 0 auto; } .top #day-bar { order: 3; width: 100%; } .top #day-bar button { flex: 1; height: 44px; padding: 0; }
     .race, .line { display: none; } .race.s, .line.s { display: block; }
     .goal { font-size: 17px; } .lede { font-size: 16px; }
     .cols { gap: 28px; } .cols > * { flex-basis: 100% !important; }
@@ -606,3 +606,79 @@ body.busy::after { content: ''; position: fixed; left: 0; top: 0; z-index: 5000;
 
 a.btn-p, a.btn-s { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 a.btn-p:hover { color: var(--u-pri-fg); } a.btn-s:hover { color: var(--u-soft-fg); }
+
+/* ── The header's date, and lining the day switch up under the pins ── */
+.day-pick { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; padding: 0; border: 0; background: none; color: var(--ink-black); font: inherit; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.day-pick svg { width: 20px; height: 20px; color: var(--u-muted); }
+@media (min-width: 1100px) {
+    .top { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 12px; }
+    .top > .search-section { grid-column: 1; grid-row: 1; } .top > .stats { grid-column: 2; grid-row: 1; margin: 0 12px; }
+    .top > .pins { grid-column: 3; grid-row: 1; justify-content: flex-end; } .top > .add-btn { grid-column: 4; grid-row: 1; }
+    .top > .top-right { display: contents; }
+    body:not([data-pane="home"]) .top > .top-right { display: none; }
+    .top .day-pick { grid-column: 1 / 3; grid-row: 2; justify-self: start; }
+    /* as wide as the pins above it */
+    .top #day-bar { grid-column: 3; grid-row: 2; width: 100%; } .top #day-bar button { flex: 1 0 auto; }
+    .top [data-ui="change"] { grid-column: 4; grid-row: 2; }
+    /* nothing pinned: search takes the spare width and the stats sit over the day switch */
+    .top:has(> .pins:empty) > .search-section { grid-column: 1 / 3; } .top:has(> .pins:empty) > .stats { grid-column: 3; justify-self: end; margin: 0; }
+}
+.pins:empty { display: none !important; }
+
+/* ── Quieter type: bold is for the headline, the current task and section titles ── */
+.ui .stats, .ui .seg button, .ui .item .hit, .ui .btn-s, .ui .rivals button, .ui .mate > :first-child, .ui .self > :first-child, .ui .rail .nav[aria-current="page"] { font-weight: 500; }
+.ui .goal b, .ui .catch-head b, .ui h2.t { font-weight: 600; }
+#pane-home h1.h { font-size: calc(var(--u-h-size) * .62); }
+#pane-home h1.h a { color: inherit; text-decoration: none; }
+
+/* ── Catch-up stays shut until asked ── */
+.under .catch-list:empty { display: none; }
+
+/* ── Picking a day ── */
+.daypick { position: absolute; z-index: 1500; width: min(336px, calc(100vw - 24px)); padding: 14px; display: flex; flex-direction: column; gap: 10px; border: var(--u-card-bd); border-radius: var(--u-r-hero); background: var(--u-solid); color: var(--ink-black); box-shadow: 0 16px 48px rgba(0,0,0,.35); }
+.daypick .dp-head { display: flex; align-items: center; justify-content: space-between; } .daypick .dp-head b { font-weight: 600; }
+.daypick .jcal { gap: 4px; } .daypick .jcal i { font-style: normal; font-size: 13px; color: var(--u-muted); text-align: center; } .daypick .jcal button { height: 38px; color: var(--ink-black); }
+
+/* ── Another day, by the hour ── */
+.dc { display: flex; flex-direction: column; gap: 14px; }
+.dc .row-gap:empty { display: none; }
+.dc-all { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 68px; }
+.dc-grid { position: relative; margin: 8px 0; }
+.dc-hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--u-line); opacity: .8; }
+.dc-hour span { position: absolute; top: -10px; left: 0; width: 60px; font-size: 13px; color: var(--u-muted); line-height: 20px; }
+.dc-hour { border-top-color: color-mix(in srgb, var(--u-line) 55%, transparent); margin-left: 0; }
+.dc-lane { position: absolute; top: 0; bottom: 0; left: 68px; right: 0; }
+.dc-ev { box-sizing: border-box; display: flex; align-items: flex-start; gap: 6px; overflow: hidden; border-radius: min(10px, var(--u-r-ctl)); background: var(--u-soft); border: var(--u-soft-bd); border-left: 4px solid var(--ink-brown); }
+.dc-lane > .dc-ev { position: absolute; }
+.dc-hit { flex: 1; min-width: 0; height: 100%; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: baseline; gap: 0 5px; padding: 5px 10px; border: 0; background: none; color: var(--ink-black); font: inherit; font-size: 15px; font-weight: 500; line-height: 1.3; text-align: left; cursor: pointer; overflow: hidden; }
+.dc-hit[disabled] { cursor: default; } .dc-hit small { font-size: 13px; font-weight: 400; color: var(--u-muted); }
+.dc-ev.done { opacity: .6; } .dc-ev.skipped .dc-hit { text-decoration: line-through; }
+.dc-join { align-self: center; margin-right: 8px; color: var(--u-head); font-size: 14px; font-weight: 600; }
+.dc-back { min-height: 32px; margin-left: 12px; color: var(--u-head); }
+@media (max-width: 699px) { .dc-all { padding-left: 0; } .dc-lane { left: 60px; } .dc-hit { font-size: 14px; } }
+/* narrow laptops: the search box gives way so the pins and add stay on its row */
+@media (min-width: 700px) and (max-width: 1099px) { .top > .search-section { flex: 1 1 0; min-width: 150px; } }
+.habit-cols > .wide { display: flex; flex-direction: column; gap: 28px; }
+/* ‹ month › on one line */
+.ui .habit-month-bar .calendar-nav { flex: none; margin: 0; gap: 4px; }
+.ui .habit-month-bar { flex-wrap: wrap; } .ui .habit-month-bar .habit-range { flex-basis: 100%; }
+.ui .habit-month-bar { column-gap: 2px; } .ui .habit-month-bar .calendar-nav .btn-i { width: 32px; min-width: 32px; padding: 0; }
+.ui .habit-month-bar .journal-month-btn { gap: 4px; white-space: nowrap; font-size: 16px !important; }
+/* the sidebar's collapse button sits at the bottom; shorter screens tighten the list so it stays in view */
+.rail .rail-toggle { align-self: flex-start; width: 44px; }
+html[data-rail="slim"] .rail .rail-toggle { align-self: center; }
+@media (max-height: 800px) { .rail { padding-top: 12px; padding-bottom: 10px; gap: 8px; } .rail a.nav, .rail button.nav { height: 38px; } .rail .rail-toggle { height: 38px; } }
+/* sub-task window over a habit's tick or day, and the half-filled mark for "some done" */
+.steps-pop { position: fixed; z-index: 1300; width: min(280px, calc(100vw - 16px)); max-height: 70vh; overflow-y: auto; box-sizing: border-box; padding: 14px; display: flex; flex-direction: column; gap: 4px; background: var(--u-solid); color: var(--ink-black); border: var(--u-card-bd, 1px solid var(--u-line)); border-radius: var(--u-r-card); box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+.steps-pop .sp-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; } .steps-pop small { color: var(--u-muted); white-space: nowrap; }
+.steps-pop label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; } .steps-pop input { width: 20px; height: 20px; flex: none; accent-color: var(--ink-brown); }
+.steps-pop p { margin: 0; } .steps-pop .btn-s { margin-top: 6px; }
+.cells button.part { background: linear-gradient(to top, var(--ink-brown) 50%, var(--u-track) 50%); }
+.ht .tick .ring.part { background: linear-gradient(to top, var(--ink-brown) 50%, transparent 50%); }
+/* Week / Month / Year first, then the ‹ › that picks which one */
+.ui .habit-month-bar .habit-range { margin: 0 0 6px; }
+.ui .habit-month-bar .hh-nav { display: flex; align-items: center; gap: 2px; min-height: 44px; } .ui .habit-month-bar .hh-nav .btn-i { width: 32px; min-width: 32px; padding: 0; } .ui .hh-nav b { font-size: 16px; font-weight: 600; white-space: nowrap; color: var(--ink-black); }
+/* the month arrows carry an inline display, so hiding them in week and year view needs !important */
+.ui .habit-month-bar.range-other .calendar-nav { display: none !important; }
+/* some sub-tasks done: half-filled in the card's week, month and year squares */
+.habit-heat .hh-cell.part { background: linear-gradient(to top, var(--ink-brown) 50%, var(--grid-dots) 50%); }

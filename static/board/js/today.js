@@ -11,7 +11,7 @@ const Today = {
     showDone: true,      // done items stay in view so a wrong tap can be undone
     PEOPLE: ['accountability_habit', 'accountability_invite', 'friend_request'],
     squad: null,         // { board, panel }
-    greeting: '',        // Greeting's line, for when there is no race to talk about
+    greeting: '',        // Greeting's line, the headline on today
 
     HOUR: 60,
     WORDS: {
@@ -110,52 +110,68 @@ const Today = {
         const today = this.isToday();
         this.loadRace();
 
-        document.querySelectorAll('[data-t="date"]').forEach(el => {
-            el.textContent = UI.date(Timeline.currentDate, el.dataset.short ? { weekday: 'short', day: 'numeric', month: 'short' } : undefined);
-        });
-        document.querySelectorAll('[data-ui="day-next"]').forEach(b => { b.disabled = Timeline.currentDate >= Timeline._maxDate(); });
+        DayPick.label();
 
         root.querySelector('[data-t="head"]').innerHTML = this.headHtml(s, today);
         root.querySelector('[data-t="rivals"]').innerHTML = this.rivalsHtml(today);
-        root.querySelector('[data-t="race"]').innerHTML = this.raceHtml(today);
+        root.querySelector('.cols').hidden = !today;
+        const cal = root.querySelector('[data-t="cal"]');
+        cal.hidden = today;
+        cal.innerHTML = today ? '' : this.calHtml(s);
         root.querySelector('[data-t="nowcol"]').hidden = !today;
         if (today) {
             root.querySelector('[data-t="now"]').innerHTML = this.nowHtml(s);
             root.querySelector('[data-t="under"]').innerHTML = this.quickHtml(s) + this.peopleHtml(s) + this.catchHtml(s);
         }
-        document.getElementById('timeline-list').innerHTML = this.laterHtml(s, today);
+        document.getElementById('timeline-list').innerHTML = today ? this.laterHtml(s, today) : '';
         root.querySelector('[data-t="squad"]').innerHTML = this.squadHtml();
+        this.drawRace();
+    },
+
+    /** Last, once everything around it is in place: the graph takes the height that is left over. */
+    drawRace() {
+        const box = document.querySelector('#today-root [data-t="race"]');
+        if (!box) return;
+        const today = this.isToday();
+        box.innerHTML = today ? this.raceHtml(today, this.raceRoom(box)) : '';
+    },
+
+    /** Height free for the graph with the Now card and its buttons still on the first screen. */
+    raceRoom(box) {
+        const card = document.querySelector('#today-root .now-card');
+        if (!card || !card.offsetHeight) return 0;
+        const end = document.querySelector('#today-root .quick') || card;
+        const below = end.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;   // gap, card and buttons
+        const top = box.getBoundingClientRect().top + window.scrollY;
+        const bar = window.innerWidth < 700 ? 92 : 24;   // the tab bar, or some air
+        return window.innerHeight - top - below - bar;
     },
 
     mount(root) {
         root.dataset.ready = '1';
         try { this.rival = localStorage.getItem('mr_rival'); } catch (e) { /* storage unavailable */ }
-        const nav = (short) => `<button type="button" class="btn-i bare" data-ui="day-prev" aria-label="Previous day" title="Previous day">${UI.icon('left')}</button>
-            <span data-t="date"${short ? ' data-short="1"' : ''}></span>
-            <button type="button" class="btn-i bare" data-ui="day-next" aria-label="Next day" title="Next day">${UI.icon('right')}</button>`;
-        const top = document.getElementById('day-nav-top');
-        if (top) top.innerHTML = nav(true);
-        root.innerHTML = `<div class="hd"><div><div class="day-nav wd">${nav(false)}</div><div data-t="head"></div></div><div class="rivals" role="group" aria-label="Who to race" data-t="rivals"></div></div>
+        root.innerHTML = `<div class="hd"><div><div data-t="head"></div></div><div class="rivals" role="group" aria-label="Who to race" data-t="rivals"></div></div>
             <div data-t="race"></div><div class="sq-pulse" id="sq-pulse"></div>
+            <div data-t="cal" hidden></div>
             <div class="cols"><div class="side now-col" data-t="nowcol"><section class="now-card" aria-label="Now" data-t="now"></section><div class="under" data-t="under"></div></div>
                 <section class="side" aria-label="Your day"><div class="timeline-list" id="timeline-list"></div></section>
                 <section class="slim" aria-label="Squad today" data-t="squad"></section></div>`;
+        if (typeof Greeting !== 'undefined') Greeting.schedule();   // fill the message line once it exists
         if (typeof Squads !== 'undefined') Squads.renderPulse();
     },
 
     headHtml(s, today) {
-        let be, act;
-        const any = s.now || s.later.length || s.done.length || s.late.length || s.missed.length;
+        let be = '', line;
         if (!today) {
             const past = Timeline.currentDate < Resilient.logicalToday();
             be = UI.date(Timeline.currentDate, { weekday: 'long' });
-            act = past ? 'Is in the books' : 'Is still yours';
-        } else if (s.now) {
-            const h = this.habitFor(s.now);
-            be = h && UI.who(h.identity) ? `Be ${UI.esc(UI.who(h.identity))}` : 'Next up';
-            act = UI.esc(this.title(s.now));
-        } else if (any) { be = 'That is who'; act = 'You are now'; } else { be = 'A clear day'; act = 'Make it count'; }
-        return `<h1 class="h"><span class="be">${be}</span><br>${act}</h1><div class="goal">${this.goalHtml(s, today)}</div>`;
+            line = past ? 'Is in the books' : 'Is still yours';
+        } else {
+            // Greeting's message is the headline: it names the habit and identity when it nudges one
+            line = `<span id="greeting-text" aria-live="polite">${this.greeting || UI.esc(Greeting.base(new Date(), Greeting.name()))}</span>`;
+        }
+        const back = today ? '' : ' <button type="button" class="btn-t dc-back" data-ui="day-today">Back to today</button>';
+        return `<h1 class="h">${be ? `<span class="be">${be}</span><br>` : ''}${line}</h1><div class="goal">${this.goalHtml(s, today)}${back}</div>`;
     },
 
     // ── The race ─────────────────────────────────────────────
@@ -213,7 +229,7 @@ const Today = {
             return n ? `<b>${n} rep${n === 1 ? '' : 's'}.</b>` : left ? `${left} planned` : '';
         }
         if (!r && this.race) return `<b>Day one.</b> Every rep today is one to beat next ${UI.date(Timeline.currentDate, { weekday: 'long' })}`;
-        if (!r) return `<span id="greeting-text" aria-live="polite">${this.greeting || ''}</span>`;
+        if (!r) return '';
         const mine = r.mine || this.race.points, n = mine.length, at = this.nowMinute();
         const then = this.round(r.points.filter(m => m <= at).length * r.step), total = this.round(r.points.length * r.step);
         const diff = this.round(n - then);
@@ -226,11 +242,11 @@ const Today = {
         return `<b>${race}.</b> ${goal}`;
     },
 
-    raceHtml(today) {
+    raceHtml(today, room = 0) {
         const r = this.race, rv = today ? this.rivalNow() : null;
         if (!r || (!rv && !r.points.length)) return '';
         const mine = (rv && rv.mine) || r.points, n = mine.length;
-        const last = Math.max(23 * 60, ...mine, ...(rv ? rv.points : []));
+        const last = Math.max(23 * 60, today ? this.nowMinute() : 0, ...mine, ...(rv ? rv.points : []));
         const from = Math.min(5 * 60, ...mine, ...(rv ? rv.points : []), today ? this.nowMinute() : 9999);
         const until = today ? Math.max(this.nowMinute(), mine[n - 1] || 0) : last;
         const total = rv ? rv.points.length * rv.step : 0;
@@ -248,11 +264,12 @@ const Today = {
                 <path class="me" d="${path(mine, 1, until)}"/><circle class="dot" cx="${X(until).toFixed(1)}" cy="${my.toFixed(1)}" r="${dot}"/>
                 <text class="n" x="${X(until).toFixed(1)}" y="${(my + dot * .35).toFixed(1)}" font-size="${dot}" text-anchor="middle">${n}</text></svg>`;
         };
-        // On a wide screen the chart takes what the height allows, so the Now card and its icons stay in view
+        // At least these heights; taller when the screen has room to spare
         const wide = document.getElementById('today-root').clientWidth || 1100;
-        const tall = Math.round(Math.max(96, Math.min(250, window.innerHeight * .42 - 175)));
-        const short = Math.round(Math.max(84, Math.min(176, window.innerHeight * .5 - 320)));
-        return draw(wide, tall, tall - 30, 19, 20, Math.min(20, tall / 8), [6, 9, 12, 15, 18, 21], 14, '') + draw(350, short, short - 30, 13.5, 4, 16, [7, 12, 17, 22], 14, 's');
+        const tall = Math.round(Math.max(96, Math.min(250, window.innerHeight * .42 - 100), Math.min(420, room)));
+        const short = Math.round(Math.max(84, Math.min(176, window.innerHeight * .5 - 290), Math.min(260, room * 350 / wide)));
+        return draw(wide, tall, tall - 30, Math.max(19, tall / 9), 20, Math.min(20, tall / 8), [6, 9, 12, 15, 18, 21], 14, '')
+            + draw(350, short, short - 30, Math.max(13.5, short / 9), 4, 16, [7, 12, 17, 22], 14, 's');
     },
 
     // ── Items ────────────────────────────────────────────────
@@ -379,7 +396,7 @@ const Today = {
         };
         return `<div class="catch"><button type="button" class="catch-head" data-ui="catch" aria-expanded="${open}"><span><b>${UI.esc(this.word('catch', list.length))}</b>
                 <small>${sub}</small></span>${UI.icon('down')}</button>
-            <div class="catch-list">${(open ? list : list.slice(0, 3)).map(row).join('')}</div>
+            <div class="catch-list">${open ? list.map(row).join('') : ''}</div>
             ${open ? `<div class="row-gap">${s.late.length ? `<button type="button" class="btn-s" data-ui="catch-move">Move late todos to tomorrow</button>` : ''}
                 ${s.missed.length ? `<button type="button" class="btn-s" data-ui="catch-drop">Let the missed ones go</button>` : ''}</div>` : ''}</div>`;
     },
@@ -390,6 +407,51 @@ const Today = {
         return `<div class="later-head"><h2 class="t">${UI.esc(today ? this.word('later') : 'The day')}</h2>${Timeline.groupSelectHtml()}</div>
             ${rows.map(e => this.itemHtml(e)).join('') || `<div class="mut">${n || !today ? 'Nothing else' : 'Nothing planned yet'}</div>`}
             ${n ? `<button type="button" class="btn-t mut" data-ui="show-done" aria-expanded="${this.showDone}">${this.showDone ? 'Hide' : 'Show'} ${n} done</button>${this.showDone ? s.done.map(e => this.itemHtml(e)).join('') : ''}` : ''}`;
+    },
+
+    /** A day other than today, laid out by the hour like a calendar. */
+    calHtml(s) {
+        const date = Timeline.currentDate, future = date > Resilient.logicalToday();
+        const zero = new Date(`${date}T00:00:00`), mins = (d) => Math.round((new Date(d) - zero) / 60000);
+        const events = [...new Set([...s.missed, ...s.later, ...s.done, ...s.late, ...s.people])];
+        const untimed = events.filter(e => Timeline._isOverdue(e) || this.isPeople(e));
+        const HOUR_PX = 48, SHORTEST = 34;   // a block is never too small to read or tap
+        const items = events.filter(e => !untimed.includes(e)).map(e => {
+            const from = mins(e.timestamp), end = this.ends(e);
+            const to = end ? mins(end) : from + 30;
+            return { e, from, to: Math.max(to, from + SHORTEST / HOUR_PX * 60) };
+        }).sort((a, b) => a.from - b.from || b.to - a.to);
+        // Events that overlap share the width: each takes the first free lane in its cluster
+        let cluster = [], lanes = [], reach = -Infinity;
+        const close = () => cluster.forEach(i => { i.of = lanes.length; });
+        for (const i of items) {
+            if (i.from >= reach) { close(); cluster = []; lanes = []; }
+            let n = lanes.findIndex(t => t <= i.from);
+            if (n < 0) n = lanes.length;
+            lanes[n] = i.to; i.lane = n; cluster.push(i); reach = Math.max(reach, i.to);
+        }
+        close();
+        const first = Math.max(0, Math.floor(Math.min(8 * 60, ...items.map(i => i.from)) / 60));
+        const last = Math.min(28, Math.ceil(Math.max(20 * 60, ...items.map(i => i.to)) / 60));
+        const y = (m) => (Math.min(m, last * 60) / 60 - first) * HOUR_PX;
+        const clock = (h) => UI.time(new Date(zero.getTime() + h * 36e5)).replace(':00', '');
+        const hours = Array.from({ length: last - first + 1 }, (_, n) => `<div class="dc-hour" style="top:${n * HOUR_PX}px"><span>${clock(first + n)}</span></div>`).join('');
+        const block = (e, style) => {
+            const done = !!e.action_response || e.status === 'done';
+            const skipped = e.status === 'skipped' || e.status === 'dropped' || (e.action_response && Object.values(e.action_response).includes(false));
+            const tap = future || e.event_type === 'routine' ? '' : this.tap(e);   // the server only takes routine ticks for today; nothing ahead can be ticked
+            const label = `${done ? 'Undo' : 'Mark done'}: ${this.title(e)}`;
+            const join = this.joinUrl(e) && this.ends(e) > new Date() ? this.joinBtn(e, 'dc-join') : '';
+            return `<div class="dc-ev ${done ? 'done' : ''} ${skipped ? 'skipped' : ''}" data-id="${UI.attr(e.id)}" ${style}>
+                <button type="button" class="dc-hit" ${tap || 'disabled'} ${tap ? `aria-label="${UI.attr(label)}" title="${UI.attr(label)}"` : ''}>
+                    ${done && !skipped ? '<span aria-hidden="true">&#10003;</span> ' : ''}${UI.esc(this.title(e))} <small>${UI.time(e.timestamp)}</small></button>${join}</div>`;
+        };
+        const blocks = items.map(i => block(i.e, `style="top:${y(i.from)}px;height:${Math.max(SHORTEST, y(i.to) - y(i.from)) - 2}px;left:${100 * i.lane / i.of}%;width:${100 / i.of}%"`)).join('');
+        const chips = untimed.map(e => block(e, '')).join('');
+        return `<div class="dc">
+            <div class="row-gap">${Timeline.groupSelectHtml()}</div>
+            ${chips ? `<div class="dc-all" aria-label="Any time">${chips}</div>` : ''}
+            ${items.length ? `<div class="dc-grid" style="height:${(last - first) * HOUR_PX}px">${hours}<div class="dc-lane">${blocks}</div></div>` : chips ? '' : `<div class="mut">Nothing ${future ? 'planned' : 'recorded'} for this day</div>`}</div>`;
     },
 
     /** Missed meals, water and logs have nothing to skip on the server: letting them go is remembered here, for the day. */
@@ -478,8 +540,8 @@ const QuickLog = {
 };
 
 UI.on({
-    'day-prev': () => Timeline.navigateDate(-1),
-    'day-next': () => Timeline.navigateDate(1),
+    'day-pick': () => DayPick.toggle(),
+    'day-today': () => Timeline.goTo(Resilient.logicalToday()),
     rival: (el) => {
         Today.rival = el.dataset.val;
         try { localStorage.setItem('mr_rival', Today.rival); } catch (e) { /* storage unavailable */ }
@@ -509,3 +571,74 @@ document.addEventListener('click', (ev) => {
     const e = Timeline.events.find(x => String(x.id) === a.dataset.join);
     if (e && !e.action_response && /^\d+$/.test(String(e.id))) Timeline.respondToggle(Number(e.id), 'mark_done', true);
 });
+
+/** The date in the header: a month to pick a day from. The server keeps 30 days back and plans 3 ahead. */
+const DayPick = {
+    month: null,   // first day of the month on show
+
+    label() {
+        const el = document.getElementById('day-pick');
+        if (!el || !Timeline.currentDate) return;
+        const text = UI.date(Timeline.currentDate, window.innerWidth < 700 ? { weekday: 'short', day: 'numeric', month: 'short' } : undefined);
+        el.innerHTML = `${UI.icon('calendar')}<span>${text}</span>`;
+    },
+
+    min() { return UI.addDays(Resilient.logicalToday(), -30); },
+
+    toggle() { if (document.getElementById('daypick')) return this.close(); this.open(); },
+
+    open() {
+        const btn = document.getElementById('day-pick');
+        const box = document.body.appendChild(document.createElement('div'));
+        box.id = 'daypick';
+        box.className = 'daypick';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', 'Choose a day');
+        this.month = `${Timeline.currentDate.slice(0, 7)}-01`;
+        this.draw();
+        const r = btn.getBoundingClientRect();
+        box.style.top = `${r.bottom + window.scrollY + 8}px`;
+        box.style.left = `${Math.max(12, Math.min(r.left, window.innerWidth - box.offsetWidth - 12))}px`;
+        btn.setAttribute('aria-expanded', 'true');
+        box.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const step = e.target.closest('[data-step]'), day = e.target.closest('[data-date]');
+            if (step) {
+                const d = new Date(`${this.month}T12:00:00`);
+                d.setMonth(d.getMonth() + Number(step.dataset.step));
+                this.month = `${getDate(d).slice(0, 7)}-01`;
+                return this.draw();
+            }
+            if (day) { this.close(); Timeline.goTo(day.dataset.date); }
+        });
+        (box.querySelector('.on') || box.querySelector('button')).focus();
+        this._out = (e) => { if (!box.contains(e.target) && !btn.contains(e.target)) this.close(); };
+        this._esc = (e) => { if (e.key === 'Escape') { this.close(); btn.focus(); } };
+        document.addEventListener('click', this._out, true);
+        document.addEventListener('keydown', this._esc);
+    },
+
+    close() {
+        document.getElementById('daypick')?.remove();
+        document.getElementById('day-pick')?.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', this._out, true);
+        document.removeEventListener('keydown', this._esc);
+    },
+
+    draw() {
+        const box = document.getElementById('daypick');
+        const [y, m] = this.month.split('-').map(Number);
+        const min = this.min(), max = Timeline._maxDate(), today = Resilient.logicalToday();
+        const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, days = new Date(y, m, 0).getDate();
+        let grid = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<i aria-hidden="true">${d}</i>`).join('') + '<span></span>'.repeat(lead);
+        for (let i = 1; i <= days; i++) {
+            const d = `${y}-${String(m).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+            grid += `<button type="button" class="${d === Timeline.currentDate ? 'on' : ''} ${d === today ? 'now' : ''}" data-date="${d}" ${d < min || d > max ? 'disabled' : ''} aria-label="${UI.date(d)}">${i}</button>`;
+        }
+        box.innerHTML = `<div class="dp-head"><button type="button" class="btn-i bare" data-step="-1" aria-label="Earlier month" ${this.month <= min ? 'disabled' : ''}>${UI.icon('left')}</button>
+            <b>${UI.date(this.month, { month: 'long', year: 'numeric' })}</b>
+            <button type="button" class="btn-i bare" data-step="1" aria-label="Later month" ${this.month.slice(0, 7) >= max.slice(0, 7) ? 'disabled' : ''}>${UI.icon('right')}</button></div>
+            <div class="jcal">${grid}</div>
+            <button type="button" class="btn-s" data-date="${today}">Today</button>`;
+    },
+};

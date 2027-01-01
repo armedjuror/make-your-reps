@@ -271,10 +271,63 @@ const Greeting = {
         },
     },
 
+    // The habit nudges again, when there is a habit to name. `v.habit` is the habit, `v.who` the
+    // person it makes you ("a reader"). A theme without its own wording uses the default one.
+    HABIT_VOICES: {
+        default: {
+            'habit-yday': (v) => `No habits yesterday${v.n}. Be ${v.who} today: ${v.habit}.`,
+            'habit-none': (v) => [`Be ${v.who} today${v.n}. Start with ${v.habit}.`, `${v.habit} is waiting${v.n}. That's what makes you ${v.who}.`],
+            'habit-left': (v) => `${v.count} left${v.n}. Be ${v.who}: ${v.habit}.`,
+            'morning-next': (v) => `Good morning${v.n}. Be ${v.who} first: ${v.habit}.`,
+            'next-event': (v) => `Be ${v.who} in ${v.when}: ${v.habit}.`,
+        },
+        terminal: {
+            'habit-yday': (v) => `no habit logged yesterday. be ${v.who}. run: ${v.habit}.`,
+            'habit-none': (v) => `0 habits logged. be ${v.who}. run: ${v.habit}.`,
+            'habit-left': (v) => `${v.count} pending. be ${v.who}. run: ${v.habit}.`,
+            'morning-next': (v) => `boot ok${v.n}. be ${v.who}. first: ${v.habit}.`,
+            'next-event': (v) => `next in ${v.when}: ${v.habit}. be ${v.who}.`,
+        },
+        coach: {
+            'habit-yday': (v) => `ZERO REPS YESTERDAY. BE ${v.who}. ${v.habit}. TODAY.`,
+            'habit-none': (v) => [`BE ${v.who}. ${v.habit}. MOVE.`, `NO REPS LOGGED. ${v.habit}. BE ${v.who}.`],
+            'habit-left': (v) => `${v.count} LEFT. BE ${v.who}. ${v.habit}. FINISH STRONG.`,
+            'morning-next': (v) => `RISE AND GRIND. BE ${v.who}. FIRST UP: ${v.habit}.`,
+            'next-event': (v) => `${v.habit} IN ${v.when}. BE ${v.who}.`,
+        },
+        garden: {
+            'habit-yday': (v) => `Yesterday went dry. Grow into ${v.who} today: ${v.habit}.`,
+            'habit-none': (v) => `Grow into ${v.who} today. Start with ${v.habit}.`,
+            'habit-left': (v) => `${v.count} still need water. Grow into ${v.who}: ${v.habit}.`,
+            'morning-next': (v) => `Good morning${v.n}. Grow into ${v.who}: ${v.habit}.`,
+        },
+        orbit: {
+            'habit-yday': (v) => `NO TELEMETRY YESTERDAY. BECOME ${v.who}: ${v.habit}.`,
+            'habit-none': (v) => `MISSION: BECOME ${v.who}. INITIATE ${v.habit}.`,
+            'habit-left': (v) => `${v.count} PENDING. BECOME ${v.who}: ${v.habit}.`,
+            'morning-next': (v) => `LAUNCH WINDOW OPEN. BECOME ${v.who}: ${v.habit}.`,
+            'next-event': (v) => `T-MINUS ${v.when}: ${v.habit}. BECOME ${v.who}.`,
+        },
+        quest: {
+            'habit-yday': (v) => `No quests cleared yesterday. Become ${v.who}: ${v.habit}!`,
+            'habit-none': (v) => `New quest: become ${v.who}. Start with ${v.habit}!`,
+            'habit-left': (v) => `${v.count} left today. Become ${v.who}: ${v.habit}!`,
+            'morning-next': (v) => `A new day begins${v.n}! Become ${v.who}: ${v.habit}.`,
+        },
+    },
+
+    /** A habit as the nudges name it, or null when it has no identity to speak of. */
+    named(h) {
+        const who = h && UI.who(h.identity), habit = h && String(h.habit || '').trim().replace(/[.!]+$/, '');
+        return who && habit ? { who, habit } : null;
+    },
+
     say(id, v, now) {
         const theme = (typeof Theme !== 'undefined') ? Theme.current() : 'ink';
         const voice = this.VOICES[theme] || {};
-        const fn = voice[id] || this.VOICES.default[id] || this.VOICES.default.default;
+        const naming = v.who && ((this.HABIT_VOICES[theme] || {})[id] || this.HABIT_VOICES.default[id]);
+        if (naming && ['coach', 'orbit'].includes(theme)) v = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' ? x.toUpperCase() : x]));
+        const fn = naming || voice[id] || this.VOICES.default[id] || this.VOICES.default.default;
         const out = fn(v);
         return Array.isArray(out) ? this.vary(id, out, now) : out;
     },
@@ -297,6 +350,12 @@ const Greeting = {
         const next = upcoming[0];
         const nextInMin = next ? Math.round((new Date(next.timestamp) - now) / 60000) : null;
         const nextName = next ? this.clean(next.event) : '';
+
+        // The habit a nudge is about: the one on now, or the first still to do today
+        const todo = HabitsPage.dueToday().filter(x => !HabitsPage.doneOn(x, HabitsPage.today()));
+        const current = Today.isToday() && Today.sort().now, onNow = current && Today.habitFor(current);
+        const nudge = this.named(todo.find(x => x === onNow) || todo.find(x => this.named(x)));
+        const nextHabit = next && (next.event_type === 'habit' || next.habit) ? this.named(Today.habitFor(next)) : null;
 
         const habitsLeft = (b.habits_due || 0) - (b.habits_done || 0);
         const tasksLeft = Math.max(0, (b.todos_due || 0) - (b.todos_done || 0));
@@ -336,16 +395,16 @@ const Greeting = {
 
         // Morning: start of the day / log sleep
         if (!b.sleep_logged && h >= 5 && h < 14) add(h < 8 ? 'sleep-log-early' : 'sleep-log', h < 8 ? 85 : 78, 'sleep');
-        if (h >= 4 && h < 8) add(next ? 'morning-next' : 'morning', 80, null, { next: nextName });
+        if (h >= 4 && h < 8) add(next ? 'morning-next' : 'morning', 80, null, { next: nextName, ...nextHabit });
 
         // Habits
         if (score && (b.habits_due || 0) > 0 && (b.habits_done || 0) === 0) {
             if (yday && yday.breakdown && yday.breakdown.habits_due > 0 && yday.breakdown.habits_done === 0 && h < 14) {
-                add('habit-yday', 74, 'pane:trackers');
+                add('habit-yday', 74, 'pane:trackers', nudge);
             }
-            if (h >= 9) add('habit-none', 70, 'pane:trackers');
+            if (h >= 9) add('habit-none', 70, 'pane:trackers', nudge);
         } else if (habitsLeft > 0 && h >= 17) {
-            add('habit-left', 62, 'pane:trackers', { count: this.plural(habitsLeft, 'habit', 'habits') });
+            add('habit-left', 62, 'pane:trackers', { count: this.plural(habitsLeft, 'habit', 'habits'), ...nudge });
         }
 
         // Journal
@@ -363,7 +422,7 @@ const Greeting = {
         // What is coming up
         if (next && nextInMin !== null && nextInMin <= 90) {
             const when = nextInMin < 60 ? `${Math.max(nextInMin, 1)} min` : `${Math.floor(nextInMin / 60)}h ${nextInMin % 60}m`;
-            add('next-event', 42, null, { next: nextName, when });
+            add('next-event', 42, null, { next: nextName, when, ...nextHabit });
         }
 
         // Streak
@@ -402,7 +461,10 @@ const Greeting = {
         } else {
             el.textContent = pick.text;
         }
-        if (typeof Today !== 'undefined') Today.greeting = el.innerHTML;   // the page redraws; keep the line
+        if (typeof Today !== 'undefined') {
+            Today.greeting = el.innerHTML;   // the page redraws; keep the line
+            Today.drawRace();                // a longer or shorter line changes the room the graph has
+        }
     },
 
     run(action) {

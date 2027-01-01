@@ -72,7 +72,6 @@
     <main class="main" id="main">
         <!-- Search, stats and the kind of day -->
         <div class="top">
-            <div class="day-nav ph" id="day-nav-top"></div>
             <div class="search-section">
                 <div class="search-bar">
                     <input type="text" class="search-input" id="search-input" placeholder="Search the web" aria-label="Search the web" title="Ctrl/⌘ + K" autocomplete="off">
@@ -84,6 +83,7 @@
             <nav class="pins" id="pins" aria-label="Pinned links"></nav>
             <button type="button" class="btn-i add-btn" data-ui="add" title="Add" aria-label="Add"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             <div class="top-right only-home">
+                <button type="button" class="day-pick" id="day-pick" data-ui="day-pick" aria-haspopup="dialog" aria-expanded="false" title="Choose a day"></button>
                 <div class="seg" id="day-bar" role="group" aria-label="What kind of day is it?"></div>
                 <button type="button" class="btn-i" data-ui="change" title="Change today" aria-label="Change today"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/></svg></button>
             </div>

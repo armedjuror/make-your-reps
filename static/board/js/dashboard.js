@@ -9,7 +9,7 @@ const panesLoaded = {};
 /** What each page needs. `first` runs on the first visit, `again` on the later ones. */
 const PANES = {
     home: { first: () => initHomePane(), again: () => Today.render() },
-    habits: { first: () => HabitsPage.load() },
+    habits: { first: () => { HabitsPage.sel = null; HabitsPage.sheetOpen = false; return HabitsPage.load(); } },
     todos: { first: () => initTodosPane(), again: () => TodosPane.loadTodos() },
     routine: { first: () => RoutinePage.load() },
     trackers: { first: () => Trackers.init(), again: () => Trackers.loadChart() },
@@ -156,21 +156,14 @@ const General = {
             }
         });
     },
-    /** Each part's points of what it could give today, with what's still open in it. */
+    /** Each part's points of what it could give today. */
     scoreBreakdownHtml(data) {
         const esc = (x) => { const d = document.createElement('div'); d.textContent = x == null ? '' : String(x); return d.innerHTML; };
         const num = (v) => Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
         const parts = data.parts || [];
         if (!parts.length) return '<p class="score-bd-empty">Nothing planned yet today.</p>';
-        const item = (p, o) => {
-            if (p.key !== 'tracker') return esc(o);
-            if (o.target == null) return `${esc(o.name)}: not logged`;
-            return `${esc(o.name)} ${num(o.value)} ${o.limit ? 'over' : 'of'} ${num(o.target)} ${esc(o.unit || '')}`;
-        };
         return parts.map(p => {
             const full = p.points >= p.max;
-            const open = (p.open || []).slice(0, 6);
-            const more = (p.open || []).length - open.length;
             return `<div class="score-bd-row${full ? ' full' : ''}">
                 <div class="score-bd-top">
                     <span class="score-bd-label">${esc(p.label)}</span>
@@ -178,7 +171,6 @@ const General = {
                     <span class="score-bd-pts">${p.points} <small>of ${p.max}</small></span>
                 </div>
                 <div class="score-bd-bar"><span style="width:${p.max ? Math.round(100 * p.points / p.max) : 0}%"></span></div>
-                ${open.length ? `<div class="score-bd-open">${open.map(o => item(p, o)).join(' · ')}${more > 0 ? ` · +${more} more` : ''}</div>` : ''}
             </div>`;
         }).join('');
     },

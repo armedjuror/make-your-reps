@@ -26,7 +26,10 @@ const HabitsPage = {
 
     async fetch() {
         const res = await apiClient.get('board/api/habits/', { silent: true });
-        if (res.status === 'success') { this.habits = res.data; this.heat = {}; }
+        if (res.status === 'success') {
+            this.habits = res.data; this.heat = {};
+            if (typeof Greeting !== 'undefined') Greeting.schedule();   // its nudges name a habit
+        }
         return res;
     },
 
@@ -36,7 +39,7 @@ const HabitsPage = {
             apiClient.get(`board/api/habits/heatmap/?start=${start}&end=${end}`, { silent: true })]);
         if (res.status !== 'success') return showError(res.error);
         if (heat.status === 'success') {
-            for (const [id, v] of Object.entries(heat.data)) this.heat[id] = { done: new Set(v.done), late: new Set(v.late), notes: v.notes || {} };
+            for (const [id, v] of Object.entries(heat.data)) this.heat[id] = { done: new Set(v.done), late: new Set(v.late), notes: v.notes || {}, part: new Set(v.partial || []) };
         }
         this.render();
         if (typeof Today !== 'undefined') Today.render();
@@ -48,7 +51,7 @@ const HabitsPage = {
         const today = this.today(), list = this.habits;
         const left = this.dueToday().filter(h => !this.doneOn(h, today));
         const lead = left[0] || list[0];
-        if (!this.find(this.sel)) this.sel = lead ? lead.id : null;
+        if (!this.find(this.sel)) { this.sel = null; this.sheetOpen = false; }   // nothing is picked until the user taps a habit
         const [start, end] = this.range();
         const month = (d) => UI.date(d, { month: 'long' });
         const label = this.shift ? `${UI.date(start, { day: 'numeric', month: 'short' })} to ${UI.date(end, { day: 'numeric', month: 'short' })}` : `${month(start)} to today`;
@@ -60,10 +63,10 @@ const HabitsPage = {
         }
         const s = lead.stats || {};
         const lede = left.length ? `${s.streak > 1 ? `${s.streak} days in a row say you already are. ` : ''}${left.length} left today` : 'Every rep done today';
-        root.innerHTML = UI.head({ be: left.length ? `Be ${UI.esc(UI.who(lead.identity))}` : 'That is who', act: left.length ? UI.esc(lead.habit) : 'You are now', lede, tools })
-            + `<div class="cols"><div class="wide" id="habitTracker"><table class="ht"><thead><tr><th scope="col">I am becoming</th><th scope="col"><span class="wd">Last 21 days</span><span class="ph">Last 7</span></th><th scope="col">Streak</th></tr></thead>
-                <tbody>${list.map(h => this.rowHtml(h, start, today)).join('')}</tbody></table>
-                <p class="mut" style="margin-top:14px">Bright is done, grey is a day off, dark is missed. Tap a day to change it</p></div>
+        // The head sits inside the wide column, so the details card starts at the top of the page beside it
+        const head = UI.head({ be: left.length ? `Be ${UI.esc(UI.who(lead.identity))}` : 'That is who', act: left.length ? UI.esc(lead.habit) : 'You are now', lede, tools });
+        root.innerHTML = `<div class="cols habit-cols"><div class="wide">${head}<div id="habitTracker"><table class="ht"><thead><tr><th scope="col">I am becoming</th><th scope="col"><span class="wd">Last 21 days</span><span class="ph">Last 7</span></th><th scope="col">Streak</th></tr></thead>
+                <tbody>${list.map(h => this.rowHtml(h, start, today)).join('')}</tbody></table></div></div>
             <section class="side card-u det ${this.sheetOpen ? 'open' : ''}" aria-label="Habit details" id="habit-detail"></section></div>`;
         this.renderDetail();
         this.syncLegacyHeat();
@@ -74,11 +77,12 @@ const HabitsPage = {
         const created = HabitHeat.iso(new Date(h.created_at));
         const cells = Array.from({ length: this.DAYS }, (_, i) => {
             const d = UI.addDays(start, i), on = this.doneOn(h, d), late = this.heat[h.id] && this.heat[h.id].late.has(d);
-            const cls = [on ? 'on' : !this.due(h, d) ? 'off' : '', late ? 'late' : '', d < created || d > today ? 'out' : '', d === today ? 'now' : ''].join(' ');
+            const part = !on && this.heat[h.id] && this.heat[h.id].part && this.heat[h.id].part.has(d);
+            const cls = [on ? 'on' : part ? 'part' : !this.due(h, d) ? 'off' : '', late ? 'late' : '', d < created || d > today ? 'out' : '', d === today ? 'now' : ''].join(' ');
             return `<button type="button" class="${cls}" ${prep ? 'disabled' : `data-ui="habit-day" data-id="${h.id}" data-date="${d}"`} title="${UI.date(d, { weekday: 'short', day: 'numeric', month: 'short' })}${on ? ', done' : ''}" aria-label="${UI.date(d)}${on ? ', done' : ', not done'}"></button>`;
         }).join('');
         const when = [h.detail, h.frequency && h.frequency.length && h.frequency.length < 7 ? h.frequency.slice().sort().map(d => this.KINDS[d]).join(', ') : ''].filter(Boolean).join(', ');
-        return `<tr><th scope="row"><div class="who"><button type="button" class="tick" data-ui="habit-tick" data-id="${h.id}" aria-pressed="${done}" ${prep ? 'disabled' : ''} aria-label="${UI.attr(`${done ? 'Change' : 'Mark done'}: ${h.habit}`)}"><span class="ring ${done ? 'on' : ''}" ${due ? '' : 'style="opacity:.5"'}></span></button>
+        return `<tr><th scope="row"><div class="who"><button type="button" class="tick" data-ui="habit-tick" data-id="${h.id}" aria-pressed="${done}" ${prep ? 'disabled' : ''} aria-label="${UI.attr(`${done ? 'Change' : 'Mark done'}: ${h.habit}`)}"><span class="ring ${done ? 'on' : this.heat[h.id] && this.heat[h.id].part && this.heat[h.id].part.has(today) ? 'part' : ''}" ${due ? '' : 'style="opacity:.5"'}></span></button>
                 <button type="button" class="name" data-ui="habit-open" data-id="${h.id}" aria-pressed="${String(h.id) === String(this.sel)}"><b>${UI.esc(UI.cap(UI.who(h.identity)) || h.habit)}</b><small>${UI.esc(h.habit)}<i style="font-style:normal">${when ? `, ${UI.esc(when)}` : ''}</i></small></button></div></th>
             <td><div class="cells">${cells}</div></td><td>${(h.stats && h.stats.streak) || 0}</td></tr>`;
     },
@@ -90,17 +94,17 @@ const HabitsPage = {
         if (!h) return;
         const s = h.stats || {}, prep = h.kind === 'prep';
         const days = !(h.frequency || []).length || h.frequency.length === 7 ? 'Every day' : h.frequency.slice().sort().map(d => this.KINDS[d]).join(', ');
-        box.innerHTML = `<button type="button" class="btn-t shut" data-ui="habit-shut">Close</button>
+        box.innerHTML = `<button type="button" class="btn-i bare shut" data-ui="habit-shut" title="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
             <div><h2>${UI.esc(UI.cap(UI.who(h.identity)) || h.habit)}</h2><p>I will ${UI.esc(h.habit.charAt(0).toLowerCase() + h.habit.slice(1))} ${UI.esc(h.detail || '')}, so I can become ${UI.esc(UI.who(h.identity))}</p></div>
             <dl class="facts"><dt>Days</dt><dd>${days}</dd><dt>Reminder</dt><dd>${h.notify_at ? UI.clock(h.notify_at) : 'None'}</dd>
                 <dt>Light day</dt><dd>${UI.cap(h.on_light || 'required')}</dd><dt>Disrupted</dt><dd>${UI.cap(h.on_disrupted || 'excused')}</dd>
                 <dt>Partner</dt><dd id="habit-partner-name">None yet</dd><dt>Best streak</dt><dd>${s.max_streak || 0} day${s.max_streak === 1 ? '' : 's'}</dd><dt>Reps so far</dt><dd>${UI.n(s.total_reps)}</dd>
                 ${h.squad ? `<dt>Squad</dt><dd>${UI.esc(`${h.squad.emoji || ''} ${h.squad.name}`.trim())}</dd>` : ''}</dl>
             ${prep ? '<p class="mut">Logged by Software Prep Companion and your AI</p>' : ''}
-            <div class="habit-month-bar"><div class="dropdown"><button type="button" class="journal-month-btn" id="habit-month-btn" style="font-size:17px" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month"><span id="habit-month-title"></span>${UI.icon('down')}</button>
+            <div class="habit-month-bar"><div class="calendar-nav" style="display:flex"><button type="button" class="btn-i bare" id="habit-prev-month" aria-label="Previous month">${UI.icon('left')}</button></div><div class="dropdown"><button type="button" class="journal-month-btn" id="habit-month-btn" style="font-size:17px" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Choose a month"><span id="habit-month-title"></span>${UI.icon('down')}</button>
                     <div class="dropdown-menu month-picker" aria-labelledby="habit-month-btn"><div class="mp-head"><button type="button" class="mp-step" data-mp-year="-1" aria-label="Previous year">${UI.icon('left')}</button><span class="mp-year" id="habit-mp-year" aria-live="polite"></span>
                         <button type="button" class="mp-step" data-mp-year="1" aria-label="Next year">${UI.icon('right')}</button></div><div class="mp-grid" id="habit-mp-grid"></div></div></div>
-                <div class="calendar-nav" style="display:flex"><button type="button" class="btn-i bare" id="habit-prev-month" aria-label="Previous month">${UI.icon('left')}</button><button type="button" class="btn-t" id="habit-this-month" hidden>This month</button><button type="button" class="btn-i bare" id="habit-next-month" aria-label="Next month">${UI.icon('right')}</button></div></div>
+                <div class="calendar-nav" style="display:flex"><button type="button" class="btn-i bare" id="habit-next-month" aria-label="Next month">${UI.icon('right')}</button></div><div class="calendar-nav" style="display:flex"><button type="button" class="btn-t" id="habit-this-month" hidden>This month</button></div></div>
             <div class="habit-heat" data-habit="${h.id}" data-name="${UI.attr(h.habit)}" data-created="${UI.attr(h.created_at)}" data-kind="${UI.attr(h.kind || '')}"></div>
             <div class="row-gap">${UI.btnIcon('habit-edit', 'edit', 'Edit, steps and reminders')}${UI.btnIcon('habit-partner', 'partner', 'Add a partner')}
                 ${h.step_count ? `<button type="button" class="btn-i" data-tr="habit-steps" data-habit="${h.id}" data-name="${UI.attr(h.habit)}" title="Checklist" aria-label="Checklist">${UI.icon('list')}</button>` : ''}</div>
@@ -119,7 +123,7 @@ const HabitsPage = {
 
     /** HabitHeat's log dialog asks which days are done; give it what this page knows. */
     syncLegacyHeat() {
-        for (const [id, v] of Object.entries(this.heat)) HabitHeat.state[id] = { done: new Set(v.done), late: new Set(v.late), notes: v.notes || {} };
+        for (const [id, v] of Object.entries(this.heat)) HabitHeat.state[id] = { done: new Set(v.done), late: new Set(v.late), notes: v.notes || {}, part: new Set(v.part || []) };
         this.habits.forEach(h => {
             const st = HabitHeat.state[h.id] || (HabitHeat.state[h.id] = { done: new Set(), late: new Set(), notes: {} });
             for (const [d, r] of Object.entries((h.stats && h.stats.recent_logs) || {})) if (r.is_done) st.done.add(d);
@@ -132,10 +136,13 @@ const HabitsPage = {
 };
 
 UI.on({
-    'habit-tick': (el) => HabitHeat.logToday(el.dataset.id),
-    'habit-day': (el) => HabitHeat.openLog(el.dataset.id, el.dataset.date),
-    'habit-open': (el) => { HabitsPage.sel = el.dataset.id; HabitsPage.sheetOpen = true; HabitsPage.render(); },
-    'habit-shut': () => { HabitsPage.sheetOpen = false; document.getElementById('habit-detail')?.classList.remove('open'); },
+    'habit-tick': (el) => StepsPop.has(el.dataset.id) ? StepsPop.open(el, el.dataset.id, HabitsPage.today()) : HabitHeat.logToday(el.dataset.id),
+    'habit-day': (el) => StepsPop.has(el.dataset.id) ? StepsPop.open(el, el.dataset.id, el.dataset.date) : HabitHeat.openLog(el.dataset.id, el.dataset.date),
+    'habit-open': (el) => {   // tapping the picked habit again puts the card away
+        const again = String(HabitsPage.sel) === el.dataset.id && HabitsPage.sheetOpen;
+        HabitsPage.sel = again ? null : el.dataset.id; HabitsPage.sheetOpen = !again; HabitsPage.render();
+    },
+    'habit-shut': () => { HabitsPage.sel = null; HabitsPage.sheetOpen = false; HabitsPage.render(); },
     'habit-back': () => { HabitsPage.shift++; HabitsPage.load(); },
     'habit-fwd': () => { HabitsPage.shift = Math.max(0, HabitsPage.shift - 1); HabitsPage.load(); },
     'habit-edit': () => HabitsPage.edit(),
@@ -143,6 +150,72 @@ UI.on({
     'habit-hallmark': () => { HabitsPage.use(HabitsPage.find(HabitsPage.sel)); HabitsPage.modal('hallmarkConfirmModal'); },
     'habit-delete': () => { HabitsPage.use(HabitsPage.find(HabitsPage.sel)); HabitsPage.modal('deleteConfirmModal'); },
 });
+
+// A habit with sub-tasks is logged by ticking them, in a small window over the button that was tapped
+const StepsPop = {
+    box: null,
+    has(id) { const h = HabitsPage.find(id); return !!(h && h.step_count && h.kind !== 'prep'); },
+    async open(anchor, id, date) {
+        const h = HabitsPage.find(id);
+        if (date > HabitsPage.today() || date < HabitHeat.iso(new Date(h.created_at))) return;
+        this.close();
+        const at = anchor.getBoundingClientRect();
+        const box = this.box = document.createElement('div');
+        box.className = 'steps-pop';
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-label', `Sub-tasks: ${h.habit}`);
+        box.innerHTML = '<p class="mut">Loading&hellip;</p>';
+        document.body.appendChild(box);
+        this.place(at);
+        const res = await apiClient.get(`board/api/habits/${id}/steps/?date=${date}`, { silent: true });
+        if (this.box !== box) return;
+        if (res.status !== 'success') { box.innerHTML = '<p class="mut">Couldn&rsquo;t load the sub-tasks</p>'; return; }
+        const steps = res.data.steps.filter(s => s.visible && s.id);
+        // logged as done without ticking anything: show it as all done, so that one untick doesn't lose the rest
+        const whole = !!(HabitsPage.doneOn(h, date) && !steps.some(s => s.done));
+        this.now = { id, date, unsaved: whole };
+        box.innerHTML = `<div class="sp-head"><b>${UI.esc(h.habit)}</b><small>${UI.date(date, { weekday: 'short', day: 'numeric', month: 'short' })}</small></div>
+            ${steps.map(s => `<label><input type="checkbox" data-step="${s.id}" ${s.done || whole ? 'checked' : ''}><span>${UI.esc(s.name)}${s.target ? ` <small>${UI.esc(s.target)}</small>` : ''}</span></label>`).join('') || '<p class="mut">No sub-tasks yet</p>'}
+            ${steps.length ? '<button type="button" class="btn-s" data-save>Save</button>' : ''}`;
+        this.place(at);
+        box.addEventListener('change', (e) => this.save([e.target]));
+        box.querySelector('[data-save]')?.addEventListener('click', () => this.close());   // already stored: this just puts the window away
+    },
+    // every tick is stored as it is made
+    save(changed) {
+        const box = this.box, { date, unsaved } = this.now;
+        const boxes = unsaved ? [...box.querySelectorAll('input')] : changed;
+        this.now.unsaved = false;
+        this.dirty = true;
+        const send = async () => {
+            for (const cb of boxes) {
+                const r = await apiClient.put(`board/api/habit_steps/${cb.dataset.step}/log/`, { done: cb.checked, date });
+                if (r.status !== 'success') { cb.checked = !cb.checked; if (typeof showError === 'function') showError(r.error || 'Could not save.'); }
+            }
+        };
+        this.pending = (this.pending || Promise.resolve()).then(send);
+    },
+    place(at) {
+        const b = this.box, w = b.offsetWidth, h = b.offsetHeight;
+        b.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
+        b.style.top = `${at.bottom + h + 8 > innerHeight ? Math.max(8, at.top - h - 6) : at.bottom + 6}px`;
+    },
+    close() {
+        if (!this.box) return;
+        this.box.remove();
+        this.box = null;
+        if (!this.dirty) return;
+        this.dirty = false;
+        // read back only once every tick has reached the server
+        (this.pending || Promise.resolve()).then(() => {
+            if (typeof General !== 'undefined') General.loadProductivityScore();
+            HabitsPage.load();
+            if (typeof Resilient !== 'undefined') Resilient.refreshSoon();
+        });
+    },
+};
+document.addEventListener('pointerdown', (e) => { if (StepsPop.box && !StepsPop.box.contains(e.target)) StepsPop.close(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') StepsPop.close(); });
 
 // ── Routine: the shape of a day ──────────────────────────────
 const RoutinePage = {
